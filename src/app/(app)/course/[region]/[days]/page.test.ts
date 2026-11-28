@@ -19,7 +19,7 @@ import type { CourseBrief, CourseBriefSpot } from "@/lib/server/courseBrief";
 // courseBrief.test.ts의 dedupeInFlight 테스트가 검증한다.
 
 const getCourseBriefMock = vi.fn<(region: string, days: 1 | 2 | 3) => Promise<CourseBrief>>();
-const lastOptions: { value?: { requestSource?: string } } = {};
+const lastOptions: { value?: { requestSource?: string; humanEntry?: string } } = {};
 const peekBriefMock = vi.fn<() => Promise<CourseBrief | null>>();
 
 vi.mock("@/lib/server/courseBrief", async (importOriginal) => {
@@ -27,7 +27,7 @@ vi.mock("@/lib/server/courseBrief", async (importOriginal) => {
   return {
     ...actual,
     peekBrief: () => peekBriefMock(),
-    getCourseBrief: (region: string, days: 1 | 2 | 3, _budget?: number, options?: { requestSource?: string }) => {
+    getCourseBrief: (region: string, days: 1 | 2 | 3, _budget?: number, options?: { requestSource?: string; humanEntry?: string }) => {
       lastOptions.value = options;
       return getCourseBriefMock(region, days);
     },
@@ -37,6 +37,12 @@ vi.mock("@/lib/server/courseBrief", async (importOriginal) => {
 vi.mock("@/lib/server/coursePageIndex", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/server/coursePageIndex")>();
   return { ...actual, fetchConfirmedCoursePages: vi.fn().mockResolvedValue([]) };
+});
+
+const recordPageVisitMock = vi.fn();
+vi.mock("@/lib/server/courseBuildStatus", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/server/courseBuildStatus")>();
+  return { ...actual, recordCoursePageVisit: (...a: unknown[]) => recordPageVisitMock(...a), bumpCourseCounter: vi.fn(), recordBlogLandingCourse: vi.fn() };
 });
 
 const recordVisitMock = vi.fn();
@@ -423,5 +429,22 @@ describe("next.config images 설정", () => {
     expect(config.images?.formats).toEqual(["image/avif", "image/webp"]);
     expect(config.images?.qualities).toEqual([60, 75]);
     expect(config.images?.localPatterns).toEqual([{ pathname: "/api/content/course-map" }]);
+  });
+});
+
+// 작업지시서 2026-11-29 "human 카운터 경로별" §1③·§6 — 코스 페이지 1회 렌더 시 human +1(humanEntry=page) · page 방문 +1.
+describe("사람 방문 집계는 코스 페이지 1회 렌더에 1회", () => {
+  it("본문 1회 렌더 → getCourseBrief 1회(humanEntry=page, user) · 코스 페이지 방문 기록 1회", async () => {
+    getCourseBriefMock.mockReset();
+    recordPageVisitMock.mockReset();
+    uaRef.value = HUMAN_UA;
+    getCourseBriefMock.mockResolvedValue(thickBrief());
+    const { default: CoursePage } = await import("./page");
+    const props = { params: Promise.resolve({ region: "경주", days: "2박3일" }) };
+    // 주의: loadCoursePage 의 React cache() 는 실제 RSC 렌더에서만 generateMetadata·본문 사이를 합친다(테스트 환경에선 합쳐지지 않는다). 그래서 여기선 본문 1회 렌더만 본다.
+    await CoursePage(props);
+    expect(getCourseBriefMock).toHaveBeenCalledTimes(1);
+    expect(lastOptions.value).toMatchObject({ requestSource: "user", humanEntry: "page" });
+    expect(recordPageVisitMock).toHaveBeenCalledTimes(1);
   });
 });

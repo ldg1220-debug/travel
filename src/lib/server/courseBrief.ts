@@ -3,7 +3,7 @@ import { PLACES_CONTENT_TTL_MS, PLACES_LATLNG_TTL_MS } from "@/lib/server/places
 import { currentMapsSource, isBackgroundSource, isMapsBudgetExhausted, isMapsThrottled, reserveMapsOp, runWithMapsRoute, runWithMapsSource } from "@/lib/server/mapsBudget";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
-import { bumpCourseCounter, recordAnchorReport, recordRebuildEvent, recordUserAgent } from "@/lib/server/courseBuildStatus";
+import { bumpCourseCounter, bumpHumanEntry, type HumanEntry, recordAnchorReport, recordRebuildEvent, recordUserAgent } from "@/lib/server/courseBuildStatus";
 import { recordDeferredRebuild } from "@/lib/server/courseVisits";
 import { isIndexedCourse } from "@/lib/indexedCourses";
 import type { Place } from "@/lib/types";
@@ -5120,7 +5120,7 @@ export async function getCourseBrief(
   rawRegion: string,
   days: CourseDays,
   enrichBudgetMs: number = DEFAULT_ENRICH_BUDGET_MS,
-  options: { refresh?: boolean; requestSource?: CourseRequestSource; userAgent?: string | null; /** 블로그(utm_source=maeilg) 유입 사람 요청 — 동기 빌드가 나면 blogLandingSync 로 함께 센다(측정 전용). */ fromBlog?: boolean } = {},
+  options: { refresh?: boolean; requestSource?: CourseRequestSource; userAgent?: string | null; /** 블로그(utm_source=maeilg) 유입 사람 요청 — 동기 빌드가 나면 blogLandingSync 로 함께 센다(측정 전용). */ fromBlog?: boolean; /** 사람 방문이 들어온 경로(측정 전용) — 없으면 other. */ humanEntry?: HumanEntry } = {},
 ): Promise<CourseBrief> {
   const region = resolveRegionAlias(rawRegion);
   // 작업지시서 2026-10-21 "#333 검증" §2 — 검색 로봇(User-Agent 이름 목록)은 캐시(직전 버전 포함)가 있으면 그대로 받고, 재생성·방문 기록·워밍 대상 선정에 쓰이지 않는다.
@@ -5131,6 +5131,7 @@ export async function getCourseBrief(
   console.log(`[course-brief] source=${isBackgroundSource(currentMapsSource()) ? currentMapsSource() : requestSource} region=${region} days=${days}`);
   if (!isBackgroundSource(currentMapsSource())) {
     await bumpCourseCounter(requestSource === "user" ? "human" : requestSource); // health courseBuild.visitsBySource
+    if (requestSource === "user") await bumpHumanEntry(options.humanEntry ?? "other"); // health courseBuild.humanByEntryToday
     if (options.userAgent !== undefined) await recordUserAgent(options.userAgent); // health courseBuild.topUserAgents
   }
   // 작업지시서 2026-09-30 "#287 검증" §2 — 요청이 어느 경로로 가는지 조건 없이
