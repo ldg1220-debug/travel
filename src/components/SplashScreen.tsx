@@ -17,32 +17,21 @@ const SESSION_KEY = "tradule_splash_shown";
 export function SplashScreen() {
   const pathname = usePathname();
   // 코스 페이지(/course/**)는 검색·블로그 첫 진입 경로 — 서버 렌더부터 덮개를 그리지 않는다.
-  if (isSplashSkipPath(pathname)) return <SplashSkipped />;
-  return <SplashOverlay />;
-}
-
-export function isSplashSkipPath(pathname: string | null | undefined): boolean {
-  return !!pathname && (pathname === "/course" || pathname.startsWith("/course/"));
-}
-
-/** 스플래시는 생략하되 세션 플래그만 세워 이어지는 홈 이동에서 갑자기 뜨지 않게 한다. */
-function SplashSkipped() {
-  useEffect(() => {
-    try {
-      sessionStorage.setItem(SESSION_KEY, "1");
-    } catch {
-      /* storage 차단 환경 — 무시 */
-    }
-  }, []);
-  return null;
-}
-
-function SplashOverlay() {
-  const [visible, setVisible] = useState(true);
+  // 하나의 컴포넌트에서 상태를 유지해, /course/** → / 이동 때 덮개가 새로 마운트되어 번쩍이지 않게 한다.
+  const [visible, setVisible] = useState(() => !isSplashSkipPath(pathname));
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    // 스킵 경로로 처음 마운트 → 덮개 없이 세션 플래그만 세워 이후 홈 이동에서도 뜨지 않게 한다.
+    if (!visible) {
+      try {
+        sessionStorage.setItem(SESSION_KEY, "1");
+      } catch {
+        /* storage 차단 환경 — 무시 */
+      }
+      return;
+    }
     // Already shown this session → dismiss on the next tick (a callback, not a
     // synchronous setState in the effect body) so in-app navigation doesn't
     // re-flash the splash.
@@ -59,6 +48,8 @@ function SplashOverlay() {
       clearTimeout(fadeAt);
       clearTimeout(hideAt);
     };
+    // 마운트 시 한 번만 — 이후 경로 변화로 다시 시작하지 않는다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (!visible) return null;
@@ -91,4 +82,8 @@ function SplashOverlay() {
       `}</style>
     </div>
   );
+}
+
+export function isSplashSkipPath(pathname: string | null | undefined): boolean {
+  return !!pathname && (pathname === "/course" || pathname.startsWith("/course/"));
 }
