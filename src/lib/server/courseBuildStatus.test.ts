@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const queryMock = vi.fn();
 vi.mock("./db", () => ({ pool: { query: (...a: unknown[]) => queryMock(...a) } }));
 
-import { blogLandingCourseKey, recordBlogLandingCourse, bumpCourseCounter, coursePageVisitKey, courseCounterKey, getCourseBuildStatus, getVersionProgress, recordUserAgent, userAgentKey, warmSourceFrom, recordAnchorReport, recordRebuildEvent, recordWarmRun } from "./courseBuildStatus";
+import { bumpHumanEntry, humanEntryKey, blogLandingCourseKey, recordBlogLandingCourse, bumpCourseCounter, coursePageVisitKey, courseCounterKey, getCourseBuildStatus, getVersionProgress, recordUserAgent, userAgentKey, warmSourceFrom, recordAnchorReport, recordRebuildEvent, recordWarmRun } from "./courseBuildStatus";
 
 const NOW = new Date("2026-10-21T12:00:00Z"); // 태평양 10/21
 
@@ -95,9 +95,9 @@ describe("courseBuildStatus", () => {
   });
 
   // 작업지시서 2026-10-27 "사람 방문 218" §2⑤ — 출처별 방문 · 상위 User-Agent
-  it("userAgentKey: 오늘 날짜 + UA 앞 60자, recordUserAgent 는 upsert 로 센다", async () => {
-    const long = "Mozilla/5.0 " + "x".repeat(100);
-    expect(userAgentKey(long, NOW)).toBe(`course-ua:2026-10-21:${long.slice(0, 60)}`);
+  it("userAgentKey: 오늘 날짜 + UA 앞 120자, recordUserAgent 는 upsert 로 센다", async () => {
+    const long = "Mozilla/5.0 " + "x".repeat(200);
+    expect(userAgentKey(long, NOW)).toBe(`course-ua:2026-10-21:${long.slice(0, 120)}`);
     expect(userAgentKey(null, NOW)).toBe("course-ua:2026-10-21:(none)");
     queryMock.mockResolvedValueOnce({ rows: [] });
     await recordUserAgent("curl/8.4", NOW);
@@ -177,5 +177,30 @@ describe("courseBuildStatus", () => {
     queryMock.mockReset();
     queryMock.mockImplementation(async (_sql: unknown, params?: unknown[]) => (params?.[0] === "course-build:status" ? { rows: [{ payload: { lastAnchorReport: report } }] } : { rows: [] }));
     expect((await getCourseBuildStatus(50, NOW)).lastAnchorReport).toEqual(report);
+  });
+
+  // 작업지시서 2026-11-29 §1·§6 — 들어온 경로별 사람 방문, 합 = human 합계
+  it("humanByEntryToday: 경로별 키로 세고, 합이 visitsHumanToday 와 같다", async () => {
+    expect(humanEntryKey("page", NOW)).toBe("course-human-entry:2026-10-21:page");
+    queryMock.mockResolvedValueOnce({ rows: [] });
+    await bumpHumanEntry("course-map", NOW);
+    expect(queryMock.mock.calls[0][1]).toEqual(["course-human-entry:2026-10-21:course-map"]);
+    queryMock.mockReset();
+    const counts: Record<string, number> = { page: 5, "course-open": 3, "course-map": 1, other: 2 };
+    queryMock.mockImplementation(async (_sql: unknown, params?: unknown[]) => {
+      const key = String(params?.[0] ?? "");
+      if (key === "course-build-day:human:2026-10-21") return { rows: [{ payload: { count: 11 } }] };
+      const m = key.match(/^course-human-entry:2026-10-21:(.+)$/);
+      if (m) return { rows: [{ payload: { count: counts[m[1]] } }] };
+      return { rows: [] };
+    });
+    const s = await getCourseBuildStatus(52, NOW);
+    expect(s.humanByEntryToday).toEqual([
+      { entry: "page", count: 5 },
+      { entry: "course-open", count: 3 },
+      { entry: "course-map", count: 1 },
+      { entry: "other", count: 2 },
+    ]);
+    expect(s.humanByEntryToday!.reduce((a, e) => a + e.count, 0)).toBe(s.visitsHumanToday);
   });
 });

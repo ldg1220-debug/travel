@@ -168,7 +168,7 @@ const loadCoursePage = cache(async (region: string, daysSegment: string, fromBlo
       }
       brief = cached;
     } else {
-      brief = await getCourseBrief(route.region, route.days, undefined, { requestSource: visit === "human" ? "user" : visit, userAgent, fromBlog: fromBlog && visit === "human" });
+      brief = await getCourseBrief(route.region, route.days, undefined, { requestSource: visit === "human" ? "user" : visit, userAgent, fromBlog: fromBlog && visit === "human", humanEntry: "page" });
     }
   } catch (err) {
     console.error(`[course-page] getCourseBrief threw: region=${route.region} days=${route.days}`, err);
