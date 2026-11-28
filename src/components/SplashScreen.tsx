@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { ThemedLogo } from "./BrandLogo";
 
 const SESSION_KEY = "tradule_splash_shown";
@@ -14,6 +15,29 @@ const SESSION_KEY = "tradule_splash_shown";
  * added at public/brand/tradule-logo.png.
  */
 export function SplashScreen() {
+  const pathname = usePathname();
+  // 코스 페이지(/course/**)는 검색·블로그 첫 진입 경로 — 서버 렌더부터 덮개를 그리지 않는다.
+  if (isSplashSkipPath(pathname)) return <SplashSkipped />;
+  return <SplashOverlay />;
+}
+
+export function isSplashSkipPath(pathname: string | null | undefined): boolean {
+  return !!pathname && (pathname === "/course" || pathname.startsWith("/course/"));
+}
+
+/** 스플래시는 생략하되 세션 플래그만 세워 이어지는 홈 이동에서 갑자기 뜨지 않게 한다. */
+function SplashSkipped() {
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(SESSION_KEY, "1");
+    } catch {
+      /* storage 차단 환경 — 무시 */
+    }
+  }, []);
+  return null;
+}
+
+function SplashOverlay() {
   const [visible, setVisible] = useState(true);
   const [fading, setFading] = useState(false);
 
