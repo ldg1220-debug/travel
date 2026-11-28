@@ -44,6 +44,8 @@ export const FEATURE_EVENT_NAMES = [
   "plan_copy_login_shown",
   // login_provider_click { provider, reason }: 로그인 창에서 제공자 버튼 클릭(reason: "plan_copy" | "other").
   "login_provider_click",
+  // 작업지시서 2026-11-29 — 코스 페이지 차량 폴백 구간의 "대중교통 경로 보기" 링크 클릭 { region, days }.
+  "transit_link_click",
 ] as const;
 export type FeatureEventName = (typeof FEATURE_EVENT_NAMES)[number];
 

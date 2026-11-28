@@ -14,6 +14,7 @@ import {
   buildCourseItemListJsonLd,
   buildCourseTouristTripJsonLd,
   buildSpotDescription,
+  transitDirectionsUrl,
   daysToLabel,
   isCourseBriefThin,
   isCoursePageEnabled,
@@ -439,6 +440,23 @@ describe("검색 품질 — 제목·설명·대표 명소·canonical·일자 카
     expect(buildSpotDescription(spot({ toNextMode: "car", toNextMinutes: 20, toNextFallback: "driving" }))).toContain("대중교통 정보가 없어 차량 기준 참고값");
     expect(buildSpotDescription(spot({ toNextMode: "car", toNextMinutes: 20, toNextSource: "straight" }))).toContain("직선거리 추정");
     expect(buildSpotDescription(spot({ toNextMode: "car", toNextMinutes: 20, toNextSource: "route" }))).not.toContain("추정");
+  });
+});
+
+describe("transitDirectionsUrl", () => {
+  const next = spot({ name: "다음", lat: 35.7, lng: 139.8 });
+  it("차량 폴백 구간에만 travelmode=transit · origin · destination 링크", () => {
+    const url = transitDirectionsUrl(spot({ toNextMode: "car", toNextFallback: "driving" }), next) as string;
+    expect(url).toContain("https://www.google.com/maps/dir/?api=1");
+    expect(url).toContain("travelmode=transit");
+    expect(url).toContain("origin=33.59%2C130.4");
+    expect(url).toContain("destination=35.7%2C139.8");
+  });
+  it("도보·대중교통·배·직선추정·일반 차량 구간엔 없다", () => {
+    for (const o of [{ toNextMode: "walk" }, { toNextMode: "transit" }, { toNextMode: "boat" }, { toNextMode: "car", toNextSource: "straight" }, { toNextMode: "car" }] as Partial<CourseBriefSpot>[]) {
+      expect(transitDirectionsUrl(spot(o), next)).toBeNull();
+    }
+    expect(transitDirectionsUrl(spot({ toNextFallback: "driving" }), undefined)).toBeNull();
   });
 });
 

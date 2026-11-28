@@ -224,6 +224,17 @@ export function buildSpotDescription(spot: CourseBriefSpot): string {
 }
 
 /**
+ * 작업지시서 2026-11-29 "대중교통 폴백 링크" — 차량 폴백(toNextFallback="driving") 구간에만 Google Maps 대중교통 길찾기 URL(무료, 키 불필요)을 낸다.
+ * 좌표는 코스 데이터에 있는 것만 쓴다(새 호출·저장 없음). 폴백이 아니거나 다음 스팟이 없으면 null.
+ */
+export function transitDirectionsUrl(spot: CourseBriefSpot, next: CourseBriefSpot | undefined): string | null {
+  if (spot.toNextFallback !== "driving" || !next) return null;
+  const point = (s: CourseBriefSpot) => (Number.isFinite(s.lat) && Number.isFinite(s.lng) ? `${s.lat},${s.lng}` : s.name);
+  const q = new URLSearchParams({ api: "1", origin: point(spot), destination: point(next), travelmode: "transit" });
+  return `https://www.google.com/maps/dir/?${q.toString()}`;
+}
+
+/**
  * 작업지시서 §4 "JSON-LD ItemList(장소 순서) + TouristTrip" — 순수 객체(2026-10-13: 페이지에는 단독 ItemList 블록을 내지 않고 TouristTrip.itinerary 로만 싣는다)
  * 생성부만 여기 두고 페이지 컴포넌트는 JSON.stringify해 <script
  * type="application/ld+json">에 넣기만 한다.
