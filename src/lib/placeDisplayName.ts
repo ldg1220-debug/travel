@@ -13,7 +13,7 @@ export function hasHangul(name: string): boolean {
  * 앞부분이 2글자 미만이면 원래 이름을 둔다. 붙은 하이픈("Coca-Cola")·공백 없는 대시는 건드리지 않는다.
  */
 export function stripNameTail(name: string): string {
-  const sepped = stripCjkTail(stripNameSeparator(name));
+  const sepped = stripLatinTail(stripCjkTail(stripNameSeparator(name)));
   const idx = sepped.search(/\s[-–—]\s/);
   if (idx < 0) return sepped;
   const head = sepped.slice(0, idx).trim();
@@ -36,6 +36,41 @@ export function stripCjkTail(name: string): string {
   if (m && !hasHangul(m[1])) out = out.slice(0, m.index);
   out = out.replace(CJK_SPACE_TAIL, "").trim();
   return hasHangul(out) && out.length >= 2 ? out : name;
+}
+
+const LATIN_WORD = /^[\p{Script=Latin}][\p{Script=Latin}\p{M}\p{N}'’&.,-]*$/u;
+const REGION_EXTRAS = new Set(["막탄", "막탄섬", "시내", "중심가", "구시가지", "해변"]);
+const TRAILING_PAREN = /\s*[(（]([^()（）]*)[)）]\s*$/;
+
+/**
+ * 한글 이름 뒤 괄호 없는 라틴 문자 꼬리 정리 — 작업지시서 2026-11-29. 이름에 한글이 있을 때만:
+ * 마지막 한글 글자 뒤(공백 또는 ")" 직후)에 한글 없는 라틴 단어가 2개 이상 이어지면 그 꼬리를 뗀다
+ * ("세부호핑 더마크크루즈 THE MARK CRUISE" → "세부호핑 더마크크루즈").
+ * 안 건드리는 것: "(" 로 시작하는 괄호 병기(꼬리가 "(" 로 시작하므로 매치 안 됨), 앞에 오는 영문("HanCook 한국식당"), 라틴 단어 1개("카페 Onion"), 숫자 붙은 한글("타이베이101 전망대").
+ * 꼬리를 뗐을 때만, 끝에 남은 괄호가 지역명·구분점뿐이면("( 세부.막탄)") 그 괄호도 뗀다 — 판단 기준: 괄호 안을 공백·점·쉼표·슬래시·가운뎃점으로 나눈 조각이 전부 지역·업종 일반어(GENERIC_TERMS·REGION_EXTRAS)일 때.
+ * 결과에 한글이 없거나 2글자 미만이면 원래 이름.
+ */
+export function stripLatinTail(name: string): string {
+  if (!hasHangul(name)) return name;
+  let last = -1;
+  for (let i = name.length - 1; i >= 0; i--) {
+    if (hasHangul(name[i])) { last = i; break; }
+  }
+  if (last < 0) return name;
+  const rest = name.slice(last + 1);
+  const m = /^(\)|）)?(\s*)(\S.*)$/.exec(rest);
+  if (!m) return name;
+  if (!m[1] && !m[2]) return name; // "한글ABC DEF" 처럼 붙어 있으면 상호의 일부일 수 있다
+  const words = m[3].trim().split(/\s+/);
+  if (words.length < 2 || !words.every((w) => LATIN_WORD.test(w))) return name;
+  let head = name.slice(0, last + 1) + (m[1] ?? "");
+  const p = TRAILING_PAREN.exec(head);
+  if (p) {
+    const parts = p[1].split(/[\s.,·ㆍ/]+/).filter(Boolean);
+    if (parts.length > 0 && parts.every((t) => isGenericToken(t) || REGION_EXTRAS.has(t))) head = head.slice(0, p.index);
+  }
+  head = head.trim();
+  return hasHangul(head) && head.length >= 2 ? head : name;
 }
 
 /** 검색어로 붙는 업종·지역 일반어(소문자). 이 단어들만으로 된 조각은 상호가 아니다. */

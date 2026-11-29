@@ -63,3 +63,21 @@ describe("한글 이름 뒤 한자·가나 꼬리 (작업지시서 2026-11-28)",
   });
 });
 
+
+describe("한글 이름 뒤 괄호 없는 라틴 꼬리 (작업지시서 2026-11-29)", () => {
+  it("떼는 것 4건", () => {
+    expect(stripNameTail("세부호핑 더마크크루즈 THE MARK CRUISE")).toBe("세부호핑 더마크크루즈");
+    expect(stripNameTail("세부 스파인 spa in massage")).toBe("세부 스파인");
+    expect(stripNameTail("용궁리 김치마을( 세부.막탄)YONGGUNGRI CHICKEN MAUEL")).toBe("용궁리 김치마을");
+    expect(stripNameTail("굽고 GUPGO Korea BBQ Restaurant")).toBe("굽고");
+  });
+  it("유지 7건", () => {
+    expect(stripNameTail("카가와 잇푸쿠 칸다 (Kagawa Ippuku Kanda)")).toBe("카가와 잇푸쿠 칸다 (Kagawa Ippuku Kanda)");
+    expect(stripNameTail("하노이 기찻길(Nguyễn Thái Học)")).toBe("하노이 기찻길(Nguyễn Thái Học)");
+    expect(stripNameTail("HanCook 한국식당")).toBe("HanCook 한국식당");
+    expect(stripNameTail("SKY100 홍콩 전망대")).toBe("SKY100 홍콩 전망대");
+    expect(stripNameTail("카페 Onion")).toBe("카페 Onion");
+    expect(stripNameTail("타이베이101 전망대")).toBe("타이베이101 전망대");
+    expect(stripNameTail("36거리(구시가지)")).toBe("36거리(구시가지)");
+  });
+});
