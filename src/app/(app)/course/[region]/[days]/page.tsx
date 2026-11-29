@@ -313,7 +313,8 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
           height={630}
           sizes="(max-width: 672px) 100vw, 672px"
           quality={60}
-          priority
+          preload
+          fetchPriority="high"
           className="mt-4 w-full rounded-2xl border border-slate-200 dark:border-slate-700"
         />
       )}
