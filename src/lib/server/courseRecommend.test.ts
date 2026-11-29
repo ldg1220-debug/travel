@@ -731,6 +731,18 @@ describe("isKoreanRestaurant — 해외 코스 한식당 상한 판정용 (작�
     expect(isKoreanRestaurant(place({ category: "restaurant", name: "풍류정" }))).toBe(true);
   });
 
+  // 작업지시서 2026-11-29 "해외 코스 한식당 상한" §1-1
+  it("flags measured Korean names (Cebu 2, Da Nang 1)", () => {
+    expect(isKoreanRestaurant(place({ category: "restaurant", name: "서울 코리안 그릴 + 퀴진 (Seoul Korean Grill + Cuisine)" }))).toBe(true);
+    expect(isKoreanRestaurant(place({ category: "chicken_restaurant", name: "용궁리 김치마을( 세부.막탄)YONGGUNGRI CHICKEN MAUEL" }))).toBe(true);
+    expect(isKoreanRestaurant(place({ category: "restaurant", name: "굽고 GUPGO Korea BBQ Restaurant" }))).toBe(true);
+  });
+
+  it("does not flag 딘타이펑 101점 / 원 딤섬", () => {
+    expect(isKoreanRestaurant(place({ category: "chinese_restaurant", name: "딘타이펑 101점" }))).toBe(false);
+    expect(isKoreanRestaurant(place({ category: "chinese_restaurant", name: "원 딤섬" }))).toBe(false);
+  });
+
   it("does not flag a cuisine-specific restaurant or a non-restaurant just because the name has Hangul (ko-localized names)", () => {
     expect(isKoreanRestaurant(place({ category: "seafood_restaurant", name: "란타우 플로팅 네이티브 레스토랑" }))).toBe(false);
     expect(isKoreanRestaurant(place({ category: "tourist_attraction", name: "산 페드로 요새" }))).toBe(false);

@@ -1003,11 +1003,17 @@ export function isTransitFacility(p: Place): boolean {
 // 해외에서 이름에 한글이 있고 category가 일반 음식점(restaurant/food)이면 한식으로 본다.
 // seafood_restaurant 같은 구체 요리 category는 제외한다 — Google이 ko 언어로 현지 식당 이름을
 // 한글 음역으로 돌려주는 경우("란타우 플로팅 네이티브 레스토랑")를 한식으로 오판하지 않으려는 것.
+// 작업지시서 2026-11-29 "해외 코스 한식당 상한" §1-1 — 이름 패턴 보강: "Korea BBQ"(korean 에 안 걸림)·코리안·김치·韓国·한인·K-BBQ.
+// category 가 치킨/바비큐 등 식당 계열 구체 유형이어도 이름에 한글이 있으면 한식으로 본다("용궁리 김치마을"). 판단 기준:
+// 한식집이 흔히 갖는 구체 유형(KOREAN_LIKE_TYPES)만 허용하고, seafood_restaurant 등 그 밖의 구체 요리 유형은
+// 기존대로 제외한다 — ko 응답이 현지 식당을 한글 음역으로 돌려주는 경우의 오판을 막기 위해서.
+const KOREAN_NAME_PATTERN = /korean|korea\b|k-?bbq|한식|한국|한인|코리안|김치|韓国/i;
+const KOREAN_LIKE_TYPES: ReadonlySet<string> = new Set(["restaurant", "food", "chicken_restaurant", "barbecue_restaurant", "korean_barbecue"]);
 const HANGUL_PATTERN = /[가-힣]/;
 export function isKoreanRestaurant(p: Place): boolean {
-  const category = p.category?.toLowerCase();
-  if (category === "korean_restaurant" || /korean|한식|한국/i.test(p.name)) return true;
-  return HANGUL_PATTERN.test(p.name) && (category === "restaurant" || category === "food");
+  const category = p.category?.toLowerCase() ?? "";
+  if (category === "korean_restaurant" || KOREAN_NAME_PATTERN.test(p.name)) return true;
+  return HANGUL_PATTERN.test(p.name) && KOREAN_LIKE_TYPES.has(category);
 }
 
 // 작업지시서 2026-10-20 "평점은 장소를 눌렀을 때만" §1② — 품질 게이트에서 평점·리뷰 수 조건을 뺀다. 코스 후보는 평점을 받지 않는다(Enterprise 필드). 대신:

@@ -16,6 +16,7 @@ import {
   buildSpotDescription,
   transitDirectionsUrl,
   daysToLabel,
+  hasFinalConsonant,
   isCourseBriefThin,
   isCoursePageEnabled,
   labelToDays,
@@ -480,5 +481,18 @@ describe("buildRegionHubDescription — 지역 허브 meta description", () => {
   });
   it("대표 명소가 없으면 기존 문구를 유지한다", () => {
     expect(buildRegionHubDescription("부산", [{ days: 2 as const }, { days: 3 as const, info: { spotCount: 8, reps: [] } }], rank)).toBe("부산 여행 코스 2개(1박2일·2박3일): 일자별 동선 지도 · 이동 시간 정리.");
+  });
+});
+
+describe("hasFinalConsonant — 끝 괄호 병기 제외 (작업지시서 2026-11-29)", () => {
+  it("괄호 영문 병기를 떼고 마지막 한글 글자로 판단한다", () => {
+    expect(hasFinalConsonant("콘마켓 (Con Market)")).toBe(true);
+    expect(hasFinalConsonant("아웃타 다 블루 다낭 (Outta da Blue Đà Nẵng)")).toBe(true);
+    expect(hasFinalConsonant("하노이 코너 레스토랑 (Hanoi Corner Restaurant)")).toBe(true);
+  });
+  it("괄호 없는 이름은 기존대로", () => {
+    expect(hasFinalConsonant("향미사")).toBe(false);
+    expect(hasFinalConsonant("황리단길")).toBe(true);
+    expect(hasFinalConsonant("Con Market")).toBe(false);
   });
 });
