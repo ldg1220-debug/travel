@@ -27,4 +27,11 @@ describe("SplashScreen", () => {
     expect(isSplashSkipPath("/courses-x")).toBe(false);
     expect(isSplashSkipPath(null)).toBe(false);
   });
+  it("로고 preload 는 레이아웃이 아니라 스플래시 <img fetchPriority=high> 에서만 나온다 — 코스 경로엔 없다", async () => {
+    const { readFileSync } = await import("node:fs");
+    const layout = readFileSync("src/app/layout.tsx", "utf8");
+    expect(layout).not.toMatch(/<link[^>]*tradule-logo/);
+    expect(render("/")).toContain('fetchPriority="high"');
+    expect(render("/course/도쿄/2박3일")).not.toContain("tradule-logo");
+  });
 });

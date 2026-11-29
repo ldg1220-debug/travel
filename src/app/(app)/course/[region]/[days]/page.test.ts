@@ -271,6 +271,19 @@ describe("generateMetadata와 CoursePage가 같은 입력에 대해 항상 일�
   });
 });
 
+describe("코스 상세 지도 이미지 우선순위 (2026-11-30 course-lcp-priority)", () => {
+  it("동선 지도 <img> 가 fetchPriority high 로 렌더되고 lazy 가 아니다", async () => {
+    getCourseBriefMock.mockResolvedValue(thickBrief({ imageUrl: "/api/content/course-map?region=%EA%B2%BD%EC%A3%BC&days=3" }));
+    const { default: CoursePage } = await import("./page");
+    const element = await CoursePage({ params: Promise.resolve({ region: "경주", days: "2박3일" }) });
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const html = renderToStaticMarkup(element);
+    const img = html.match(/<img[^>]*course-map[^>]*>/)?.[0] ?? "";
+    expect(img).toContain('fetchPriority="high"');
+    expect(img).not.toContain('loading="lazy"');
+  });
+});
+
 // 작업지시서 2026-10-13 Search Console "리뷰 스니펫" 심각 오류 — 코스 상세 JSON-LD 에 aggregateRating 이 다시 들어가는 걸 막는다.
 describe("코스 상세 JSON-LD (리뷰 스니펫 오류 방지)", () => {
   beforeEach(() => {

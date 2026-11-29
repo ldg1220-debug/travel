@@ -119,10 +119,9 @@ export default function RootLayout({
             파일에 옮겨뒀다. */}
       </head>
       <body className="h-full bg-slate-200 dark:bg-slate-950">
-        {/* Fetch the brand logo ASAP so it's ready for the splash (React hoists this to <head>).
-            로고는 ~25KB 로 줄였으므로(2026-11-26 logo-weight-lcp) preload 유지 — 코스 LCP(동선 지도)와
-            대역폭을 다투지 않는다. 다시 무거워지면 brand-assets.test.ts 가 막는다. */}
-        <link rel="preload" href="/brand/tradule-logo.png" as="image" />
+        {/* 로고 preload 는 여기서 넣지 않는다(2026-11-30 course-lcp-priority): 스플래시가 그려질 때만
+            BrandLogo 의 <img fetchPriority="high"> 를 React 가 preload 로 끌어올린다. 코스(/course/**)는
+            스플래시가 없으므로 로고 요청이 동선 지도(LCP)와 대역폭을 다투지 않는다. */}
         <ServiceWorkerRegister />
         <SplashScreen />
         <Providers>{children}</Providers>
