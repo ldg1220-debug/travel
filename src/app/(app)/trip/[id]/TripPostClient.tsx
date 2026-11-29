@@ -150,10 +150,12 @@ export function TripPostDetailPage({ initialView }: { initialView?: React.ReactN
   // 로그인부터 시킨다 — next-auth signIn 기본 콜백 URL이 현재 페이지라
   // 로그인 후 이 자리로 돌아오면 아래 useEffect가 이어서 실행한다.
   // 작업지시서 2026-09-14 "후기에 코스 스냅샷 저장 + 담아가기" §4.
-  const runCopy = async (postId: number) => {
+  const runCopy = async (postId: number, resumed = false) => {
     setCopying(true);
     try {
       const result = await copyTripPostToPlan(postId);
+      // 로그인 후 이어가기(PENDING_COPY_KEY)로 들어온 경우만 plan_copy_resume 1건(작업지시서 2026-11-29).
+      if (resumed) trackFeatureEvent("plan_copy_resume", undefined, { source: "trip_post", ok: Boolean(result) });
       if (!result) {
         showToast("담아가지 못했어요");
         setCopying(false);
@@ -167,6 +169,7 @@ export function TripPostDetailPage({ initialView }: { initialView?: React.ReactN
       showToast(`${post?.authorName ?? "여행자"}님의 코스를 담았어요`);
       setTimeout(() => router.push(`/planner/${result.shareToken}`), 700);
     } catch {
+      if (resumed) trackFeatureEvent("plan_copy_resume", undefined, { source: "trip_post", ok: false });
       showToast("담아가지 못했어요");
       setCopying(false);
     }
@@ -203,7 +206,7 @@ export function TripPostDetailPage({ initialView }: { initialView?: React.ReactN
     // 이펙트 본문에서 동기적으로 setState를 부르면 안 된다는 규칙
     // (react-hooks/set-state-in-effect) 때문이다.
     queueMicrotask(() => {
-      void runCopy(post.id);
+      void runCopy(post.id, true);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runCopy는 이 렌더의 post/router를 그대로 참조하는 안정적인 클로저일 뿐이라, 의존성에 넣으면 매 렌더 재실행된다.
   }, [post, session?.user]);
@@ -658,7 +661,7 @@ export function TripPostDetailPage({ initialView }: { initialView?: React.ReactN
         />
       )}
 
-      {loginOpen && <LoginModal reason={loginReason} eventReason={loginReason === COPY_LOGIN_REASON ? "plan_copy" : undefined} onClose={() => setLoginOpen(false)} />}
+      {loginOpen && <LoginModal reason={loginReason} eventReason={loginReason === COPY_LOGIN_REASON ? "plan_copy" : undefined} copySource="trip_post" onClose={() => setLoginOpen(false)} />}
       {reportOpen && <ReportModal targetType="trip_post" targetId={post.id} onClose={() => setReportOpen(false)} />}
 
       {profileUserId != null && (

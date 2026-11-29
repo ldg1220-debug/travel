@@ -42,6 +42,10 @@ export const FEATURE_EVENT_NAMES = [
   "plan_copy_sheet_dismiss",
   // plan_copy_login_shown { source }: 비로그인이라 로그인 창을 띄움.
   "plan_copy_login_shown",
+  // plan_copy_login_dismiss { source }: 담아가기 로그인 창을 제공자 버튼 없이 닫음(2026-11-29).
+  "plan_copy_login_dismiss",
+  // plan_copy_resume { source, ok }: 로그인 후 돌아와 PENDING 담기를 이어가 결과가 나옴(ok=false: 담기 호출 실패).
+  "plan_copy_resume",
   // login_provider_click { provider, reason }: 로그인 창에서 제공자 버튼 클릭(reason: "plan_copy" | "other").
   "login_provider_click",
   // 작업지시서 2026-11-29 — 코스 페이지 차량 폴백 구간의 "대중교통 경로 보기" 링크 클릭 { region, days }.

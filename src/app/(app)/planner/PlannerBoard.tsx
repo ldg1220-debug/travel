@@ -1064,9 +1064,11 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
     return dates.length === 0 ? 1 : daysBetweenInclusive(dates[0], dates[dates.length - 1]);
   })();
   const COPY_LOGIN_REASON = "이 계획을 담아가려면 로그인해주세요.";
-  const runCopyShared = async (token: string, choice: CopyPlanChoice = {}) => {
+  const runCopyShared = async (token: string, choice: CopyPlanChoice = {}, resumed = false) => {
     setCopyingShared(true);
     const result = await copySharedItineraryToPlan(token, choice).catch(() => null);
+    // 로그인 후 이어가기(PENDING_SHARED_COPY_KEY)로 들어온 경우만 plan_copy_resume 1건(작업지시서 2026-11-29).
+    if (resumed) trackFeatureEvent("plan_copy_resume", "planner", { source: "itinerary", ok: Boolean(result) });
     if (!result) {
       showToast("담아가지 못했어요");
       setCopyingShared(false);
@@ -1131,7 +1133,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
     // 부르는데, 이펙트 본문에서 동기적으로 setState를 부르면 안 된다는
     // 규칙(react-hooks/set-state-in-effect) 때문이다.
     queueMicrotask(() => {
-      void runCopyShared(shareToken, choice);
+      void runCopyShared(shareToken, choice, true);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runCopyShared는 이 렌더의 shareToken을 그대로 참조하는 안정적인 클로저일 뿐이라, 의존성에 넣으면 매 렌더 재실행된다.
   }, [shareToken, session?.user]);
@@ -3338,7 +3340,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
           />
         )}
 
-        {loginOpen && <LoginModal reason={loginReason ?? undefined} eventReason={loginReason === COPY_LOGIN_REASON ? "plan_copy" : undefined} onClose={() => setLoginOpen(false)} />}
+        {loginOpen && <LoginModal reason={loginReason ?? undefined} eventReason={loginReason === COPY_LOGIN_REASON ? "plan_copy" : undefined} copySource="itinerary" onClose={() => setLoginOpen(false)} />}
       </div>
 
       <DragOverlay>

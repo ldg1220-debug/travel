@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { signIn } from "next-auth/react";
 import { trackFeatureEvent } from "@/lib/trackFeatureEvent";
 import { Icon } from "./Icon";
@@ -11,6 +12,8 @@ interface LoginModalProps {
   reason?: string;
   /** 계측용 구분값(문구가 아님). 담아가기에서 연 창이면 "plan_copy", 없으면 "other". */
   eventReason?: string;
+  /** 담아가기 창의 출처(itinerary / trip_post). eventReason="plan_copy" 일 때 닫힘 계측에 쓴다. */
+  copySource?: string;
 }
 
 /** Brand-mark logos so each button reads as the provider at a glance, not just text. */
@@ -45,18 +48,31 @@ const PROVIDERS = [
   { id: "apple", label: "Apple로 계속하기", bg: "#111827", color: "#ffffff", border: "#111827", glyph: <AppleGlyph /> },
 ];
 
+/** 담아가기 로그인 창을 제공자 버튼 없이 닫았는가 — 이때만 plan_copy_login_dismiss 를 센다. */
+export function shouldTrackLoginDismiss(eventReason: string | undefined, copySource: string | undefined, providerClicked: boolean): boolean {
+  return eventReason === "plan_copy" && Boolean(copySource) && !providerClicked;
+}
+
 /**
  * Shown at the moment of [저장]/[공유], or opened proactively from the drawer
  * — browsing the trend list and drag-and-drop planning both work fully
  * signed-out, so this is never a hard gate on load.
  */
-export function LoginModal({ onClose, reason, eventReason }: LoginModalProps) {
+export function LoginModal({ onClose, reason, eventReason, copySource }: LoginModalProps) {
+  const providerClicked = useRef(false);
+  // 담아가기 창을 제공자 버튼 없이 닫을 때만 1건(제공자 클릭 후 닫힘은 세지 않는다).
+  const handleClose = () => {
+    if (shouldTrackLoginDismiss(eventReason, copySource, providerClicked.current)) {
+      trackFeatureEvent("plan_copy_login_dismiss", undefined, { source: copySource });
+    }
+    onClose();
+  };
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onClick={handleClose} />
       <div className="relative w-full max-w-[360px] overflow-hidden rounded-3xl bg-white shadow-2xl dark:bg-slate-900">
         <button
-          onClick={onClose}
+          onClick={handleClose}
           className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-slate-100/80 backdrop-blur transition-colors hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700"
           aria-label="닫기"
         >
@@ -78,6 +94,7 @@ export function LoginModal({ onClose, reason, eventReason }: LoginModalProps) {
               <button
                 key={p.id}
                 onClick={() => {
+                  providerClicked.current = true;
                   trackFeatureEvent("login_provider_click", undefined, { provider: p.id, reason: eventReason ?? "other" });
                   void signIn(p.id);
                 }}

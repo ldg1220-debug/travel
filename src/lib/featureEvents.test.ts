@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FEATURE_EVENT_NAMES } from "./featureEvents";
+import { shouldTrackLoginDismiss } from "../components/LoginModal";
 import { SAVE_FUNNEL_EVENTS, buildAffiliateClickRows, buildSaveFunnelBySource } from "./server/affiliateClickStats";
 
 describe("담아가기 중간 단계 이벤트 (2026-11-27)", () => {
@@ -15,7 +16,9 @@ describe("담아가기 중간 단계 이벤트 (2026-11-27)", () => {
       "plan_copy_choice",
       "plan_copy_sheet_dismiss",
       "plan_copy_login_shown",
+      "plan_copy_login_dismiss",
       "login_provider_click",
+      "plan_copy_resume",
       "plan_copy_completed",
       "plan_save",
     ]);
@@ -62,5 +65,34 @@ describe("제휴 클릭 surface 집계 (2026-11-28)", () => {
     expect(sum("last7d", bySurface)).toBe(sum("last7d", rows));
     expect(sum("today", bySurface)).toBe(sum("today", rows));
     expect(bySurface.find((x) => x.surface === "planner")).toEqual({ surface: "planner", today: 1, last7d: 2 });
+  });
+});
+
+describe("로그인 창 닫힘 · 로그인 후 복귀 (2026-11-29)", () => {
+  it("새 이벤트가 허용 목록에 있고 퍼널 순서(shown → dismiss → provider → resume → completed)를 지킨다", () => {
+    expect(FEATURE_EVENT_NAMES).toContain("plan_copy_login_dismiss");
+    expect(FEATURE_EVENT_NAMES).toContain("plan_copy_resume");
+    const idx = (e: string) => (SAVE_FUNNEL_EVENTS as readonly string[]).indexOf(e);
+    expect(idx("plan_copy_login_shown")).toBeLessThan(idx("plan_copy_login_dismiss"));
+    expect(idx("plan_copy_login_dismiss")).toBeLessThan(idx("login_provider_click"));
+    expect(idx("login_provider_click")).toBeLessThan(idx("plan_copy_resume"));
+    expect(idx("plan_copy_resume")).toBeLessThan(idx("plan_copy_completed"));
+  });
+  it("bySource 에 새 이벤트 행이 순서대로 들어간다", () => {
+    const rows = buildSaveFunnelBySource([
+      { event: "plan_copy_resume", source: "itinerary", today: "0", last7d: "1" },
+      { event: "plan_copy_login_dismiss", source: "trip_post", today: "0", last7d: "2" },
+    ]);
+    expect(rows.map((r) => r.event)).toEqual(["plan_copy_login_dismiss", "plan_copy_resume"]);
+  });
+});
+
+describe("로그인 창 닫힘 판정", () => {
+  it("담아가기 창을 제공자 클릭 없이 닫으면 센다", () => {
+    expect(shouldTrackLoginDismiss("plan_copy", "itinerary", false)).toBe(true);
+  });
+  it("제공자 클릭 후 닫힘 · 담아가기 아닌 창은 세지 않는다", () => {
+    expect(shouldTrackLoginDismiss("plan_copy", "itinerary", true)).toBe(false);
+    expect(shouldTrackLoginDismiss(undefined, "itinerary", false)).toBe(false);
   });
 });
