@@ -282,7 +282,7 @@ describe("검색 품질 — 제목·설명·대표 명소·canonical·일자 카
       spot({ name: "오사카 성", category: "관광지", order: 1, day: 1 }),
       spot({ name: "이치란 도톤보리", category: "음식점", order: 2, day: 1 }),
       spot({ name: "도톤보리", category: "관광지", order: 3, day: 2 }),
-      spot({ name: "유니버설 스튜디오 재팬", category: "테마파크", order: 4, day: 2 }),
+      spot({ name: "유니버설 스튜디오 재팬", category: "테마파크", order: 4, day: 2, facilityDay: true }),
       spot({ name: "쓰텐카쿠", category: "관광지", order: 5, day: 3 }),
       spot({ name: "웰컴 호텔", category: "숙소", order: 6, day: 3, lodging: true }),
     ],
@@ -411,9 +411,54 @@ describe("검색 품질 — 제목·설명·대표 명소·canonical·일자 카
 
   it("title: '{지역} {일수} 코스 — {N}곳 · {대표1}·{대표2} | 트레쥴', description: 대표 3곳 + 고정 문구", () => {
     expect(buildCourseTitle(brief)).toBe("오사카 2박3일 코스 — 6곳 · 오사카 성·도톤보리 | 트레쥴");
-    expect(buildCourseDescription(brief)).toBe("오사카 2박3일 코스: 오사카 성, 도톤보리, 쓰텐카쿠. 일자별 동선 지도 · 이동 시간 정리.");
+    expect(buildCourseDescription(brief)).toBe(
+      "오사카 2박3일 코스: 오사카 성, 도톤보리, 쓰텐카쿠 등 6곳. 1일차 오사카 성 → 2일차 유니버설 스튜디오 재팬 → 3일차 쓰텐카쿠. 식당·카페 1곳 포함, 일자별 동선 지도·이동 시간.",
+    );
     // 6·7일은 URL 라벨과 같은 "5박6일"·"5박7일"
     expect(buildCourseTitle({ ...brief, region: "세부", days: 7 })).toContain("세부 5박7일 코스");
+  });
+
+  it("description: 120자 넘는 하노이형(20곳·4일)은 일자별 부분을 뒤에서부터 줄인다", () => {
+    const names = ["탕롱황성", "문묘", "호안끼엠 호수", "성 요셉 성당", "서호", "호치민 묘소", "일주사", "쭉박 호수"];
+    const spots = Array.from({ length: 20 }, (_, i) =>
+      i % 3 === 2
+        ? spot({ name: `식당${i}`, category: "음식점", order: i + 1, day: ((i % 4) + 1) as 1 | 2 | 3 | 4 })
+        : spot({ name: names[i % names.length] + (i >= 8 ? ` ${i}` : ""), category: "관광지", order: i + 1, day: ((i % 4) + 1) as 1 | 2 | 3 | 4 }),
+    );
+    const d = buildCourseDescription({ region: "하노이", days: 4, spots });
+    expect(d.length).toBeLessThanOrEqual(120);
+    expect(d).toContain("등 20곳.");
+    expect(d).toContain("1일차");
+    expect(d).toContain("식당·카페 6곳 포함");
+    // 끝 문장까지 빼야 하는 극단: 대표 3곳 + 일자 전부 생략해도 120자 안
+    const long = spots.map((s, i) => ({ ...s, name: i % 3 === 2 ? s.name : `아주아주긴이름의명소장소${i}번째`, category: s.category }));
+    expect(buildCourseDescription({ region: "하노이", days: 4, spots: long }).length).toBeLessThanOrEqual(120);
+  });
+
+  it("description: 원문 괄호 이름은 한글만 쓴다(바뇨 비치 (Vaño Beach) → 바뇨 비치)", () => {
+    const spots = [spot({ name: "바뇨 비치 (Vaño Beach)", category: "해변", order: 1, day: 1 })];
+    const d = buildCourseDescription({ region: "세부", days: 2, spots });
+    expect(d).toContain("바뇨 비치");
+    expect(d).not.toContain("Vaño");
+    expect(d).not.toContain("(");
+  });
+
+  it("description: 식당·카페가 0곳이면 식당 문구를 넣지 않는다", () => {
+    const spots = [spot({ name: "오호리공원", category: "공원", order: 1, day: 1 })];
+    const d = buildCourseDescription({ region: "후쿠오카", days: 1, spots });
+    expect(d).not.toContain("식당");
+    expect(d).toBe("후쿠오카 당일치기 코스: 오호리공원 등 1곳. 1일차 오호리공원. 일자별 동선 지도·이동 시간.");
+  });
+
+  it("description: 종일 시설 날은 그 시설 1곳만 쓴다", () => {
+    const spots = [
+      spot({ name: "롯데월드", category: "테마파크", order: 1, day: 1, facilityDay: true }),
+      spot({ name: "롯데 식당", category: "음식점", order: 2, day: 1 }),
+      spot({ name: "아쿠아리움", category: "수족관", order: 3, day: 1 }),
+    ];
+    const d = buildCourseDescription({ region: "서울", days: 1, spots, dayTotals: [{ day: 1, distanceKm: 1, spotCount: 3, facilityDay: true }] });
+    expect(d).toContain("1일차 롯데월드.");
+    expect(d).not.toContain("롯데월드·아쿠아리움");
   });
 
   it("canonical 경로는 지역·일수 라벨을 인코딩해 한 가지로만 만든다", () => {

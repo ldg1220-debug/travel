@@ -1,4 +1,4 @@
-import { hasHangul } from "./placeDisplayName";
+import { hasHangul, stripNameTail } from "./placeDisplayName";
 import { REQUIRED_LANDMARK_NAMES, matchesLandmarkName } from "./requiredLandmarkNames";
 import { altLabelFor } from "./regionTypicalDaysData";
 import type { CourseBrief, CourseBriefSpot, CourseDays } from "./server/courseBrief";
@@ -329,11 +329,58 @@ export function buildCourseTitle(brief: Pick<CourseBrief, "region" | "days" | "s
   return `${brief.region} ${dayDisplayLabel(brief.region, brief.days)} 코스 — ${brief.spots.length}곳${repPart} | 트레쥴`;
 }
 
-/** "{지역} {일수} 코스: {대표 3곳}. 일자별 동선 지도 · 이동 시간 · 평점 정리." */
-export function buildCourseDescription(brief: Pick<CourseBrief, "region" | "days" | "spots">): string {
-  const reps = pickRepresentativeSpots(brief.spots, 3, brief.region);
-  const repPart = reps.length > 0 ? `: ${reps.join(", ")}` : "";
-  return `${brief.region} ${dayDisplayLabel(brief.region, brief.days)} 코스${repPart}. 일자별 동선 지도 · 이동 시간 정리.`;
+const DESCRIPTION_MAX = 120;
+
+/** 검색 설명문용 이름 — 표시 이름 정리(stripNameTail) 뒤, 한글 이름 끝의 한글 없는 괄호 병기("바뇨 비치 (Vaño Beach)")도 뗀다. 결과가 2글자 미만이면 정리 전 이름. */
+function descriptionSpotName(name: string): string {
+  const cleaned = stripNameTail(name);
+  const m = /\s*[(（]([^()（）]*)[)）]\s*$/.exec(cleaned);
+  if (m && !hasHangul(m[1]) && hasHangul(cleaned.slice(0, m.index))) {
+    const head = cleaned.slice(0, m.index).trim();
+    if (head.length >= 2) return head;
+  }
+  return cleaned;
+}
+
+/**
+ * 검색 설명문 — "{지역} {일수} 코스: {대표 3곳} 등 {N}곳. 1일차 ○○·○○ → 2일차 ○○. 식당·카페 {M}곳 포함, 일자별 동선 지도·이동 시간."
+ * 작업지시서 2026-11-29: 이미 brief 에 있는 값만 쓴다. 120자를 넘으면 일자별 부분을 뒤에서부터 줄이고(2곳→1곳→생략) 그래도 넘으면 끝 문장을 뺀다.
+ * 식당·카페가 0곳이면 "식당·카페 … 포함" 문구를 넣지 않는다. 평점·리뷰 수는 쓰지 않는다.
+ */
+export function buildCourseDescription(brief: Pick<CourseBrief, "region" | "days" | "spots"> & Partial<Pick<CourseBrief, "dayTotals">>): string {
+  const reps = pickRepresentativeSpots(brief.spots, 3, brief.region).map(descriptionSpotName);
+  const head = `${brief.region} ${dayDisplayLabel(brief.region, brief.days)} 코스${reps.length > 0 ? `: ${reps.join(", ")} 등` : ":"} ${brief.spots.length}곳.`;
+
+  // 날마다 대표 이름 — 종일 시설 날은 그 시설 1곳, 그 밖은 대표 명소 최대 2곳
+  const dayNames = groupSpotsByDay({ spots: brief.spots, dayTotals: brief.dayTotals ?? [], dayImageUrls: [] })
+    .map((g) => {
+      const facility = g.facilityDay ? (g.spots.find((s) => s.facilityDay) ?? g.spots.find((s) => !s.lodging && !["음식점", "카페", "술집", "숙소"].includes(s.category))) : undefined;
+      const picked = facility ? [facility] : pickRepresentativeSpotObjects(g.spots, 2, { requireHangul: true, region: brief.region });
+      return { day: g.day, names: [...new Set(picked.map((s) => descriptionSpotName(s.name)))].slice(0, facility ? 1 : 2) };
+    })
+    .filter((d) => d.names.length > 0);
+
+  const mealCount = brief.spots.filter((s) => s.category === "음식점" || s.category === "카페").length;
+  const tail = `${mealCount > 0 ? `식당·카페 ${mealCount}곳 포함, ` : ""}일자별 동선 지도·이동 시간.`;
+  const compose = (days: { day: number; names: string[] }[], withTail: boolean) => {
+    const daily = days.length > 0 ? ` ${days.map((d) => `${d.day}일차 ${d.names.join("·")}`).join(" → ")}.` : "";
+    return `${head}${daily}${withTail ? ` ${tail}` : ""}`;
+  };
+
+  // 줄임 순서: 뒤 날부터 2곳→1곳, 그다음 뒤 날부터 생략, 마지막으로 끝 문장
+  let cur = dayNames.map((d) => ({ ...d, names: [...d.names] }));
+  if (compose(cur, true).length <= DESCRIPTION_MAX) return compose(cur, true);
+  for (let i = cur.length - 1; i >= 0; i--) {
+    if (cur[i].names.length > 1) {
+      cur[i].names = cur[i].names.slice(0, 1);
+      if (compose(cur, true).length <= DESCRIPTION_MAX) return compose(cur, true);
+    }
+  }
+  while (cur.length > 0) {
+    cur = cur.slice(0, -1);
+    if (compose(cur, true).length <= DESCRIPTION_MAX) return compose(cur, true);
+  }
+  return compose([], false);
 }
 
 /** 일자별 스팟 묶음 — spot.day 기준(1일차부터), 비어 있는 날은 건너뛴다. */
