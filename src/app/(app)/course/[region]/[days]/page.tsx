@@ -36,7 +36,7 @@ import { TransitLink } from "@/components/TransitLink";
 import { TicketLink } from "@/components/TicketLink";
 import { hasTicketLink, ticketLinkUrl } from "@/lib/ticketAffiliate";
 import { EsimAffiliateLinks } from "@/components/EsimAffiliateLinks";
-import { esimAffiliateLinks } from "@/lib/travelpayoutsEsim";
+import { courseEsimSubId, esimAffiliateLinks } from "@/lib/travelpayoutsEsim";
 import { lodgingAffiliateProviders } from "@/lib/lodgingAffiliate";
 
 /**
@@ -362,7 +362,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
 
       <LodgingAffiliateLinks region={region} providers={lodgingLinks} />
       {/* 해외 코스만 — 각 사 홈페이지로 가는 제휴 링크(특정 상품 추천 아님). */}
-      {resolveScope(region) !== "domestic" && <EsimAffiliateLinks region={region} links={esimAffiliateLinks("course_page_esim")} />}
+      {resolveScope(region) !== "domestic" && <EsimAffiliateLinks region={region} links={esimAffiliateLinks(courseEsimSubId(region))} />}
 
       {(related.sameRegion.length > 0 || related.sameCountry.length > 0 || related.otherDestinations.length > 0) && (
         <nav aria-label="관련 코스" className="mt-8 border-t border-slate-100 pt-4 dark:border-slate-800">

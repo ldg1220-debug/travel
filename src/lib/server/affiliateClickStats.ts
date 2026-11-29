@@ -40,6 +40,32 @@ export function buildAffiliateClickRows(
   return { rows, bySurface };
 }
 
+export interface AffiliateRegionTotal {
+  region: string;
+  today: number;
+  last7d: number;
+}
+
+/** byRegion 에 남기는 최대 지역 수. */
+export const AFFILIATE_BY_REGION_LIMIT = 12;
+
+/** 쿼리 원본 행 → region(null/빈값 → "unknown") 합산, 7일 많은 순(동률은 오늘 많은 순·이름순) 상위 12개. */
+export function buildAffiliateByRegion(
+  raw: { region: string | null; today: string | number; last7d: string | number }[],
+): AffiliateRegionTotal[] {
+  const map = new Map<string, AffiliateRegionTotal>();
+  for (const x of raw) {
+    const region = x.region || "unknown";
+    const t = map.get(region) ?? { region, today: 0, last7d: 0 };
+    t.today += Number(x.today);
+    t.last7d += Number(x.last7d);
+    map.set(region, t);
+  }
+  return [...map.values()]
+    .sort((a, b) => b.last7d - a.last7d || b.today - a.today || a.region.localeCompare(b.region))
+    .slice(0, AFFILIATE_BY_REGION_LIMIT);
+}
+
 export interface AffiliateClickStats {
   /** 이벤트·provider 별 오늘(KST)·최근 7일 클릭 수. */
   rows: AffiliateClickRow[];
@@ -47,6 +73,8 @@ export interface AffiliateClickStats {
   last7d: number;
   /** 화면(surface) 별 오늘·7일 제휴 클릭 합 — 코스 페이지 vs 계획 화면 비교용. */
   bySurface: AffiliateSurfaceTotal[];
+  /** 지역(props.region, 없으면 "unknown") 별 오늘·7일 제휴 클릭 합 — 7일 많은 순 상위 12개. 실패 시 null. */
+  byRegion: AffiliateRegionTotal[] | null;
   /** 코스 페이지 "내 일정 만들기" CTA(course_page_cta_click) placement(top/bottom) 별 오늘·7일 클릭 수 — 저장 흐름 진입 지표. */
   courseCta: { placement: string; today: number; last7d: number }[];
   /** course_page_cta_click 중 블로그 유입(props.fromBlog) 오늘·7일 클릭 수. */
@@ -149,9 +177,24 @@ export async function getAffiliateClickStats(): Promise<AffiliateClickStats | nu
     } catch (err) {
       console.error("[affiliateClickStats] saveFunnelBySource failed:", err);
     }
+    let byRegion: AffiliateRegionTotal[] | null = null;
+    try {
+      const g = await pool.query<{ region: string | null; today: string; last7d: string }>(
+        `select coalesce(props->>'region', 'unknown') as region,
+                count(*) filter (where (created_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date) as today,
+                count(*) as last7d
+           from feature_events
+          where event = any($1) and created_at >= now() - interval '7 days'
+          group by 1`,
+        [[...AFFILIATE_CLICK_EVENTS]],
+      );
+      byRegion = buildAffiliateByRegion(g.rows);
+    } catch (err) {
+      console.error("[affiliateClickStats] byRegion failed:", err);
+    }
     const courseCta = c.rows.map((x) => ({ placement: x.placement ?? "top", today: Number(x.today), last7d: Number(x.last7d) }));
     const { rows, bySurface } = buildAffiliateClickRows(r.rows);
-    return { rows, bySurface, today: rows.reduce((s, x) => s + x.today, 0), last7d: rows.reduce((s, x) => s + x.last7d, 0), courseCta, courseCtaFromBlog, saveFunnel, saveFunnelBySource };
+    return { rows, bySurface, byRegion, today: rows.reduce((s, x) => s + x.today, 0), last7d: rows.reduce((s, x) => s + x.last7d, 0), courseCta, courseCtaFromBlog, saveFunnel, saveFunnelBySource };
   } catch (err) {
     console.error("[affiliateClickStats] failed:", err);
     return null;
