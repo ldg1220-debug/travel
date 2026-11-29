@@ -43,6 +43,15 @@ describe("ticketAffiliate", () => {
     expect(hasTicketLink({ category: "테마파크", name: "경주월드" }, "경주")).toBe(true);
     expect(hasTicketLink({ category: "관광지", name: "오사카 성" })).toBe(false);
   });
+  it("무료 전망대는 카테고리가 전망대여도 제외", () => {
+    expect(hasTicketLink({ category: "전망대", name: "도쿄도청 북쪽 전망대" }, "도쿄")).toBe(false);
+    expect(hasTicketLink({ category: "전망대", name: "도쿄 도청 남쪽 전망대" }, "도쿄")).toBe(false);
+    expect(hasTicketLink({ category: "전망대", name: "하카타 포트 타워" }, "후쿠오카")).toBe(false);
+    expect(hasTicketLink({ category: "전망대", name: "도쿄 스카이트리" }, "도쿄")).toBe(true);
+    expect(hasTicketLink({ category: "전망대", name: "후쿠오카 타워" }, "후쿠오카")).toBe(true);
+    expect(hasTicketLink({ category: "관광지", name: "오사카 성" }, "오사카")).toBe(true);
+    expect(hasTicketLink({ category: "관광지", name: "빅토리아 피크" }, "홍콩")).toBe(true);
+  });
   it("Klook 검색 결과로 가는 tp.media 추적 링크", () => {
     const u = new URL(ticketLinkUrl({ name: "후쿠오카 타워" }, "후쿠오카", env) as string);
     expect(u.searchParams.get("campaign_id")).toBe("137");
