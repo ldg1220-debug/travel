@@ -60,3 +60,8 @@ export function esimAffiliateLinks(subId: string): EsimLink[] {
     url: `https://tp.media/r?campaign_id=${campaignId}&marker=${TP_MARKER}&p=${p}&sub_id=${encodeURIComponent(subId)}&trs=${TP_TRS}&u=${encodeURIComponent(homepage)}`,
   }));
 }
+
+/** 코스 페이지 eSIM 링크의 sub_id — 숙소(`tradule_{지역}_0`)·입장권(`tradule_{지역}_ticket`)과 같은 형식으로 지역을 남긴다. */
+export function courseEsimSubId(region: string): string {
+  return `tradule_${region}_esim`;
+}

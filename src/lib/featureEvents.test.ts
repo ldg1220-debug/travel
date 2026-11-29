@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FEATURE_EVENT_NAMES } from "./featureEvents";
 import { shouldTrackLoginDismiss } from "../components/LoginModal";
-import { SAVE_FUNNEL_EVENTS, buildAffiliateClickRows, buildSaveFunnelBySource } from "./server/affiliateClickStats";
+import { SAVE_FUNNEL_EVENTS, buildAffiliateByRegion, buildAffiliateClickRows, buildSaveFunnelBySource } from "./server/affiliateClickStats";
 
 describe("담아가기 중간 단계 이벤트 (2026-11-27)", () => {
   it("새 이벤트 이름이 서버 허용 목록(FEATURE_EVENT_NAMES)에 있다", () => {
@@ -94,5 +94,29 @@ describe("로그인 창 닫힘 판정", () => {
   it("제공자 클릭 후 닫힘 · 담아가기 아닌 창은 세지 않는다", () => {
     expect(shouldTrackLoginDismiss("plan_copy", "itinerary", true)).toBe(false);
     expect(shouldTrackLoginDismiss(undefined, "itinerary", false)).toBe(false);
+  });
+});
+
+describe("제휴 클릭 지역별 합계 byRegion (2026-11-29)", () => {
+  it("region null → unknown 으로 합치고 7일 많은 순으로 정렬한다", () => {
+    const out = buildAffiliateByRegion([
+      { region: "도쿄", today: "1", last7d: "2" },
+      { region: null, today: "0", last7d: "1" },
+      { region: "unknown", today: "0", last7d: "1" },
+      { region: "오사카", today: "0", last7d: "5" },
+    ]);
+    expect(out).toEqual([
+      { region: "오사카", today: 0, last7d: 5 },
+      { region: "도쿄", today: 1, last7d: 2 },
+      { region: "unknown", today: 0, last7d: 2 },
+    ].sort((a, b) => b.last7d - a.last7d || b.today - a.today));
+    expect(out.reduce((s, x) => s + x.last7d, 0)).toBe(9);
+  });
+  it("상위 12개만 남긴다", () => {
+    const raw = Array.from({ length: 15 }, (_, i) => ({ region: `r${i}`, today: 0, last7d: i + 1 }));
+    const out = buildAffiliateByRegion(raw);
+    expect(out).toHaveLength(12);
+    expect(out[0].region).toBe("r14");
+    expect(out[11].region).toBe("r3");
   });
 });

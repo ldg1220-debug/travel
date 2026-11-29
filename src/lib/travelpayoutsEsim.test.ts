@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { esimAffiliateLinks } from "./travelpayoutsEsim";
+import { courseEsimSubId, esimAffiliateLinks } from "./travelpayoutsEsim";
 
 describe("esimAffiliateLinks", () => {
   it("builds both provider links with the shared marker/trs and per-provider campaign_id/p (작업지시서 2026-08-26 실측값)", () => {
@@ -23,5 +23,15 @@ describe("esimAffiliateLinks", () => {
   it("URL-encodes the sub_id so a placement string with special characters can't break the query string", () => {
     const links = esimAffiliateLinks("a&b=c");
     for (const l of links) expect(l.url).toContain("sub_id=a%26b%3Dc");
+  });
+});
+
+describe("courseEsimSubId", () => {
+  it("코스 페이지 eSIM sub_id 는 tradule_{지역}_esim (URL 인코딩 포함)", () => {
+    expect(courseEsimSubId("도쿄")).toBe("tradule_도쿄_esim");
+    for (const l of esimAffiliateLinks(courseEsimSubId("도쿄"))) {
+      expect(l.url).toContain("sub_id=tradule_%EB%8F%84%EC%BF%84_esim&");
+      expect(l.url).not.toContain("course_page_esim");
+    }
   });
 });
