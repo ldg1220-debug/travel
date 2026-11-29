@@ -9,6 +9,7 @@ import { Calendar, Check, ChevronRight, Heart, Plus, Search, Sparkles, X } from 
 import { CordixIcon } from "@/components/icons/CordixIcon";
 import { Input } from "@/components/ui/input";
 import { useItineraryStore } from "@/store/itineraryStore";
+import { HERO_BUTTON_ROW_CLASS, HERO_H1_CLASS, HERO_P_CLASS, HeroPlaceholder, shouldRenderLatestFeed } from "./HeroLayout";
 import { fetchFeed, fetchMyTripPosts, type FeedPost } from "@/lib/api";
 import { formatDateLabel } from "@/lib/timeline";
 import { suppressStaleActiveDateCorrection } from "@/lib/plannerSession";
@@ -178,29 +179,21 @@ function HomeHero({ nickname }: { nickname?: string | null }) {
   return (
     <section className="relative mb-6 overflow-hidden rounded-3xl bg-gradient-to-br from-brand-700 via-brand-800 to-brand-900 shadow-sm">
       <div className="relative z-10 px-6 pb-5 pt-7 sm:px-8 sm:pt-9">
-        {!state && (
-          // SSR과 동일한 자리표시자 — hydration mismatch 회피.
-          <>
-            <h1 className="max-w-[70%] text-2xl font-bold tracking-tight text-white sm:max-w-[60%] sm:text-3xl">
-              {nickname ? `안녕하세요, ${nickname}님` : "안녕하세요"}
-            </h1>
-            <p className="mt-1 max-w-[70%] text-[13px] text-orange-50 sm:max-w-[60%] sm:text-sm">오늘은 어디로 떠나볼까요?</p>
-          </>
-        )}
+        {!state && <HeroPlaceholder nickname={nickname} />}
 
         {state?.kind === "active" && (
           <>
-            <h1 className="max-w-[80%] text-2xl font-bold tracking-tight text-white sm:max-w-[65%] sm:text-3xl">
+            <h1 className={HERO_H1_CLASS}>
               {nickname ? `${nickname}님, ` : ""}
               {state.trip.city} 여행{" "}
               {state.trip.kind === "ongoing" ? "중이에요" : `${state.trip.daysUntil}일 남았어요`}
             </h1>
-            <p className="mt-1 max-w-[80%] text-[13px] text-orange-50 sm:max-w-[65%] sm:text-sm">
+            <p className={HERO_P_CLASS}>
               {state.trip.kind === "ongoing"
                 ? `오늘, Day ${state.trip.dayNumber} 일정을 확인해보세요`
                 : `Day ${state.trip.dayNumber}을 마저 짜볼까요? · ${state.trip.stopCount}곳 담김`}
             </p>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className={HERO_BUTTON_ROW_CLASS}>
               <button
                 onClick={() => goToPlan(state.trip)}
                 className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-blue-900 transition-colors hover:bg-blue-50"
@@ -219,7 +212,7 @@ function HomeHero({ nickname }: { nickname?: string | null }) {
 
         {state?.kind === "returning" && (
           <>
-            <h1 className="max-w-[80%] text-2xl font-bold tracking-tight text-white sm:max-w-[65%] sm:text-3xl">
+            <h1 className={HERO_H1_CLASS}>
               다음 여행은 어디로 떠날까요?
             </h1>
             {/* state.lastPlan은 savedPlans의 한 원소(스냅샷) — 전역
@@ -230,7 +223,7 @@ function HomeHero({ nickname }: { nickname?: string | null }) {
                 2건") 3항이 "전역 currentCity 소비처가 남아있다"고
                 지목했는데, 재확인 결과 이 자리는 아니었다 — 혼동 방지용
                 주석. */}
-            <p className="mt-1 max-w-[80%] text-[13px] text-orange-50 sm:max-w-[65%] sm:text-sm">
+            <p className={HERO_P_CLASS}>
               최근 여행: {state.lastPlan.currentCity || state.lastPlan.name} · {state.lastPlan.items.length}곳 다녀왔어요
             </p>
             {/* AI 코스를 기본(주 버튼)으로 — "새로운 여행을 시작한다"는 의도는
@@ -239,7 +232,7 @@ function HomeHero({ nickname }: { nickname?: string | null }) {
                 바로 보내는 "새 여행 만들기"가 주 버튼). 사용자 피드백:
                 "새 여행 만들기 눌렀을 때 지금의 AI 코스가 되는 게 맞지
                 않냐" — 두 상태의 버튼 위계를 통일한다. */}
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className={HERO_BUTTON_ROW_CLASS}>
               <button
                 onClick={goToCourse}
                 className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-blue-900 transition-colors hover:bg-blue-50"
@@ -258,13 +251,13 @@ function HomeHero({ nickname }: { nickname?: string | null }) {
 
         {state?.kind === "new" && (
           <>
-            <h1 className="max-w-[80%] text-2xl font-bold tracking-tight text-white sm:max-w-[65%] sm:text-3xl">
+            <h1 className={HERO_H1_CLASS}>
               {nickname ? `안녕하세요, ${nickname}님` : "안녕하세요"}
             </h1>
-            <p className="mt-1 max-w-[80%] text-[13px] text-orange-50 sm:max-w-[65%] sm:text-sm">
+            <p className={HERO_P_CLASS}>
               첫 여행 계획, AI 추천으로 시작할까요, 직접 짜볼까요?
             </p>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className={HERO_BUTTON_ROW_CLASS}>
               <button
                 onClick={goToCourse}
                 className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-blue-900 transition-colors hover:bg-blue-50"
@@ -662,7 +655,8 @@ function LatestFeedSection() {
     fetchFeed(1, 4).then((data) => setPosts(data.posts));
   }, []);
 
-  if (posts !== null && posts.length === 0) return null;
+  // 불러오는 중(null)·0건 모두 자리를 차지하지 않는다(CLS 방지) — 결과가 있을 때만 그린다.
+  if (posts === null || !shouldRenderLatestFeed(posts)) return null;
 
   return (
     <section className="mt-10">
@@ -678,13 +672,7 @@ function LatestFeedSection() {
         </Link>
       </div>
 
-      {posts === null ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {[0, 1].map((i) => (
-            <div key={i} className="h-24 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />
-          ))}
-        </div>
-      ) : (
+      {(
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {posts.map((post) => (
             <Link
