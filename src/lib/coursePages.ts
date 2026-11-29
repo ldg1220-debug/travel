@@ -293,6 +293,8 @@ export function buildCourseTouristTripJsonLd(
 const SITE_ORIGIN = "https://www.tradule.co.kr";
 // 대표 명소 후보 — 작업지시서 2026-11-22 ③: 명소/랜드마크 카테고리만 쓴다(허용 목록). 식사·카페·술집·숙소·스파·선착장·섬·기타는 "코스의 간판"이 아니다.
 const LANDMARK_CATEGORIES = new Set(["관광지", "테마파크", "사원·성당", "해변", "수족관", "동물원", "전망대", "공원", "명소/유적"]);
+// 사전 명소 예외(카테고리 무관)에서도 식당·카페·술집·숙소는 뺀다 — "이치란 도톤보리" 같은 가게가 사전 이름을 포함해 끼는 것을 막는다.
+const MEAL_CATEGORIES = new Set(["음식점", "카페", "술집", "숙소"]);
 // 카테고리가 관광지로 잡혀도 간판이 못 되는 업체·조합 이름 — 투어업체·스파·호텔·페리·상점가 조합(진흥조합·상인회).
 const NON_LANDMARK_NAME = /선착장|페리|터미널|\bjetty\b|\bferry\b|스파|마사지|\bspa\b|massage|호텔|\bhotel\b|진흥조합|상인회|상점가\s?조합|협동조합|투어|\btours?\b|\badventures?\b|island\s?hopping|아일랜드\s?호핑|\bagency\b|여행사|레스토랑|\brestaurant\b|식당|카페|\bcafe\b|\bcoffee\b/i;
 
@@ -311,7 +313,8 @@ export function pickRepresentativeSpotObjects<S extends CourseBriefSpot>(spots: 
     return i < 0 ? Number.MAX_SAFE_INTEGER : i;
   };
   return [...spots]
-    .filter((s) => LANDMARK_CATEGORIES.has(s.category) && !NON_LANDMARK_NAME.test(s.name) && !s.lodging && (!opts.requireHangul || hasHangul(s.name)))
+    // 작업지시서 2026-11-29 — 사전 명소는 카테고리("기타"·"섬")와 무관하게 후보. 숙소·비명소 이름·한글 조건은 그대로.
+    .filter((s) => (LANDMARK_CATEGORIES.has(s.category) || (!MEAL_CATEGORIES.has(s.category) && dictRank(s.name) < Number.MAX_SAFE_INTEGER)) && !NON_LANDMARK_NAME.test(s.name) && !s.lodging && (!opts.requireHangul || hasHangul(s.name)))
     .sort((a, b) => dictRank(a.name) - dictRank(b.name) || a.order - b.order)
     .filter((s) => (seen.has(s.name) ? false : (seen.add(s.name), true)))
     .slice(0, n);

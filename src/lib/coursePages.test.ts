@@ -404,6 +404,22 @@ describe("검색 품질 — 제목·설명·대표 명소·canonical·일자 카
     expect(buildCourseTitle({ region: "오사카", days: 3, spots })).toContain("오사카 성");
   });
 
+  it("사전 명소는 카테고리가 기타·섬이어도 대표 후보 (작업지시서 2026-11-29)", () => {
+    const spots = [
+      spot({ name: "협재굴", category: "관광지", order: 1 }),
+      spot({ name: "임의 기타 스팟", category: "기타", order: 2 }),
+      spot({ name: "성산 일출봉", category: "기타", order: 3 }),
+      spot({ name: "우도", category: "섬", order: 4 }),
+    ];
+    // (a) 사전 1·2순위
+    expect(pickRepresentativeSpots(spots, 2, "제주")).toEqual(["성산 일출봉", "우도"]);
+    // (b) 사전에 없는 기타 스팟은 계속 제외
+    expect(pickRepresentativeSpots(spots, 6, "제주")).not.toContain("임의 기타 스팟");
+    // (c) 사전 이름이어도 숙소면 제외
+    const lodged = [spot({ name: "성산 일출봉", category: "기타", order: 1, lodging: true })];
+    expect(pickRepresentativeSpots(lodged, 2, "제주")).toEqual([]);
+  });
+
   it("대표 명소는 식당·카페·숙소·선착장을 빼고 코스 순서대로 뽑는다", () => {
     expect(pickRepresentativeSpots(brief.spots, 3)).toEqual(["오사카 성", "도톤보리", "유니버설 스튜디오 재팬"]);
     expect(pickRepresentativeSpots([spot({ name: "제셀톤 선착장", category: "관광지" }), spot({ name: "Poin Spa", category: "기타" })], 2)).toEqual([]);
