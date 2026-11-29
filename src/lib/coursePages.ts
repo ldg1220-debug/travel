@@ -183,8 +183,10 @@ export function isCourseBriefThin(spots: CourseBriefSpot[], minSpots: number): b
 // 아닌 문자(영문·숫자 등)로 끝나면 실측할 발음 규칙이 없어 받침 없는
 // 쪽(를/가/는/와)을 기본값으로 삼는다 — 장소명은 절대다수가 한글이라
 // 실제로 이 분기를 타는 경우는 드물다.
-function hasFinalConsonant(word: string): boolean {
-  const lastChar = word.trim().slice(-1);
+// 작업지시서 2026-11-29 — 끝의 괄호 부분 "( … )"(영문 병기)와 공백은 떼고 판단한다: "콘마켓 (Con Market)" → "콘마켓" → 을.
+export function hasFinalConsonant(word: string): boolean {
+  const base = word.replace(/(\s*[(（][^()（）]*[)）])+\s*$/, "").trim();
+  const lastChar = (base || word.trim()).slice(-1);
   const code = lastChar.codePointAt(0) ?? 0;
   if (code < 0xac00 || code > 0xd7a3) return false;
   return (code - 0xac00) % 28 !== 0;
