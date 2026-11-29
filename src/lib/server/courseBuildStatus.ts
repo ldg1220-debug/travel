@@ -88,6 +88,41 @@ export async function recordCoursePageVisit(path: string, now = new Date()): Pro
   }
 }
 
+/** 코스 페이지 사람 방문의 결과 종류 — ok=코스 화면 · preparing=준비 중 안내(색인 밖) · missing=“코스를 준비하고 있어요/못 찾음”. */
+export type HumanOutcome = "ok" | "preparing" | "missing";
+export const HUMAN_OUTCOMES: readonly HumanOutcome[] = ["ok", "preparing", "missing"];
+export function humanOutcomeKey(outcome: HumanOutcome, now = new Date()): string {
+  return `course-human-outcome:${ptDateString(now)}:${outcome}`;
+}
+
+/** 사유 앞부분(첫 공백 전, 최대 40자)만 남긴다 — judgeCourseBrief 사유 뒤의 pool=… 같은 꼬리·구분자(|)는 버린다. */
+export function missingReasonCode(reason: string | null | undefined): string {
+  const first = (reason ?? "").trim().split(/\s+/)[0] ?? "";
+  return first.replace(/\|/g, "").slice(0, 40) || "unknown";
+}
+export function courseMissingKey(path: string, reason: string | null | undefined, now = new Date()): string {
+  return `course-missing:${ptDateString(now)}:${path.trim().replace(/\|/g, "").slice(0, 80)}|${missingReasonCode(reason)}`;
+}
+
+async function bumpKey(key: string, label: string): Promise<void> {
+  try {
+    await pool.query(
+      `insert into place_candidate_cache (cache_key, payload) values ($1, jsonb_build_object('count', 1))
+       on conflict (cache_key) do update
+         set payload = jsonb_build_object('count', coalesce((place_candidate_cache.payload->>'count')::int, 0) + 1), created_at = now()`,
+      [key],
+    );
+  } catch (err) {
+    console.error(`[courseBuildStatus] ${label} counter failed:`, err);
+  }
+}
+
+/** 코스 페이지 사람 방문을 결과 종류별로 센다 — health courseBuild.humanByOutcomeToday. missing 이면 주소·사유별로도 센다(missingCoursePagesToday). */
+export async function recordHumanOutcome(outcome: HumanOutcome, detail?: { path: string; reason: string }, now = new Date()): Promise<void> {
+  await bumpKey(humanOutcomeKey(outcome, now), "human outcome");
+  if (outcome === "missing" && detail) await bumpKey(courseMissingKey(detail.path, detail.reason, now), "missing page");
+}
+
 export function blogLandingCourseKey(path: string, now = new Date()): string {
   return `course-blog-page:${ptDateString(now)}:${path.trim().slice(0, 80)}`;
 }
@@ -109,7 +144,7 @@ export async function recordBlogLandingCourse(path: string, now = new Date()): P
 /** 이틀 넘은 User-Agent·코스 페이지 방문 카운터를 지운다(워밍 크론이 부른다). */
 export async function purgeOldUserAgents(): Promise<void> {
   try {
-    await pool.query(`delete from place_candidate_cache where (cache_key like 'course-ua:%' or cache_key like 'course-human-entry:%' or cache_key like 'course-page:%' or cache_key like 'course-blog-page:%') and created_at < now() - interval '2 days'`);
+    await pool.query(`delete from place_candidate_cache where (cache_key like 'course-ua:%' or cache_key like 'course-human-entry:%' or cache_key like 'course-page:%' or cache_key like 'course-human-outcome:%' or cache_key like 'course-missing:%' or cache_key like 'course-blog-page:%') and created_at < now() - interval '2 days'`);
   } catch (err) {
     console.error("[courseBuildStatus] ua purge failed:", err);
   }
@@ -257,6 +292,10 @@ export interface CourseBuildHealth {
   topCoursePagesToday: Array<{ path: string; count: number }> | null;
   /** 오늘 사람 방문을 들어온 경로별로 나눈 것(합 = visitsHumanToday, 이 측정이 배포되기 전 방문은 빠진다). 읽기 실패 시 null. */
   humanByEntryToday: Array<{ entry: HumanEntry; count: number }> | null;
+  /** 오늘 코스 페이지 사람 방문의 결과 종류별 수(ok·preparing·missing). 배포 전 방문은 빠진다. 읽기 실패 시 null. */
+  humanByOutcomeToday: Array<{ outcome: HumanOutcome; count: number }> | null;
+  /** 오늘 사람 방문이 missing 으로 끝난 주소 상위 10(path = "지역/일수", reason = 짧은 사유 코드). 읽기 실패 시 null. */
+  missingCoursePagesToday: Array<{ path: string; reason: string; count: number }> | null;
   /** 오늘 User-Agent(앞 120자) 상위 10. */
   topUserAgents: Array<{ userAgent: string; count: number }> | null;
 }
@@ -323,13 +362,35 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     if (rows.some((p) => p == null)) return null;
     return HUMAN_ENTRIES.map((entry, i) => ({ entry, count: typeof rows[i]?.count === "number" ? (rows[i]!.count as number) : 0 }));
   };
+  const humanByOutcome = async (): Promise<CourseBuildHealth["humanByOutcomeToday"]> => {
+    const rows = await Promise.all(HUMAN_OUTCOMES.map((o) => read(humanOutcomeKey(o, now))));
+    if (rows.some((p) => p == null)) return null;
+    return HUMAN_OUTCOMES.map((outcome, i) => ({ outcome, count: typeof rows[i]?.count === "number" ? (rows[i]!.count as number) : 0 }));
+  };
+  const missingPages = async (): Promise<CourseBuildHealth["missingCoursePagesToday"]> => {
+    try {
+      const prefix = `course-missing:${ptDateString(now)}:`;
+      const r = await pool.query<{ cache_key: string; n: number | null }>(
+        `select cache_key, (payload->>'count')::int as n from place_candidate_cache where cache_key like $1 order by n desc nulls last limit 10`,
+        [`${prefix}%`],
+      );
+      return r.rows.map((row) => {
+        const rest = row.cache_key.slice(prefix.length);
+        const bar = rest.lastIndexOf("|");
+        return { path: bar < 0 ? rest : rest.slice(0, bar), reason: bar < 0 ? "unknown" : rest.slice(bar + 1), count: row.n ?? 0 };
+      });
+    } catch (err) {
+      console.error("[courseBuildStatus] missing pages failed:", err);
+      return null;
+    }
+  };
   const blog7d = async (): Promise<number | null> => {
     const dates = [...new Set(Array.from({ length: 7 }, (_, i) => ptDateString(new Date(now.getTime() - i * 24 * 3600_000))))];
     const rows = await Promise.all(dates.map((d) => read(`course-build-day:blogLanding:${d}`)));
     if (rows.some((p) => p == null)) return null;
     return rows.reduce((sum, p) => sum + (typeof p?.count === "number" ? p.count : 0), 0);
   };
-  const [status, stale, human, bot, sync, botRebuild, versionProgress, internal, api, blogLanding, topUserAgents, topCoursePagesToday, blogLanding7d, blogLandingByCourseToday, blogLandingSync, humanByEntryToday] = await Promise.all([
+  const [status, stale, human, bot, sync, botRebuild, versionProgress, internal, api, blogLanding, topUserAgents, topCoursePagesToday, blogLanding7d, blogLandingByCourseToday, blogLandingSync, humanByEntryToday, humanByOutcomeToday, missingCoursePagesToday] = await Promise.all([
     read(STATUS_KEY),
     read(courseCounterKey("stale", now)),
     read(courseCounterKey("human", now)),
@@ -346,6 +407,8 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     blogByCourse(),
     read(courseCounterKey("blogLandingSync", now)),
     humanByEntry(),
+    humanByOutcome(),
+    missingPages(),
   ]);
   const str = (v: unknown) => (typeof v === "string" ? v : null);
   const count = (p: Record<string, unknown> | null) => (p == null ? null : typeof p.count === "number" ? p.count : 0);
@@ -374,6 +437,8 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     blogLandingSyncBuildToday: count(blogLandingSync),
     topCoursePagesToday,
     humanByEntryToday,
+    humanByOutcomeToday,
+    missingCoursePagesToday,
     topUserAgents,
   };
 }

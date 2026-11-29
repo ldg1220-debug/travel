@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const queryMock = vi.fn();
 vi.mock("./db", () => ({ pool: { query: (...a: unknown[]) => queryMock(...a) } }));
 
-import { bumpHumanEntry, humanEntryKey, blogLandingCourseKey, recordBlogLandingCourse, bumpCourseCounter, coursePageVisitKey, courseCounterKey, getCourseBuildStatus, getVersionProgress, recordUserAgent, userAgentKey, warmSourceFrom, recordAnchorReport, recordRebuildEvent, recordWarmRun } from "./courseBuildStatus";
+import { recordHumanOutcome, courseMissingKey, missingReasonCode, humanOutcomeKey, bumpHumanEntry, humanEntryKey, blogLandingCourseKey, recordBlogLandingCourse, bumpCourseCounter, coursePageVisitKey, courseCounterKey, getCourseBuildStatus, getVersionProgress, recordUserAgent, userAgentKey, warmSourceFrom, recordAnchorReport, recordRebuildEvent, recordWarmRun } from "./courseBuildStatus";
 
 const NOW = new Date("2026-10-21T12:00:00Z"); // 태평양 10/21
 
@@ -202,5 +202,52 @@ describe("courseBuildStatus", () => {
       { entry: "other", count: 2 },
     ]);
     expect(s.humanByEntryToday!.reduce((a, e) => a + e.count, 0)).toBe(s.visitsHumanToday);
+  });
+
+  // 작업지시서 2026-11-30 — 사람 방문 결과(ok·preparing·missing)와 missing 주소·사유
+  it("missing 키 형식·사유 자르기", async () => {
+    expect(missingReasonCode("thin pool=cache:3/google:0 candidates=9")).toBe("thin");
+    expect(missingReasonCode("brief-threw")).toBe("brief-threw");
+    expect(missingReasonCode("a|b" + "x".repeat(60))).toHaveLength(40);
+    expect(missingReasonCode("  ")).toBe("unknown");
+    expect(courseMissingKey("도쿄/2박3일", "no-beach pool=x", NOW)).toBe("course-missing:2026-10-21:도쿄/2박3일|no-beach");
+    expect(humanOutcomeKey("missing", NOW)).toBe("course-human-outcome:2026-10-21:missing");
+    queryMock.mockResolvedValue({ rows: [] });
+    await recordHumanOutcome("missing", { path: "도쿄/2박3일", reason: "thin pool=a" }, NOW);
+    expect(queryMock.mock.calls.map((c) => c[1])).toEqual([["course-human-outcome:2026-10-21:missing"], ["course-missing:2026-10-21:도쿄/2박3일|thin"]]);
+    queryMock.mockClear();
+    await recordHumanOutcome("ok", { path: "도쿄/2박3일", reason: "x" }, NOW);
+    expect(queryMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("humanByOutcomeToday · missingCoursePagesToday 집계(정렬 쿼리·상위 10·파싱)", async () => {
+    queryMock.mockImplementation(async (rawSql: unknown, params?: unknown[]) => {
+      const key = String(params?.[0] ?? "");
+      if (key === "course-human-outcome:2026-10-21:ok") return { rows: [{ payload: { count: 4 } }] };
+      if (key === "course-human-outcome:2026-10-21:missing") return { rows: [{ payload: { count: 14 } }] };
+      if (String(rawSql).includes("like $1") && key.startsWith("course-missing:"))
+        return { rows: [{ cache_key: "course-missing:2026-10-21:도쿄/2박3일|thin", n: 9 }, { cache_key: "course-missing:2026-10-21:a/b|c|brief-threw", n: 5 }] };
+      return { rows: [] };
+    });
+    const s = await getCourseBuildStatus(53, NOW);
+    expect(s.humanByOutcomeToday).toEqual([{ outcome: "ok", count: 4 }, { outcome: "preparing", count: 0 }, { outcome: "missing", count: 14 }]);
+    expect(s.missingCoursePagesToday).toEqual([{ path: "도쿄/2박3일", reason: "thin", count: 9 }, { path: "a/b|c", reason: "brief-threw", count: 5 }]);
+    const missingSql = queryMock.mock.calls.find((c) => String(c[1]?.[0]).startsWith("course-missing:"))![0] as string;
+    expect(missingSql).toContain("order by n desc");
+    expect(missingSql).toContain("limit 10");
+  });
+
+  it("outcome·missing 읽기 실패는 null(나머지는 영향 없음)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    queryMock.mockImplementation(async (rawSql: unknown, params?: unknown[]) => {
+      const key = String(params?.[0] ?? "");
+      if (key.startsWith("course-human-outcome:") || key.startsWith("course-missing:")) throw new Error("db down");
+      if (key === "course-build-day:human:2026-10-21") return { rows: [{ payload: { count: 3 } }] };
+      return { rows: [] };
+    });
+    const s = await getCourseBuildStatus(53, NOW);
+    expect(s.humanByOutcomeToday).toBeNull();
+    expect(s.missingCoursePagesToday).toBeNull();
+    expect(s.visitsHumanToday).toBe(3);
   });
 });

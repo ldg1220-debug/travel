@@ -40,9 +40,10 @@ vi.mock("@/lib/server/coursePageIndex", async (importOriginal) => {
 });
 
 const recordPageVisitMock = vi.fn();
+const recordOutcomeMock = vi.fn();
 vi.mock("@/lib/server/courseBuildStatus", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/server/courseBuildStatus")>();
-  return { ...actual, recordCoursePageVisit: (...a: unknown[]) => recordPageVisitMock(...a), bumpCourseCounter: vi.fn(), recordBlogLandingCourse: vi.fn() };
+  return { ...actual, recordCoursePageVisit: (...a: unknown[]) => recordPageVisitMock(...a), bumpCourseCounter: vi.fn(), recordBlogLandingCourse: vi.fn(), recordHumanOutcome: (...a: unknown[]) => recordOutcomeMock(...a) };
 });
 
 const recordVisitMock = vi.fn();
@@ -446,5 +447,19 @@ describe("사람 방문 집계는 코스 페이지 1회 렌더에 1회", () => {
     expect(getCourseBriefMock).toHaveBeenCalledTimes(1);
     expect(lastOptions.value).toMatchObject({ requestSource: "user", humanEntry: "page" });
     expect(recordPageVisitMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("사람 방문이 missing 으로 끝나면 결과·주소·사유를 남기고 topCoursePages 는 올리지 않는다", async () => {
+    getCourseBriefMock.mockReset();
+    recordPageVisitMock.mockReset();
+    recordOutcomeMock.mockReset();
+    uaRef.value = HUMAN_UA;
+    getCourseBriefMock.mockRejectedValue(new Error("boom"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { default: CoursePage } = await import("./page");
+    await CoursePage({ params: Promise.resolve({ region: "경주", days: "2박3일" }) }).catch(() => {});
+    expect(recordOutcomeMock).toHaveBeenCalledWith("missing", { path: "경주/2박3일", reason: "brief-threw" });
+    expect(recordPageVisitMock).not.toHaveBeenCalled();
   });
 });
