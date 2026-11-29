@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { classifyVisit } from "@/lib/botUserAgent";
 import { isIndexedCourse } from "@/lib/indexedCourses";
 import { recordCourseVisit } from "@/lib/server/courseVisits";
-import { bumpCourseCounter, recordBlogLandingCourse, recordCoursePageVisit } from "@/lib/server/courseBuildStatus";
+import { bumpCourseCounter, recordBlogLandingCourse, recordCoursePageVisit, recordHumanOutcome } from "@/lib/server/courseBuildStatus";
 import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -227,14 +227,19 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   const raw = await params;
   const loaded = await loadCoursePage(normalizeParam(raw.region), normalizeParam(raw.days), isBlogUtm(await searchParams));
   // DIRECTION.md 백로그 — 블로그(maeilg.com) CTA 의 utm_source=maeilg 로 들어온 사람 방문을 health courseBuild.blogLandingToday 로 센다.
-  if (loaded.kind === "ok" || loaded.kind === "preparing") {
+  if (loaded.kind === "ok" || loaded.kind === "preparing" || loaded.kind === "missing") {
     try {
       const h = await headers();
       if (classifyVisit(h.get("user-agent"), h.get("accept-language"), "page") === "human") {
-        await recordCoursePageVisit(`${normalizeParam(raw.region)}/${normalizeParam(raw.days)}`); // health courseBuild.topCoursePagesToday
-        if (isBlogUtm(await searchParams)) {
-          await bumpCourseCounter("blogLanding");
-          await recordBlogLandingCourse(`${loaded.region}/${loaded.days}`); // health courseBuild.blogLandingByCourseToday
+        const path = `${normalizeParam(raw.region)}/${normalizeParam(raw.days)}`;
+        // 측정만 — 결과 종류별 수(health courseBuild.humanByOutcomeToday)와 missing 주소·사유(missingCoursePagesToday). topCoursePagesToday 는 ok·preparing 만 센다(기존 의미 유지).
+        await recordHumanOutcome(loaded.kind, loaded.kind === "missing" ? { path, reason: loaded.reason } : undefined);
+        if (loaded.kind !== "missing") {
+          await recordCoursePageVisit(path); // health courseBuild.topCoursePagesToday
+          if (isBlogUtm(await searchParams)) {
+            await bumpCourseCounter("blogLanding");
+            await recordBlogLandingCourse(`${loaded.region}/${loaded.days}`); // health courseBuild.blogLandingByCourseToday
+          }
         }
       }
     } catch {
