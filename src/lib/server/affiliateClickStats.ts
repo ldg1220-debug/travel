@@ -106,6 +106,7 @@ export function buildSaveFunnelBySource(
 /** 저장 흐름 퍼널로 세는 feature_events 이벤트(순서 = 퍼널 순서). */
 export const SAVE_FUNNEL_EVENTS = [
   "course_page_cta_click",
+  "course_plan_view",
   "plan_copy_click",
   "plan_copy_choice",
   "plan_copy_sheet_dismiss",

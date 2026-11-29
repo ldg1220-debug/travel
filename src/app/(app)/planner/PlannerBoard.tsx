@@ -92,6 +92,7 @@ import { useBackButtonClose } from "@/lib/useBackButtonClose";
 import { syncPlanToServer } from "@/lib/planSync";
 import { shareToKakao } from "@/lib/kakaoShare";
 import { trackFeatureEvent } from "@/lib/trackFeatureEvent";
+import { resolvePlanCopySource, planCopyProps, type PlanCopySource } from "@/lib/planCopySource";
 import { EmptyStateCard } from "@/components/EmptyStateCard";
 import { ShareImageSheet } from "@/components/ShareImageSheet";
 import type { ShareImageData, ShareImageDaySection } from "@/components/ShareImageCapture";
@@ -1046,6 +1047,14 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
     return () => useItineraryStore.getState().leaveSharedView(shareToken);
   }, [shareToken]);
 
+  // 코스 계획 화면 도착(course_plan_view) — 비소유자가 콘텐츠 계획을 뷰어로 열면 화면당 1번(작업지시서 2026-11-30).
+  const coursePlanViewSent = useRef(false);
+  useEffect(() => {
+    if (!sharedData || sharedData.isOwner || sharedData.isContentPlan !== true || coursePlanViewSent.current) return;
+    coursePlanViewSent.current = true;
+    trackFeatureEvent("course_plan_view", "course", { region: sharedData.region ?? "", source: "course" });
+  }, [sharedData]);
+
   // "내 계획으로 담아가기" — 공유 링크를 받은 사람이 그 계획을 자기 것으로
   // 복사한다. 작업지시서 2026-09-14 "공유 링크에도 담아가기" §2. 로그인
   // 상태면 바로 서버에 새 계획을 만들고 그 계획으로 넘어간다. 비로그인이면
@@ -1064,17 +1073,20 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
     return dates.length === 0 ? 1 : daysBetweenInclusive(dates[0], dates[dates.length - 1]);
   })();
   const COPY_LOGIN_REASON = "이 계획을 담아가려면 로그인해주세요.";
-  const runCopyShared = async (token: string, choice: CopyPlanChoice = {}, resumed = false) => {
+  const copySource = resolvePlanCopySource(sharedData?.isContentPlan);
+  const copyProps = (extra: Record<string, unknown> = {}, source: PlanCopySource = copySource) => planCopyProps(source, sharedData?.region, extra);
+  const runCopyShared = async (token: string, choice: CopyPlanChoice = {}, resumed = false, storedSource?: string | null) => {
+    const evSource = resolvePlanCopySource(sharedData?.isContentPlan, storedSource);
     setCopyingShared(true);
     const result = await copySharedItineraryToPlan(token, choice).catch(() => null);
     // 로그인 후 이어가기(PENDING_SHARED_COPY_KEY)로 들어온 경우만 plan_copy_resume 1건(작업지시서 2026-11-29).
-    if (resumed) trackFeatureEvent("plan_copy_resume", "planner", { source: "itinerary", ok: Boolean(result) });
+    if (resumed) trackFeatureEvent("plan_copy_resume", "planner", copyProps({ ok: Boolean(result) }, evSource));
     if (!result) {
       showToast("담아가지 못했어요");
       setCopyingShared(false);
       return;
     }
-    trackFeatureEvent("plan_copy_completed", "planner", { source: "itinerary" });
+    trackFeatureEvent("plan_copy_completed", "planner", copyProps({}, evSource));
     // 작업지시서 2026-10-19 §1⑤ — copy_plan { region, days, startOffsetDays, undated }
     trackFeatureEvent("copy_plan", "planner", {
       region: sharedData?.region ?? "",
@@ -1092,22 +1104,22 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
   };
   const handleCopySharedItinerary = () => {
     if (!shareToken) return;
-    trackFeatureEvent("plan_copy_click", "planner", { source: "itinerary" });
+    trackFeatureEvent("plan_copy_click", "planner", copyProps());
     setDateSheet("copy");
   };
   // 시트에서 날짜(또는 미정)를 고른 뒤 — 비로그인이면 선택값을 함께 남기고 로그인시킨다(날짜 선택 → 로그인 → 담기 순서에서 선택값 유지, §1④).
   const handleCopyChoice = (choice: CopyPlanChoice) => {
     if (!shareToken) return;
-    trackFeatureEvent("plan_copy_choice", "planner", { source: "itinerary", undated: Boolean(choice.undated) });
+    trackFeatureEvent("plan_copy_choice", "planner", copyProps({ undated: Boolean(choice.undated) }));
     setDateSheet(null);
     if (!session?.user) {
       try {
-        sessionStorage.setItem(PENDING_SHARED_COPY_KEY, JSON.stringify({ token: shareToken, ...choice }));
+        sessionStorage.setItem(PENDING_SHARED_COPY_KEY, JSON.stringify({ token: shareToken, ...choice, source: copySource }));
       } catch {
         // 프라이빗 모드 등으로 sessionStorage를 못 쓰면 그냥 매번 다시
         // 눌러야 할 뿐 — 로그인 자체는 계속 진행한다.
       }
-      trackFeatureEvent("plan_copy_login_shown", "planner", { source: "itinerary" });
+      trackFeatureEvent("plan_copy_login_shown", "planner", copyProps());
       setLoginReason(COPY_LOGIN_REASON);
       setLoginOpen(true);
       return;
@@ -1116,7 +1128,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
   };
   useEffect(() => {
     if (!shareToken || !session?.user) return;
-    let pending: { token: string; startDate?: string; undated?: boolean } | null = null;
+    let pending: { token: string; startDate?: string; undated?: boolean; source?: string } | null = null;
     try {
       const raw = sessionStorage.getItem(PENDING_SHARED_COPY_KEY);
       if (raw) {
@@ -1133,7 +1145,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
     // 부르는데, 이펙트 본문에서 동기적으로 setState를 부르면 안 된다는
     // 규칙(react-hooks/set-state-in-effect) 때문이다.
     queueMicrotask(() => {
-      void runCopyShared(shareToken, choice, true);
+      void runCopyShared(shareToken, choice, true, pending?.source);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runCopyShared는 이 렌더의 shareToken을 그대로 참조하는 안정적인 클로저일 뿐이라, 의존성에 넣으면 매 렌더 재실행된다.
   }, [shareToken, session?.user]);
@@ -3248,7 +3260,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
             busy={copyingShared}
             onClose={() => {
               // 고르지 않고 닫음(닫기·바깥 탭) — 담아가기 날짜 시트에서만 남긴다(측정만).
-              if (dateSheet === "copy") trackFeatureEvent("plan_copy_sheet_dismiss", "planner", { source: "itinerary" });
+              if (dateSheet === "copy") trackFeatureEvent("plan_copy_sheet_dismiss", "planner", copyProps());
               setDateSheet(null);
             }}
             onConfirm={(startDate) => {
@@ -3340,7 +3352,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
           />
         )}
 
-        {loginOpen && <LoginModal reason={loginReason ?? undefined} eventReason={loginReason === COPY_LOGIN_REASON ? "plan_copy" : undefined} copySource="itinerary" onClose={() => setLoginOpen(false)} />}
+        {loginOpen && <LoginModal reason={loginReason ?? undefined} eventReason={loginReason === COPY_LOGIN_REASON ? "plan_copy" : undefined} copySource={copySource} onClose={() => setLoginOpen(false)} />}
       </div>
 
       <DragOverlay>
