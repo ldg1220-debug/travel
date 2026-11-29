@@ -82,7 +82,9 @@ export const SAVE_FUNNEL_EVENTS = [
   "plan_copy_choice",
   "plan_copy_sheet_dismiss",
   "plan_copy_login_shown",
+  "plan_copy_login_dismiss",
   "login_provider_click",
+  "plan_copy_resume",
   "plan_copy_completed",
   "plan_save",
 ] as const;
