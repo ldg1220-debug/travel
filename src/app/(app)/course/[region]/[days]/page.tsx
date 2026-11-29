@@ -340,7 +340,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
                     <p className="text-[14px] font-medium text-slate-800 dark:text-slate-100">{spot.name}</p>
                     <p className="text-[12.5px] text-slate-500 dark:text-slate-400">{buildSpotDescription(spot)}</p>
                     {transitDirectionsUrl(spot, group.spots[i + 1]) && <TransitLink url={transitDirectionsUrl(spot, group.spots[i + 1]) as string} region={region} days={brief.days} />}
-                    {hasTicketLink(spot) && ticketLinkUrl(spot, region) && <TicketLink url={ticketLinkUrl(spot, region) as string} region={region} spot={spot.name} />}
+                    {hasTicketLink(spot, region) && ticketLinkUrl(spot, region) && <TicketLink url={ticketLinkUrl(spot, region) as string} region={region} spot={spot.name} />}
                   </div>
                 </li>
               ))}

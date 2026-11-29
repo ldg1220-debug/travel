@@ -1,3 +1,4 @@
+import { OVERSEAS_LOCALITY_NAMES } from "./discoverData";
 import { readTpEnv, type TpEnv } from "./lodgingAffiliate";
 
 /**
@@ -8,8 +9,28 @@ import { readTpEnv, type TpEnv } from "./lodgingAffiliate";
 const TICKET_CATEGORIES = new Set(["전망대", "테마파크", "수족관"]);
 const MUSEUM_NAME = /박물관|미술관|museum/i;
 
-export function hasTicketLink(spot: { category: string; name: string }): boolean {
-  return TICKET_CATEGORIES.has(spot.category) || MUSEUM_NAME.test(spot.name);
+/**
+ * 해외 코스 전용 보강(작업지시서 2026-11-29): 박물원·뮤지엄, 입장권이 흔한 대표 유료 명소, 호핑/크루즈 투어.
+ * 국내 코스는 무료 시설이 많아 기존 판정을 그대로 유지한다.
+ */
+const OVERSEAS_EXTRA_NAME = new RegExp(
+  [
+    "박물원|뮤지엄",
+    "호핑|크루즈",
+    "왕궁",
+    "왓\\s*포",
+    "왓\\s*아룬|아룬\\s*사원",
+    "바나\\s*힐",
+    "빅토리아\\s*피크",
+    "오사카\\s*성",
+    "수상\\s*인형극",
+  ].join("|"),
+  "i",
+);
+
+export function hasTicketLink(spot: { category: string; name: string }, region?: string): boolean {
+  if (TICKET_CATEGORIES.has(spot.category) || MUSEUM_NAME.test(spot.name)) return true;
+  return !!region && OVERSEAS_LOCALITY_NAMES.has(region) && OVERSEAS_EXTRA_NAME.test(spot.name);
 }
 
 export function ticketLinkUrl(spot: { name: string }, region: string, env: TpEnv = readTpEnv()): string | null {
