@@ -29,6 +29,8 @@ export const FEATURE_EVENT_NAMES = [
   // /planner/{shareToken}에서의 plan_copy_click/completed로 이어서
   // 추적된다 — 이 이벤트는 "코스 페이지에서 CTA를 눌렀다"만 남긴다.
   "course_page_cta_click",
+  // 작업지시서 2026-11-30 — 콘텐츠(코스) 계획을 뷰어로 열어 도착함 { region, source: "course" }.
+  "course_plan_view",
   // 작업지시서 2026-10-30 "숙소 제휴 링크" §1④ — 숙소 제휴 버튼 클릭 { provider, region, day, hasDates }.
   "lodging_click",
   // DIRECTION.md 백로그 — 해외 색인 코스 페이지 eSIM 제휴 링크 클릭 { provider, region }.

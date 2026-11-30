@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FEATURE_EVENT_NAMES } from "./featureEvents";
+import { resolvePlanCopySource, planCopyProps } from "./planCopySource";
 import { shouldTrackLoginDismiss } from "../components/LoginModal";
 import { SAVE_FUNNEL_EVENTS, buildAffiliateByRegion, buildAffiliateClickRows, buildSaveFunnelBySource } from "./server/affiliateClickStats";
 
@@ -12,6 +13,7 @@ describe("담아가기 중간 단계 이벤트 (2026-11-27)", () => {
   it("SAVE_FUNNEL_EVENTS 는 퍼널 순서대로이고 전부 허용된 이벤트다", () => {
     expect([...SAVE_FUNNEL_EVENTS]).toEqual([
       "course_page_cta_click",
+      "course_plan_view",
       "plan_copy_click",
       "plan_copy_choice",
       "plan_copy_sheet_dismiss",
@@ -118,5 +120,31 @@ describe("제휴 클릭 지역별 합계 byRegion (2026-11-29)", () => {
     expect(out).toHaveLength(12);
     expect(out[0].region).toBe("r14");
     expect(out[11].region).toBe("r3");
+  });
+});
+
+describe("코스 계획 source · course_plan_view (2026-11-30)", () => {
+  it("콘텐츠 계획 → course, 일반 → itinerary", () => {
+    expect(resolvePlanCopySource(true)).toBe("course");
+    expect(resolvePlanCopySource(false)).toBe("itinerary");
+    expect(resolvePlanCopySource(undefined)).toBe("itinerary");
+  });
+  it("이어가기 저장값 우선, 없으면 기본 규칙", () => {
+    expect(resolvePlanCopySource(undefined, "course")).toBe("course");
+    expect(resolvePlanCopySource(true, "itinerary")).toBe("itinerary");
+    expect(resolvePlanCopySource(undefined, null)).toBe("itinerary");
+  });
+  it("course 일 때만 region 을 남긴다", () => {
+    expect(planCopyProps("course", "Tokyo", { ok: true })).toEqual({ source: "course", region: "Tokyo", ok: true });
+    expect(planCopyProps("itinerary", "Tokyo")).toEqual({ source: "itinerary" });
+  });
+  it("buildSaveFunnelBySource 순서: course_plan_view 는 course_page_cta_click 다음", () => {
+    const rows = buildSaveFunnelBySource([
+      { event: "plan_copy_click", source: "course", today: 0, last7d: 1 },
+      { event: "course_plan_view", source: "course", today: 0, last7d: 2 },
+      { event: "course_page_cta_click", source: null, today: 0, last7d: 3 },
+    ]);
+    expect(rows.map((x) => x.event)).toEqual(["course_page_cta_click", "course_plan_view", "plan_copy_click"]);
+    expect(FEATURE_EVENT_NAMES).toContain("course_plan_view");
   });
 });
