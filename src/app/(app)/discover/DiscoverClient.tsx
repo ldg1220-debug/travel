@@ -55,6 +55,7 @@ import { useUserLocation } from "@/lib/useUserLocation";
 import { LIVE_SORTS, sortPlaces, type LiveSortKey } from "@/lib/placeSort";
 import { formatDateLabelShort, hourFromTime, pad2, todayISODate, TIMELINE_HOURS } from "@/lib/timeline";
 import { SEASON_LABEL, isPlaceholderSpot } from "@/lib/discoverData";
+import { categoryIllustrationSrc } from "@/lib/illustrations";
 import { getDiscoverSpotImage, spotCardPhotoSrc } from "@/lib/discoverSpotImages";
 import { colorForId } from "@/lib/placeStyle";
 import { useRecentSearches } from "@/lib/useRecentSearches";
@@ -1880,9 +1881,9 @@ function SpotCard({
             have a real photo. A large centered glyph makes the no-photo
             state look like a deliberate illustrated tile instead. */}
         {(!photoSrc || photoFailed) && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <Icon size={40} className="text-white/40" />
-          </div>
+          // 사진이 없으면 카테고리 일러스트(2026-11-30 design-illustrations §6) — 정적 파일, 출처 표기 없음.
+          // eslint-disable-next-line @next/next/no-img-element -- 정적 webp
+          <img src={categoryIllustrationSrc(spot.tag)} alt="" width={800} height={600} loading="lazy" className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
         )}
         {credit && photoSrc && !photoFailed && (
           <a
@@ -1983,8 +1984,8 @@ function LivePlaceCard({
           />
         ) : (
           <>
-            <div className="absolute inset-0 opacity-20 [background-image:radial-gradient(circle_at_30%_20%,white,transparent_40%)]" />
-            <CordixIcon name="pin" size={26} className="text-white/90" />
+            {/* eslint-disable-next-line @next/next/no-img-element -- 정적 webp */}
+            <img src={categoryIllustrationSrc(place.category)} alt="" width={800} height={600} loading="lazy" className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
           </>
         )}
         <div className="absolute right-2 top-2">

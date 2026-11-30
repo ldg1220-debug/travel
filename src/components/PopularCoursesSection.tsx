@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { fetchConfirmedCoursePages, pickPopularCourses } from "@/lib/server/coursePageIndex";
+import { courseCoverSrc } from "@/lib/illustrations";
 import { COURSE_HUB_PATH, courseCanonicalPath, dayDisplayLabel } from "@/lib/coursePages";
 
 /**
@@ -8,11 +9,11 @@ import { COURSE_HUB_PATH, courseCanonicalPath, dayDisplayLabel } from "@/lib/cou
  * 사이트맵과 같은 소스(최근 30일 200 기록)의 조합뿐이고, /planner·/trip·course-open은 넣지 않는다. 확인된 조합이 없으면
  * 아무것도 그리지 않는다. 클라이언트 화면 아래에 이어 붙는 정적 링크 목록이다.
  */
-export async function PopularCoursesSection({ limit = 12 }: { limit?: number }) {
+export async function PopularCoursesSection({ limit = 12, embedded = false }: { limit?: number; /** 홈처럼 이미 본문 폭 컨테이너 안에 놓일 때 — 자체 max-w·여백을 빼고 본문과 같은 폭·배경을 쓴다. */ embedded?: boolean }) {
   const popular = pickPopularCourses(await fetchConfirmedCoursePages(), limit);
   if (popular.length === 0) return null;
   return (
-    <section aria-labelledby="popular-courses-heading" className="mx-auto max-w-2xl px-4 pb-24 pt-6">
+    <section aria-labelledby="popular-courses-heading" className={embedded ? "mb-8" : "mx-auto max-w-2xl px-4 pb-24 pt-6"}>
       <div className="flex items-baseline justify-between gap-2">
         <h2 id="popular-courses-heading" className="text-[15px] font-bold text-slate-900 dark:text-slate-100">
           인기 여행 코스
@@ -21,18 +22,27 @@ export async function PopularCoursesSection({ limit = 12 }: { limit?: number }) 
           전체 보기 →
         </Link>
       </div>
-      <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {popular.map((p) => (
+      <ul className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+        {popular.map((p) => {
+          const cover = courseCoverSrc(p.region);
+          return (
           <li key={`${p.region}-${p.days}`}>
             <Link
               href={courseCanonicalPath(p.region, p.days)}
-              className="block rounded-xl border border-slate-200 px-3 py-2 text-[13px] text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              className="block overflow-hidden rounded-xl border border-slate-200 bg-white text-[13px] text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
+              {cover && (
+                // eslint-disable-next-line @next/next/no-img-element -- 정적 일러스트(1600×900), 장식용이라 alt 없음
+                <img src={cover} alt="" width={1600} height={900} loading="lazy" className="aspect-video w-full rounded-t-xl object-cover" />
+              )}
+              <span className="block px-3 py-2">
               <span className="font-semibold">{p.region}</span> {dayDisplayLabel(p.region, p.days)}
               {p.info && p.info.reps.length > 0 && <span className="mt-0.5 block truncate text-[11.5px] text-slate-500">{p.info.reps.join(" · ")}</span>}
+              </span>
             </Link>
           </li>
-        ))}
+          );
+        })}
       </ul>
     </section>
   );
