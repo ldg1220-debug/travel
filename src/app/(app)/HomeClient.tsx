@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { navigateByDocumentIfNeeded, pushSafely } from "@/lib/documentNavigation";
 import { useRouter } from "next/navigation";
@@ -9,6 +9,7 @@ import { Calendar, Check, ChevronRight, Heart, Plus, Search, Sparkles, X } from 
 import { CordixIcon } from "@/components/icons/CordixIcon";
 import { Input } from "@/components/ui/input";
 import { useItineraryStore } from "@/store/itineraryStore";
+import { HeroPicture } from "./HeroPicture";
 import { HERO_BUTTON_ROW_CLASS, HERO_H1_CLASS, HERO_P_CLASS, HeroPlaceholder, shouldRenderLatestFeed } from "./HeroLayout";
 import { fetchFeed, fetchMyTripPosts, type FeedPost } from "@/lib/api";
 import { formatDateLabel } from "@/lib/timeline";
@@ -47,7 +48,7 @@ export function HomePage({ popularSlot }: { popularSlot?: ReactNode } = {}) {
 
   return (
     <div className="min-h-full bg-slate-50 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <div className="mx-auto max-w-3xl px-4 pb-24 pt-8 sm:px-6 lg:max-w-5xl xl:max-w-6xl">
+      <div className="mx-auto max-w-3xl px-4 pb-24 pt-5 sm:px-6 lg:max-w-5xl xl:max-w-6xl">
         <HomeHero nickname={nickname} />
 
         {/* ── HOME SEARCH ── 바로 검색어를 치면 /discover로 넘어가 그 검색을
@@ -173,8 +174,8 @@ function HomeHero({ nickname }: { nickname?: string | null }) {
   };
 
   return (
-    <section className="relative mb-6 overflow-hidden rounded-3xl bg-gradient-to-br from-brand-400 to-brand-pink-400 shadow-sm sm:h-80">
-      <div className="relative z-10 px-6 pb-3 pt-7 sm:flex sm:h-full sm:flex-col sm:justify-center sm:px-8 sm:py-0">
+    <section className="relative mb-4 overflow-hidden sm:mb-6 rounded-3xl bg-gradient-to-br from-brand-400 to-brand-pink-400 shadow-sm sm:h-80">
+      <div className="relative z-10 px-6 pb-4 pt-6 sm:flex sm:h-full sm:flex-col sm:justify-center sm:px-8 sm:py-0">
         {!state && <HeroPlaceholder nickname={nickname} />}
 
         {state?.kind === "active" && (
@@ -271,45 +272,9 @@ function HomeHero({ nickname }: { nickname?: string | null }) {
         )}
       </div>
 
-      {/* 그림 한 장(<picture>) — 640px 이상은 hero-desktop(왼쪽 40% 빈 하늘에 글자), 미만은 hero-mobile(글자 아래).
-          데스크톱은 섹션 높이를 sm:h-80 으로 고정하고 그림을 꽉 채워(object-cover) 크기가 바뀌지 않는다.
-          모바일은 width/height 속성의 비율 자리로 CLS 를 막는다. */}
+      {/* 그림은 PC(640px 이상) 전용 — 휴대폰은 글자만(그림 요청 0). 섹션 높이를 sm:h-80 으로 고정해 CLS 없음. */}
       <HeroPicture />
     </section>
-  );
-}
-
-/**
- * 히어로 배경 일러스트. BrandLogo.tsx와 같은 패턴 — 파일이 없어도 onError로 조용히 사라질 뿐
- * 레이아웃이 깨지지 않는다(장식용 이미지라 대체 텍스트 없음). 첫 화면이므로 fetchPriority="high".
- * width/height 는 모바일 원본 치수 — 로드 전에 비율 자리를 잡아 레이아웃 시프트를 막는다.
- */
-function HeroPicture() {
-  const [failed, setFailed] = useState(false);
-  const ref = useRef<HTMLImageElement>(null);
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const img = ref.current;
-      if (img && img.complete && img.naturalWidth === 0) setFailed(true);
-    }, 0);
-    return () => clearTimeout(t);
-  }, []);
-  if (failed) return null;
-  return (
-    <picture className="pointer-events-none block sm:absolute sm:inset-0">
-      <source media="(min-width: 640px)" srcSet="/brand/hero-desktop.webp" width={2000} height={858} />
-      <img
-        ref={ref}
-        src="/brand/hero-mobile.webp"
-        alt=""
-        width={1200}
-        height={799}
-        loading="eager"
-        fetchPriority="high"
-        onError={() => setFailed(true)}
-        className="block h-auto w-full sm:h-full sm:object-cover sm:object-right-bottom"
-      />
-    </picture>
   );
 }
 
@@ -379,7 +344,7 @@ function OnboardingStepper() {
   if (anyDone) {
     // 진행 중 — 설명은 이제 필요 없으니 한 줄로 접어서 다음 할 일만 상기시킨다.
     return (
-      <section className="mb-8 flex items-center gap-2 rounded-full border border-brand-100 bg-brand-50/70 px-4 py-2 dark:border-brand-600/20 dark:bg-brand-600/10">
+      <section className="mb-5 flex items-center gap-2 rounded-full sm:mb-8 border border-brand-100 bg-brand-50/70 px-4 py-2 dark:border-brand-600/20 dark:bg-brand-600/10">
         <CordixIcon name={nextStep.icon} size={14} className="shrink-0 text-brand-600" />
         <p className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-brand-700 dark:text-brand-400">
           다음 할 일: <b>{nextStep.title}</b> — {nextStep.desc}
@@ -392,8 +357,8 @@ function OnboardingStepper() {
   }
 
   return (
-    <section className="mb-8">
-      <div className="mb-2.5 flex items-center gap-2">
+    <section className="mb-5 sm:mb-8">
+      <div className="mb-2 sm:mb-2.5 flex items-center gap-2">
         <Sparkles size={15} className="shrink-0 text-brand-600" />
         <p className="text-[13px] font-bold text-slate-700 dark:text-slate-200">Tradule 처음이신가요?</p>
         <p className="text-[12px] text-slate-600 dark:text-slate-400">4단계로 첫 여행 계획을 완성해요</p>
@@ -405,7 +370,7 @@ function OnboardingStepper() {
         {steps.map((s) => (
           <div
             key={s.n}
-            className={`rounded-2xl border p-3.5 ${s.n === nextStep.n ? "border-brand-200 bg-brand-50 shadow-sm dark:border-brand-600/30 dark:bg-brand-600/10" : "border-slate-200/70 bg-white dark:border-slate-800 dark:bg-slate-900"}`}
+            className={`rounded-2xl border p-2.5 sm:p-3.5 ${s.n === nextStep.n ? "border-brand-200 bg-brand-50 shadow-sm dark:border-brand-600/30 dark:bg-brand-600/10" : "border-slate-200/70 bg-white dark:border-slate-800 dark:bg-slate-900"}`}
           >
             <div
               className={`flex h-6 w-6 items-center justify-center rounded-lg text-[11px] font-bold ${
@@ -418,7 +383,7 @@ function OnboardingStepper() {
             >
               {s.done ? <Check size={13} /> : s.n}
             </div>
-            <p className="mt-2 text-[13px] font-bold tracking-tight text-slate-900 dark:text-slate-100">{s.title}</p>
+            <p className="mt-1.5 text-[13px] font-bold tracking-tight text-slate-900 dark:text-slate-100">{s.title}</p>
             <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">{s.desc}</p>
           </div>
         ))}
