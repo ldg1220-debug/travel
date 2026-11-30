@@ -3281,6 +3281,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
 
         <PlaceDetailOverlay
           place={detailPlace}
+          ticketRegion={lodgingCity || null}
           onClose={() => {
             setDetailPlace(null);
             setDetailScheduleItem(null);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasTicketLink, ticketLinkUrl } from "./ticketAffiliate";
+import { hasTicketLink, plannerTicketLinkUrl, ticketLinkUrl } from "./ticketAffiliate";
 import type { TpEnv } from "./lodgingAffiliate";
 
 const env: TpEnv = {
@@ -61,5 +61,23 @@ describe("ticketAffiliate", () => {
   });
   it("campaign 이 없으면 null", () => {
     expect(ticketLinkUrl({ name: "x" }, "r", { ...env, campaign: { ...env.campaign, klook: "" } })).toBeNull();
+  });
+});
+
+describe("plannerTicketLinkUrl (계획 화면)", () => {
+  it("스카이트리 표시 · 도쿄도청·일반 식당·region 없음 미표시", () => {
+    expect(plannerTicketLinkUrl({ category: "전망대", name: "도쿄 스카이트리" }, "도쿄", env)).toContain("klook.com");
+    expect(plannerTicketLinkUrl({ category: "전망대", name: "도쿄도청 북쪽 전망대" }, "도쿄", env)).toBeNull();
+    expect(plannerTicketLinkUrl({ category: "음식점", name: "이치란" }, "도쿄", env)).toBeNull();
+    expect(plannerTicketLinkUrl({ category: "전망대", name: "도쿄 스카이트리" }, undefined, env)).toBeNull();
+    expect(plannerTicketLinkUrl({ category: "전망대", name: "도쿄 스카이트리" }, "", env)).toBeNull();
+  });
+  it("sub_id 는 코스 페이지와 구분되고 코스 페이지 URL 은 그대로", () => {
+    const spot = { category: "전망대", name: "도쿄 스카이트리" };
+    const course = new URL(ticketLinkUrl(spot, "도쿄", env) as string);
+    const planner = new URL(plannerTicketLinkUrl(spot, "도쿄", env) as string);
+    expect(course.searchParams.get("sub_id")).toBe("tradule_도쿄_ticket");
+    expect(planner.searchParams.get("sub_id")).toBe("tradule_도쿄_ticket_planner");
+    expect(planner.searchParams.get("u")).toBe(course.searchParams.get("u"));
   });
 });
