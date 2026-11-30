@@ -23,6 +23,8 @@ import {
   buildCourseTitle,
   buildCourseTouristTripJsonLd,
   buildSpotDescription,
+  buildTransitLine,
+  buildTransitNotes,
   transitDirectionsUrl,
   COURSE_HUB_PATH,
   courseCanonicalPath,
@@ -284,6 +286,8 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   const touristTripJsonLd = buildCourseTouristTripJsonLd(brief, intro);
   const breadcrumbJsonLd = buildCourseBreadcrumbJsonLd(region, days);
   const dayGroups = groupSpotsByDay(brief);
+  // 참고값 설명은 페이지에 한 번만(작업지시서 2026-12-01) — 해당 구간이 없으면 빈 배열.
+  const transitNotes = Array.from(new Set(dayGroups.flatMap((g) => buildTransitNotes(g.spots))));
   const [relatedPosts, confirmed] = await Promise.all([fetchRelatedTripPosts(region).catch(() => []), fetchConfirmedCoursePages()]);
   const related = pickRelatedCourseLinks({ region, days }, confirmed, parentOfRegion);
   // 이 지역 숙소 보기(작업지시서 2026-10-30) — 날짜 없는 도시 단위 검색 링크, 제휴 링크가 있을 때만 보인다.
@@ -343,21 +347,42 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
               </span>
             </h2>
             <ol className="mt-3 space-y-3">
-              {group.spots.map((spot, i) => (
+              {group.spots.map((spot, i) => {
+                const next = group.spots[i + 1];
+                const transit = buildTransitLine(spot, next);
+                const transitUrl = transitDirectionsUrl(spot, next);
+                return (
                 <li key={`${spot.day}-${spot.order}`} className="flex gap-3">
                   <span className="mt-0.5 w-5 shrink-0 text-right text-[13px] tabular-nums text-slate-500">{spot.order}</span>
                   <div>
                     <p className="text-[14px] font-medium text-slate-800 dark:text-slate-100">{spot.name}</p>
                     <p className="text-[12.5px] text-slate-500 dark:text-slate-400">{buildSpotDescription(spot)}</p>
-                    {transitDirectionsUrl(spot, group.spots[i + 1]) && <TransitLink url={transitDirectionsUrl(spot, group.spots[i + 1]) as string} region={region} days={brief.days} />}
+                    {transit && (
+                      <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
+                        ↓ {transit.text}
+                        {transit.mark}
+                        {transitUrl && (
+                          <>
+                            {" · "}
+                            <TransitLink url={transitUrl} region={region} days={brief.days} />
+                          </>
+                        )}
+                      </p>
+                    )}
                     {hasTicketLink(spot, region) && ticketLinkUrl(spot, region) && <TicketLink url={ticketLinkUrl(spot, region) as string} region={region} spot={spot.name} />}
                   </div>
                 </li>
-              ))}
+                );
+              })}
             </ol>
           </section>
         ))}
       </div>
+      {transitNotes.map((note) => (
+        <p key={note} className="mt-3 text-[12px] text-slate-500 dark:text-slate-400">
+          {note}
+        </p>
+      ))}
       {/* 긴 페이지를 끝까지 읽은 사람을 위한 두 번째 진입점 — 같은 링크, placement 로만 구분한다. */}
       <CourseCtaLink
         region={region}

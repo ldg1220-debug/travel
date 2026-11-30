@@ -14,6 +14,8 @@ import {
   buildCourseItemListJsonLd,
   buildCourseTouristTripJsonLd,
   buildSpotDescription,
+  buildTransitLine,
+  buildTransitNotes,
   transitDirectionsUrl,
   daysToLabel,
   hasFinalConsonant,
@@ -188,31 +190,54 @@ describe("buildCourseIntro — 지역마다 실제로 달라지는 소개 문장
   });
 });
 
-describe("buildSpotDescription", () => {
-  it("다음 구간 이동 정보를 담고 평점·리뷰 수는 없다 (작업지시서 2026-10-20)", () => {
+describe("buildSpotDescription / buildTransitLine", () => {
+  const next = spot({ name: "다음" });
+
+  it("장소 줄은 종류만 — 이동·평점·리뷰 없음", () => {
     const desc = buildSpotDescription(spot({ toNextMinutes: 8, toNextMode: "walk" }));
-    expect(desc).not.toMatch(/평점|리뷰/);
-    expect(desc).toContain("도보");
-    expect(desc).toContain("8분");
+    expect(desc).toBe(spot({}).category);
+    expect(desc).not.toMatch(/평점|리뷰|분/);
   });
 
-  // 작업지시서 2026-10-30 "#348 검증" §2② — 이동수단 뒤 조사: 도보로 · 대중교통으로 · 차량으로 ("차량로" 오타).
   it.each([
-    ["walk", "도보로 약 8분"],
-    ["transit", "대중교통으로 약 8분"],
-    ["car", "차량으로 약 8분"],
+    ["walk", "도보 8분"],
+    ["transit", "대중교통 8분"],
+    ["car", "차량 약 8분"],
   ] as const)("이동수단 %s → '%s'", (mode, expected) => {
-    const desc = buildSpotDescription(spot({ toNextMinutes: 8, toNextMode: mode }));
-    expect(desc).toContain(expected);
-    expect(desc).not.toContain("차량로");
+    expect(buildTransitLine(spot({ toNextMinutes: 8, toNextMode: mode }), next)).toEqual({ text: expected, mark: null });
   });
 
-  // 작업지시서 2026-09-29 "#282 검증" §2 — 섬 구간은 배. 분을 지어내지 않는다.
-  it("says the next leg is by boat, without inventing minutes", () => {
-    const desc = buildSpotDescription(spot({ toNextMode: "boat", toNextMinutes: null }));
-    expect(desc).toContain("배로 이동");
-    expect(desc).not.toContain("차량");
-    expect(desc).not.toMatch(/\d+분/);
+  it("차량 폴백은 *, 직선 추정은 † 만 붙는다(설명 문장은 줄 안에 없음)", () => {
+    const fb = buildTransitLine(spot({ toNextMode: "car", toNextMinutes: 20, toNextFallback: "driving" }), next);
+    expect(fb).toEqual({ text: "차량 약 20분", mark: "*" });
+    const st = buildTransitLine(spot({ toNextMode: "car", toNextMinutes: 20, toNextSource: "straight" }), next);
+    expect(st).toEqual({ text: "차량 약 20분", mark: "†" });
+    expect(buildTransitLine(spot({ toNextMode: "car", toNextMinutes: 20, toNextSource: "route" }), next)?.mark).toBeNull();
+  });
+
+  it("배 구간은 분을 지어내지 않는다", () => {
+    expect(buildTransitLine(spot({ toNextMode: "boat", toNextMinutes: null }), next)).toEqual({ text: "배로 이동", mark: null });
+  });
+
+  it("마지막 장소·분 정보 없음 → 이동 줄 없음", () => {
+    expect(buildTransitLine(spot({ toNextMinutes: 8, toNextMode: "walk" }), undefined)).toBeNull();
+    expect(buildTransitLine(spot({ toNextMinutes: null, toNextMode: "car" }), next)).toBeNull();
+  });
+});
+
+describe("buildTransitNotes", () => {
+  it("폴백·직선 구간이 있으면 설명을 종류별로 한 줄씩만", () => {
+    const spots = [
+      spot({ toNextMode: "car", toNextMinutes: 5, toNextFallback: "driving" }),
+      spot({ toNextMode: "car", toNextMinutes: 6, toNextFallback: "driving" }),
+      spot({ toNextMode: "car", toNextMinutes: 7, toNextSource: "straight" }),
+      spot({}),
+    ];
+    expect(buildTransitNotes(spots)).toEqual(["* 대중교통 정보가 없어 차량 기준 참고값", "† 직선거리 추정"]);
+  });
+
+  it("폴백 없는 코스는 설명 줄 없음", () => {
+    expect(buildTransitNotes([spot({ toNextMode: "walk", toNextMinutes: 8 }), spot({})])).toEqual([]);
   });
 });
 
@@ -498,11 +523,6 @@ describe("검색 품질 — 제목·설명·대표 명소·canonical·일자 카
     expect(ld.itemListElement[3].item).toBe(`https://www.tradule.co.kr${courseCanonicalPath("오사카", 3)}`);
   });
 
-  it("buildSpotDescription: 차량 폴백·직선 추정 구간은 그 사실을 적는다", () => {
-    expect(buildSpotDescription(spot({ toNextMode: "car", toNextMinutes: 20, toNextFallback: "driving" }))).toContain("대중교통 정보가 없어 차량 기준 참고값");
-    expect(buildSpotDescription(spot({ toNextMode: "car", toNextMinutes: 20, toNextSource: "straight" }))).toContain("직선거리 추정");
-    expect(buildSpotDescription(spot({ toNextMode: "car", toNextMinutes: 20, toNextSource: "route" }))).not.toContain("추정");
-  });
 });
 
 describe("transitDirectionsUrl", () => {
