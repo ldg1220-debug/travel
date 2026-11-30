@@ -6,7 +6,7 @@ describe("next.config images", () => {
   it("minimumCacheTTL 은 30일(원본 s-maxage 와 같게)", () => {
     expect(nextConfig.images?.minimumCacheTTL).toBe(2592000);
   });
-  it("코스 지도만 최적화 허용", () => {
-    expect(nextConfig.images?.localPatterns).toEqual([{ pathname: "/api/content/course-map" }]);
+  it("코스 지도 · 도시 커버(webp)만 최적화 허용", () => {
+    expect(nextConfig.images?.localPatterns).toEqual([{ pathname: "/api/content/course-map" }, { pathname: "/course-covers/*.webp" }]);
   });
 });
