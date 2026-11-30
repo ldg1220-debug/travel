@@ -22,7 +22,7 @@ import {
   buildCourseIntro,
   buildCourseTitle,
   buildCourseTouristTripJsonLd,
-  buildSpotDescription,
+  buildSpotMetaLine,
   buildTransitLine,
   buildTransitNotes,
   transitDirectionsUrl,
@@ -354,22 +354,20 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
                 return (
                 <li key={`${spot.day}-${spot.order}`} className="flex gap-3">
                   <span className="mt-0.5 w-5 shrink-0 text-right text-[13px] tabular-nums text-slate-500">{spot.order}</span>
-                  <div>
-                    <p className="text-[14px] font-medium text-slate-800 dark:text-slate-100">{spot.name}</p>
-                    <p className="text-[12.5px] text-slate-500 dark:text-slate-400">{buildSpotDescription(spot)}</p>
-                    {transit && (
-                      <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
-                        ↓ {transit.text}
-                        {transit.mark}
-                        {transitUrl && (
-                          <>
-                            {" · "}
-                            <TransitLink url={transitUrl} region={region} days={brief.days} />
-                          </>
-                        )}
-                      </p>
-                    )}
-                    {hasTicketLink(spot, region) && ticketLinkUrl(spot, region) && <TicketLink url={ticketLinkUrl(spot, region) as string} region={region} spot={spot.name} />}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-[14px] font-medium text-slate-800 dark:text-slate-100">{spot.name}</p>
+                      {hasTicketLink(spot, region) && ticketLinkUrl(spot, region) && <TicketLink inline url={ticketLinkUrl(spot, region) as string} region={region} spot={spot.name} />}
+                    </div>
+                    <p className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                      {buildSpotMetaLine(spot, next)}
+                      {transit && transitUrl && (
+                        <>
+                          {" · "}
+                          <TransitLink url={transitUrl} region={region} days={brief.days} />
+                        </>
+                      )}
+                    </p>
                   </div>
                 </li>
                 );
