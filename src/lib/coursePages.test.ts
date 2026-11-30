@@ -16,6 +16,7 @@ import {
   buildSpotDescription,
   buildTransitLine,
   buildTransitNotes,
+  buildSpotMetaLine,
   transitDirectionsUrl,
   daysToLabel,
   hasFinalConsonant,
@@ -222,6 +223,31 @@ describe("buildSpotDescription / buildTransitLine", () => {
   it("마지막 장소·분 정보 없음 → 이동 줄 없음", () => {
     expect(buildTransitLine(spot({ toNextMinutes: 8, toNextMode: "walk" }), undefined)).toBeNull();
     expect(buildTransitLine(spot({ toNextMinutes: null, toNextMode: "car" }), next)).toBeNull();
+  });
+});
+
+describe("buildSpotMetaLine — 종류 · 이동 한 줄", () => {
+  const next = spot({ name: "다음" });
+  const kind = spot({}).category;
+
+  it.each([
+    [{ toNextMode: "walk", toNextMinutes: 8 }, "↓ 도보 8분"],
+    [{ toNextMode: "walk", toNextMinutes: 0 }, "↓ 바로 옆"],
+    [{ toNextMode: "transit", toNextMinutes: 12 }, "↓ 대중교통 12분"],
+    [{ toNextMode: "car", toNextMinutes: 20 }, "↓ 차량 약 20분"],
+    [{ toNextMode: "car", toNextMinutes: 20, toNextFallback: "driving" }, "↓ 차량 약 20분*"],
+    [{ toNextMode: "car", toNextMinutes: 20, toNextSource: "straight" }, "↓ 차량 약 20분†"],
+    [{ toNextMode: "boat", toNextMinutes: null }, "↓ 배로 이동"],
+  ] as const)("%j → 종류 · %s", (over, tail) => {
+    expect(buildSpotMetaLine(spot(over as Partial<CourseBriefSpot>), next)).toBe(`${kind} · ${tail}`);
+  });
+
+  it("도보 0분 문구는 '도보 0분' 으로 나오지 않는다", () => {
+    expect(buildSpotMetaLine(spot({ toNextMode: "walk", toNextMinutes: 0 }), next)).not.toContain("도보 0분");
+  });
+
+  it("마지막 장소는 종류만", () => {
+    expect(buildSpotMetaLine(spot({ toNextMode: "walk", toNextMinutes: 8 }), undefined)).toBe(kind);
   });
 });
 

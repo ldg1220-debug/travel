@@ -239,7 +239,16 @@ export function buildTransitLine(spot: CourseBriefSpot, next: CourseBriefSpot | 
   const mark = spot.toNextFallback === "driving" ? TRANSIT_FALLBACK_MARK : spot.toNextSource === "straight" ? TRANSIT_STRAIGHT_MARK : null;
   const label = spot.toNextMode === "walk" ? "도보" : spot.toNextMode === "transit" ? "대중교통" : "차량";
   const approx = spot.toNextMode === "walk" || spot.toNextMode === "transit" ? "" : "약 ";
+  // 작업지시서 2026-12-01 "코스 목록 높이" — 도보 0분은 어색해 "바로 옆" (계산은 그대로, 문구만).
+  if (spot.toNextMode === "walk" && spot.toNextMinutes === 0) return { text: "바로 옆", mark };
   return { text: `${label} ${approx}${spot.toNextMinutes}분`, mark };
+}
+
+/** 장소 아래 회색 한 줄 — "전망대 · ↓ 도보 8분*". 마지막 장소·이동 정보 없음이면 종류만. (대중교통 경로 링크는 페이지에서 뒤에 붙인다.) */
+export function buildSpotMetaLine(spot: CourseBriefSpot, next: CourseBriefSpot | undefined): string {
+  const transit = buildTransitLine(spot, next);
+  const kind = buildSpotDescription(spot);
+  return transit ? `${kind} · ↓ ${transit.text}${transit.mark ?? ""}` : kind;
 }
 
 /** 페이지 하단에 한 번만 낼 참고값 설명 — 해당 구간이 없으면 빈 배열(제주 등). */
