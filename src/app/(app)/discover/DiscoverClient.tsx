@@ -55,7 +55,6 @@ import { useUserLocation } from "@/lib/useUserLocation";
 import { LIVE_SORTS, sortPlaces, type LiveSortKey } from "@/lib/placeSort";
 import { formatDateLabelShort, hourFromTime, pad2, todayISODate, TIMELINE_HOURS } from "@/lib/timeline";
 import { SEASON_LABEL, isPlaceholderSpot } from "@/lib/discoverData";
-import { categoryIllustrationSrc } from "@/lib/illustrations";
 import { getDiscoverSpotImage, spotCardPhotoSrc } from "@/lib/discoverSpotImages";
 import { colorForId } from "@/lib/placeStyle";
 import { useRecentSearches } from "@/lib/useRecentSearches";
@@ -1837,7 +1836,7 @@ function SpotCardSkeleton() {
 }
 
 // ── spot card (trending / favorites / search result) ──
-function SpotCard({
+export function SpotCard({
   spot,
   rank,
   onAdd,
@@ -1859,59 +1858,57 @@ function SpotCard({
   // discoverLiveBrowse.ts가 라이브 스팟에 매기는 id 접두사 — 큐레이션
   // 스팟과 구분해서 배지 문구를 다르게 준다(확정사항 A, #173 후속 검증).
   const isLive = spot.id.startsWith("live:");
+  // 사진이 없거나 로드 실패면 그림·그라데이션 없이 글자 카드(2026-11-30 discover-text-cards).
+  const hasPhoto = !!photoSrc && !photoFailed;
   return (
     <div
       onClick={onOpenDetail}
       className="group cursor-pointer overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-200"
     >
-      <div className={`relative h-28 bg-gradient-to-br ${spot.gradient}`}>
-        <div className="absolute inset-0 opacity-20 [background-image:radial-gradient(circle_at_30%_20%,white,transparent_40%)]" />
-        {photoSrc && !photoFailed && (
-          // eslint-disable-next-line @next/next/no-img-element -- 고정 정적 파일 또는 live 스팟의 redirect proxy; see LivePlaceCard
+      {hasPhoto ? (
+        <div className="relative h-28 bg-slate-100">
+          {/* eslint-disable-next-line @next/next/no-img-element -- 고정 정적 파일 또는 live 스팟의 redirect proxy; see LivePlaceCard */}
           <img
-            src={photoSrc}
+            src={photoSrc ?? undefined}
             alt={spot.name}
             loading="lazy"
             onError={() => setPhotoFailed(true)}
             className="absolute inset-0 h-full w-full object-cover"
           />
-        )}
-        {/* No live photo matched this spot's name — a bare gradient reads as
-            a broken/missing image, especially sitting next to cards that do
-            have a real photo. A large centered glyph makes the no-photo
-            state look like a deliberate illustrated tile instead. */}
-        {(!photoSrc || photoFailed) && (
-          // 사진이 없으면 카테고리 일러스트(2026-11-30 design-illustrations §6) — 정적 파일, 출처 표기 없음.
-          // eslint-disable-next-line @next/next/no-img-element -- 정적 webp
-          <img src={categoryIllustrationSrc(spot.tag)} alt="" width={800} height={600} loading="lazy" className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
-        )}
-        {credit && photoSrc && !photoFailed && (
-          <a
-            href={credit.sourceUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            title={`사진: ${credit.credit} · ${credit.license} (Wikimedia Commons)`}
-            className="absolute bottom-1 right-1 max-w-[70%] truncate rounded bg-black/40 px-1 py-px text-[8px] leading-tight text-white/90 backdrop-blur-sm"
-          >
-            {credit.credit} · {credit.license}
-          </a>
-        )}
-        <div className="absolute right-2 top-2">
-          <Badge className="border-none bg-white/85 text-[10px] font-semibold text-slate-700 backdrop-blur">
-            {spot.tag}
-          </Badge>
-        </div>
-        {rank && (
-          <span className="absolute left-2 top-2 flex h-6 w-6 items-center justify-center rounded-lg bg-black/30 text-xs font-bold text-white backdrop-blur">
-            {rank}
+          {credit && (
+            <a
+              href={credit.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              title={`사진: ${credit.credit} · ${credit.license} (Wikimedia Commons)`}
+              className="absolute bottom-1 right-1 max-w-[70%] truncate rounded bg-black/40 px-1 py-px text-[8px] leading-tight text-white/90 backdrop-blur-sm"
+            >
+              {credit.credit} · {credit.license}
+            </a>
+          )}
+          <div className="absolute right-2 top-2">
+            <Badge className="border-none bg-white/85 text-[10px] font-semibold text-slate-700 backdrop-blur">
+              {spot.tag}
+            </Badge>
+          </div>
+          {rank && (
+            <span className="absolute left-2 top-2 flex h-6 w-6 items-center justify-center rounded-lg bg-black/30 text-xs font-bold text-white backdrop-blur">
+              {rank}
+            </span>
+          )}
+          <span className="absolute -bottom-4 left-3 flex h-10 w-10 items-center justify-center rounded-xl border-2 border-white bg-white text-slate-700 shadow-md">
+            <Icon size={18} />
           </span>
+        </div>
+      ) : null}
+      <div className={hasPhoto ? "px-3 pb-3 pt-6" : "px-3 py-3"}>
+        {!hasPhoto && (
+          <div className="mb-1.5 flex items-center gap-1.5">
+            {rank && <span className="text-xs font-bold text-slate-500">{rank}</span>}
+            <Badge className="border-none bg-slate-100 text-[10px] font-semibold text-slate-700">{spot.tag}</Badge>
+          </div>
         )}
-        <span className="absolute -bottom-4 left-3 flex h-10 w-10 items-center justify-center rounded-xl border-2 border-white bg-white text-slate-700 shadow-md">
-          <Icon size={18} />
-        </span>
-      </div>
-      <div className="px-3 pb-3 pt-6">
         <p className="truncate text-sm font-bold text-slate-900">{spot.name}</p>
         <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
           <CordixIcon name="pin" size={11} /> {spot.region}
@@ -1973,28 +1970,30 @@ function LivePlaceCard({
       onMouseLeave={() => onHoverChange?.(false)}
       className="group cursor-pointer overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-200"
     >
-      <div className="relative flex h-28 items-center justify-center bg-gradient-to-br from-emerald-400 to-teal-500">
-        {place.photoName ? (
-          // eslint-disable-next-line @next/next/no-img-element -- served via our own /api/places/photo redirect proxy to a short-lived googleusercontent URL; next/image's optimizer can't be allowlisted for a URL that changes per request
+      {place.photoName ? (
+        <div className="relative flex h-28 items-center justify-center bg-slate-100">
+          {/* eslint-disable-next-line @next/next/no-img-element -- served via our own /api/places/photo redirect proxy to a short-lived googleusercontent URL; next/image's optimizer can't be allowlisted for a URL that changes per request */}
           <img
             src={`/api/places/photo?name=${encodeURIComponent(place.photoName)}&w=640`}
             alt={place.name}
             loading="lazy"
             className="absolute inset-0 h-full w-full object-cover"
           />
-        ) : (
-          <>
-            {/* eslint-disable-next-line @next/next/no-img-element -- 정적 webp */}
-            <img src={categoryIllustrationSrc(place.category)} alt="" width={800} height={600} loading="lazy" className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
-          </>
-        )}
-        <div className="absolute right-2 top-2">
-          <Badge className="border-none bg-white/85 text-[10px] font-semibold text-slate-700 backdrop-blur">
-            {liveTypeLabel(place.category)}
-          </Badge>
+          <div className="absolute right-2 top-2">
+            <Badge className="border-none bg-white/85 text-[10px] font-semibold text-slate-700 backdrop-blur">
+              {liveTypeLabel(place.category)}
+            </Badge>
+          </div>
         </div>
-      </div>
+      ) : null}
       <div className="px-3 pb-3 pt-3">
+        {!place.photoName && (
+          <div className="mb-1.5">
+            <Badge className="border-none bg-slate-100 text-[10px] font-semibold text-slate-700">
+              {liveTypeLabel(place.category)}
+            </Badge>
+          </div>
+        )}
         <p className="truncate text-sm font-bold text-slate-900">
           {place.name}
           {place.nativeName && <span className="ml-1 font-normal text-slate-500">({place.nativeName})</span>}
