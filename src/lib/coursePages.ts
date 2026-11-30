@@ -215,14 +215,44 @@ export function buildCourseIntro(brief: Pick<CourseBrief, "region" | "days" | "t
   return `${stats}. ${top}${josa} 포함한 일자별 동선이에요. 사진·후기 같은 자세한 정보는 장소를 눌러 확인하세요.`;
 }
 
-/** 스팟 하나를 소개하는 짧은 문장 — 다음 스팟까지 이동시간이 있으면 그 정보도 붙인다. */
+/** 스팟 하나의 종류 — 이동 정보는 buildTransitLine 으로 따로 낸다(작업지시서 2026-12-01 "코스 페이지 장소 목록 정리"). */
 export function buildSpotDescription(spot: CourseBriefSpot): string {
-  // 작업지시서 2026-09-29 "#282 검증" §2 — 섬이 낀 구간은 배다. 배편
-  // 시간은 모르므로 분을 지어내지 않고 이동수단만 정직하게 쓴다.
-  // 작업지시서 2026-10-08 "코스 페이지가 전부 404입니다" §3 — 직선 추정·차량 폴백 구간은 그 사실을 같이 적는다(정직한 표기).
-  const estimateNote = spot.toNextFallback === "driving" ? " (대중교통 정보가 없어 차량 기준 참고값)" : spot.toNextSource === "straight" ? " (직선거리 추정)" : "";
-  const nextPart = spot.toNextMode === "boat" ? " 다음 장소까지는 배로 이동합니다." : spot.toNextMinutes != null ? ` 다음 장소까지 ${spot.toNextMode === "walk" ? "도보로" : spot.toNextMode === "transit" ? "대중교통으로" : "차량으로"} 약 ${spot.toNextMinutes}분${estimateNote}.` : "";
-  return `${spot.category}.${nextPart}`;
+  return spot.category;
+}
+
+/** 참고값 표기 기호와 페이지당 한 번만 내는 설명. */
+export const TRANSIT_FALLBACK_MARK = "*";
+export const TRANSIT_STRAIGHT_MARK = "†";
+export const TRANSIT_FALLBACK_NOTE = "대중교통 정보가 없어 차량 기준 참고값";
+export const TRANSIT_STRAIGHT_NOTE = "직선거리 추정";
+
+export type TransitLine = { text: string; mark: "*" | "†" | null };
+
+/**
+ * 두 장소 사이에 한 줄로 낼 이동 정보 — 다음 장소가 없거나 낼 정보가 없으면 null.
+ * 배 구간은 분을 지어내지 않는다(작업지시서 2026-09-29). 차량 폴백은 "*", 직선 추정은 "†" 만 붙이고 설명은 페이지에서 한 번만 낸다.
+ */
+export function buildTransitLine(spot: CourseBriefSpot, next: CourseBriefSpot | undefined): TransitLine | null {
+  if (!next) return null;
+  if (spot.toNextMode === "boat") return { text: "배로 이동", mark: null };
+  if (spot.toNextMinutes == null) return null;
+  const mark = spot.toNextFallback === "driving" ? TRANSIT_FALLBACK_MARK : spot.toNextSource === "straight" ? TRANSIT_STRAIGHT_MARK : null;
+  const label = spot.toNextMode === "walk" ? "도보" : spot.toNextMode === "transit" ? "대중교통" : "차량";
+  const approx = spot.toNextMode === "walk" || spot.toNextMode === "transit" ? "" : "약 ";
+  return { text: `${label} ${approx}${spot.toNextMinutes}분`, mark };
+}
+
+/** 페이지 하단에 한 번만 낼 참고값 설명 — 해당 구간이 없으면 빈 배열(제주 등). */
+export function buildTransitNotes(spots: CourseBriefSpot[]): string[] {
+  const marks = new Set<string>();
+  spots.forEach((spot, i) => {
+    const line = buildTransitLine(spot, spots[i + 1] ?? undefined);
+    if (line?.mark) marks.add(line.mark);
+  });
+  const notes: string[] = [];
+  if (marks.has(TRANSIT_FALLBACK_MARK)) notes.push(`${TRANSIT_FALLBACK_MARK} ${TRANSIT_FALLBACK_NOTE}`);
+  if (marks.has(TRANSIT_STRAIGHT_MARK)) notes.push(`${TRANSIT_STRAIGHT_MARK} ${TRANSIT_STRAIGHT_NOTE}`);
+  return notes;
 }
 
 /**
