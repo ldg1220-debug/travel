@@ -1,23 +1,10 @@
-# 코스 도시 커버 일러스트
+# 코스 도시 표지 사진
 
-AI(Gemini)로 만든 **일러스트**입니다. 실제 사진이 아니므로 사진처럼 소개하지 않습니다.
-1600×900(16:9) WebP, 각 120KB 이하. 아래 25%는 글자를 올려도 되게 단순하게 그려져 있습니다.
+`photos/{city}.webp` — 위키미디어 공용(Commons) **실사진**, 1600×900(16:9) WebP, 각 120KB 이하.
+출처·저작자·라이선스는 `src/lib/courseCoverPhotos.ts` 에 있고, 홈·탐색 카드와 코스 페이지에 표기한다.
+허용 라이선스: CC0 · Public domain · CC BY · CC BY-SA 만. 세부·홍콩은 기준에 맞는 사진이 없어 표지 없음.
 
-| 파일 | 도시 |
-|---|---|
-| tokyo.webp | 도쿄 |
-| osaka.webp | 오사카 |
-| fukuoka.webp | 후쿠오카 |
-| bangkok.webp | 방콕 |
-| danang.webp | 다낭 |
-| hanoi.webp | 하노이 |
-| cebu.webp | 세부 |
-| hongkong.webp | 홍콩 |
-| taipei.webp | 타이베이 |
-| busan.webp | 부산 |
-| jeju.webp | 제주 |
-| gyeongju.webp | 경주 |
+다시 받기: `node scripts/fetch-course-cover-photos.mjs candidates` → 비교 시트를 눈으로 확인 → `... pick 도쿄=1 ...`
+(sharp 가 필요하다. 없으면 `SHARP_DIR=<sharp 가 설치된 폴더>` 지정.)
 
-같은 그림체 세트:
-- `public/brand/hero-desktop.webp` (2000×858, 21:9, 왼쪽 40% 글자 자리) · `public/brand/hero-mobile.webp` (1200×799, 3:2)
-- `public/discover/category/{food,cafe,bar,shopping,nature,sight}.webp` (800×600, 4:3) — 사진 없는 장소 카드 대체 그림(음식점·카페·술집·쇼핑·자연·관광지)
+홈 히어로(`public/brand/hero-*.webp`)·`public/discover/category/*.webp` 는 AI 일러스트로 남아 있다(후속 지시서에서 정리).

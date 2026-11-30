@@ -8,7 +8,7 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { courseCoverSrc } from "@/lib/illustrations";
+import { courseCoverPhoto } from "@/lib/courseCoverPhotos";
 import CourseCover from "@/components/CourseCover";
 import { GoogleAttribution } from "@/components/GoogleAttribution";
 import { applyDisplayNames } from "@/lib/server/placeDisplayNames";
@@ -278,7 +278,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   }
   const { brief, region, days, indexed } = loaded;
   const daysLabel = dayDisplayLabel(region, days);
-  const coverSrc = courseCoverSrc(region);
+  const coverPhoto = courseCoverPhoto(region);
 
   const intro = buildCourseIntro(brief);
   const touristTripJsonLd = buildCourseTouristTripJsonLd(brief, intro);
@@ -300,7 +300,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       <nav aria-label="breadcrumb" className="text-[12px] text-slate-500">
         <Link href="/" className="hover:underline">트레쥴</Link> › <Link href={COURSE_HUB_PATH} className="hover:underline">여행 코스 모음</Link> › <Link href={courseRegionHubPath(region)} className="hover:underline">{region}</Link> › <span>{daysLabel}</span>
       </nav>
-      {coverSrc && <CourseCover src={coverSrc} region={region} />}
+      {coverPhoto && <CourseCover photo={coverPhoto} region={region} />}
       <p className="mt-3 text-[12px] font-semibold uppercase tracking-wide text-brand-600">{region}</p>
       <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100">
         {region} {daysLabel} 코스

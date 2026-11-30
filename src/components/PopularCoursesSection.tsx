@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { fetchConfirmedCoursePages, pickPopularCourses } from "@/lib/server/coursePageIndex";
-import { courseCoverSrc } from "@/lib/illustrations";
+import { courseCoverPhoto } from "@/lib/courseCoverPhotos";
 import { COURSE_HUB_PATH, courseCanonicalPath, dayDisplayLabel } from "@/lib/coursePages";
 
 /**
@@ -24,7 +24,7 @@ export async function PopularCoursesSection({ limit = 12, embedded = false }: { 
       </div>
       <ul className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
         {popular.map((p) => {
-          const cover = courseCoverSrc(p.region);
+          const cover = courseCoverPhoto(p.region);
           return (
           <li key={`${p.region}-${p.days}`}>
             <Link
@@ -32,8 +32,16 @@ export async function PopularCoursesSection({ limit = 12, embedded = false }: { 
               className="block overflow-hidden rounded-xl border border-slate-200 bg-white text-[13px] text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               {cover && (
-                // eslint-disable-next-line @next/next/no-img-element -- 정적 일러스트(1600×900), 장식용이라 alt 없음
-                <img src={cover} alt="" width={1600} height={900} loading="lazy" className="aspect-video w-full rounded-t-xl object-cover" />
+                <span className="relative block">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- 정적 사진(1600×900) */}
+                  <img src={cover.src} alt={`${p.region} ${cover.spot} 사진`} width={1600} height={900} loading="lazy" className="aspect-video w-full rounded-t-xl object-cover" />
+                  <span
+                    title={`사진: ${cover.credit} · ${cover.license} (Wikimedia Commons)`}
+                    className="absolute bottom-1 right-1 max-w-[70%] truncate rounded bg-black/40 px-1 py-px text-[8px] leading-tight text-white/90 backdrop-blur-sm"
+                  >
+                    {cover.credit} · {cover.license}
+                  </span>
+                </span>
               )}
               <span className="block px-3 py-2">
               <span className="font-semibold">{p.region}</span> {dayDisplayLabel(p.region, p.days)}

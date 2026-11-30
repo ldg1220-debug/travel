@@ -1,0 +1,34 @@
+/**
+ * 코스 도시 표지 실사진 출처 기록 — 작업지시서 2026-11-30 city-cover-photos.
+ * 위키미디어 공용(CC0 · Public domain · CC BY · CC BY-SA)만. 채우는 방법: scripts/fetch-course-cover-photos.mjs.
+ * 사진을 못 구한 도시(세부·홍콩)는 항목이 없어 표지 없음(null) — 일러스트로 대체하지 않는다.
+ */
+export interface CourseCoverPhoto {
+  /** 사이트 루트 기준 경로 — /course-covers/photos/{slug}.webp (1600×900) */
+  src: string;
+  credit: string;
+  license: string;
+  sourceUrl: string;
+  /** 대표 명소(대체 텍스트용) */
+  spot: string;
+}
+
+export const ALLOWED_COVER_LICENSES = /^(CC0 \/ Public domain|CC BY-SA [\d.]+|CC BY [\d.]+)$/;
+
+export const COURSE_COVER_PHOTOS: Record<string, CourseCoverPhoto> = {
+  도쿄: {"src": "/course-covers/photos/tokyo.webp", "credit": "Kakidai", "license": "CC BY-SA 3.0", "sourceUrl": "https://commons.wikimedia.org/wiki/File:Asakusa_Sensoji_Kaminarimon_2012.JPG", "spot": "센소지 가미나리몬"},
+  오사카: {"src": "/course-covers/photos/osaka.webp", "credit": "663highland", "license": "CC BY 2.5", "sourceUrl": "https://commons.wikimedia.org/wiki/File:Osaka_Castle_02bs3200.jpg", "spot": "오사카성"},
+  후쿠오카: {"src": "/course-covers/photos/fukuoka.webp", "credit": "Hirho", "license": "CC BY-SA 4.0", "sourceUrl": "https://commons.wikimedia.org/wiki/File:Seaside_Momochi_Seaside_Park_Fukuoka_Tower_and_Marizon_at_sunset_Sawara-ku_Fukuoka_20240116.jpg", "spot": "후쿠오카 타워"},
+  방콕: {"src": "/course-covers/photos/bangkok.webp", "credit": "Diego Delso", "license": "CC BY-SA 3.0", "sourceUrl": "https://commons.wikimedia.org/wiki/File:Templo_Wat_Arun,_Bangkok,_Tailandia,_2013-08-22,_DD_30.jpg", "spot": "왓 아룬"},
+  다낭: {"src": "/course-covers/photos/danang.webp", "credit": "Thangphan", "license": "CC0 / Public domain", "sourceUrl": "https://commons.wikimedia.org/wiki/File:Da_nang_dragon_bridge.jpg", "spot": "용다리"},
+  하노이: {"src": "/course-covers/photos/hanoi.webp", "credit": "Rolf Müller (User:Rolfmueller)", "license": "CC BY-SA 3.0", "sourceUrl": "https://commons.wikimedia.org/wiki/File:Hoan_kiem_lake_turtle_tower_hanoi_2007_01.jpg", "spot": "호안끼엠 호수"},
+  타이베이: {"src": "/course-covers/photos/taipei.webp", "credit": "Andrew Van Ova", "license": "CC BY 2.0", "sourceUrl": "https://commons.wikimedia.org/wiki/File:Taipei_skyline_2014.jpg", "spot": "타이베이 101"},
+  부산: {"src": "/course-covers/photos/busan.webp", "credit": "Glabb", "license": "CC0 / Public domain", "sourceUrl": "https://commons.wikimedia.org/wiki/File:Gwangan_Bridge1.jpg", "spot": "광안대교"},
+  제주: {"src": "/course-covers/photos/jeju.webp", "credit": "Basile Morin", "license": "CC BY-SA 4.0", "sourceUrl": "https://commons.wikimedia.org/wiki/File:Hydrangea_macrophylla_in_front_of_Seongsan_Ilchulbong_volcano_at_blue_hour_in_Jeju_Island_South_Korea.jpg", "spot": "성산일출봉"},
+  경주: {"src": "/course-covers/photos/gyeongju.webp", "credit": "Basile Morin", "license": "CC BY-SA 4.0", "sourceUrl": "https://commons.wikimedia.org/wiki/File:Bulguksa_temple_entrance_gate_stairs_flower_bed_and_blue_sky_in_Gyeongju_South_Korea.jpg", "spot": "불국사"},
+};
+
+/** 도시명 → 표지 사진 출처. 없는 도시는 null. */
+export function courseCoverPhoto(city: string): CourseCoverPhoto | null {
+  return COURSE_COVER_PHOTOS[city.trim()] ?? null;
+}
