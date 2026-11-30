@@ -23,4 +23,9 @@ describe("TicketLink", () => {
     (el as ReactElement<{ onClick: () => void }>).props.onClick();
     expect(track).toHaveBeenCalledWith("ticket_click", "course", { provider: "klook", region: "오사카", spot: "유니버설" });
   });
+  it("surface=planner 이면 planner 로 남긴다", () => {
+    track.mockClear();
+    (TicketLink({ ...props, surface: "planner" }) as ReactElement<{ onClick: () => void }>).props.onClick();
+    expect(track).toHaveBeenCalledWith("ticket_click", "planner", { provider: "klook", region: "오사카", spot: "유니버설" });
+  });
 });

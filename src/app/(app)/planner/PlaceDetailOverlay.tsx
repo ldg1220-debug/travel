@@ -17,6 +17,9 @@ import { useBackButtonClose } from "@/lib/useBackButtonClose";
 import { PlaceGlyph } from "./icons";
 import { GoogleAttribution } from "@/components/GoogleAttribution";
 import type { Place } from "@/lib/types";
+import { TicketLink } from "@/components/TicketLink";
+import { AffiliateDisclosureNote } from "@/components/AffiliateDisclosureNote";
+import { plannerTicketLinkUrl } from "@/lib/ticketAffiliate";
 
 // Always client-only — see PlaceMiniMap.tsx / lib/maps/mapResize.ts.
 const PlaceMiniMap = dynamic(() => import("./PlaceMiniMap"), { ssr: false });
@@ -60,6 +63,8 @@ interface PlaceDetailOverlayProps {
   onEdit?: () => void;
   /** 상세 조회로 실제 Google place id 를 알아낸 경우(합성 id 항목) — 호출부가 항목의 placeId 를 한 번 채운다(§2-⑤). */
   onResolvedPlaceId?: (place: Place, resolvedPlaceId: string) => void;
+  /** 계획의 도시명(코스 페이지와 같은 값). 있고 입장권 판정이 맞으면 "입장권 확인" 링크를 단다. */
+  ticketRegion?: string | null;
 }
 
 /**
@@ -69,7 +74,7 @@ interface PlaceDetailOverlayProps {
  * Mini map reuses the same MapProvider-loaded SDK as the main planner
  * map (no second script load).
  */
-export function PlaceDetailOverlay({ place, onClose, onSave, onSchedule, onEdit, onResolvedPlaceId }: PlaceDetailOverlayProps) {
+export function PlaceDetailOverlay({ place, onClose, onSave, onSchedule, onEdit, onResolvedPlaceId, ticketRegion }: PlaceDetailOverlayProps) {
   const { isLoaded: googleLoaded } = useGoogleMapsStatus();
   const { isLoaded: kakaoLoaded } = useKakaoMapsStatus();
   const mapsLoaded = place ? (isDomesticCoordinate(place.lat, place.lng) ? kakaoLoaded : googleLoaded) : false;
@@ -177,7 +182,7 @@ export function PlaceDetailOverlay({ place, onClose, onSave, onSchedule, onEdit,
             {/* Keyed on place.id so switching to a different place (without
                 the overlay ever fully closing) resets the form's local
                 state via remount, instead of syncing it from a prop effect. */}
-            <PlaceDetailForm key={place.id} place={place} details={details} onSave={onSave} onSchedule={onSchedule} onEdit={onEdit} />
+            <PlaceDetailForm key={place.id} place={place} details={details} onSave={onSave} onSchedule={onSchedule} onEdit={onEdit} ticketRegion={ticketRegion} />
           </motion.div>
 
           {/* 지도 크게 보기 — 미니맵을 탭하면 뜨는 전체화면 지도. 이 상태에서는
@@ -219,9 +224,10 @@ interface PlaceDetailFormProps {
   details: PlaceDetails | null;
   onSchedule?: (place: Place) => void;
   onEdit?: () => void;
+  ticketRegion?: string | null;
 }
 
-function PlaceDetailForm({ place: basePlace, details, onSave, onSchedule, onEdit }: PlaceDetailFormProps) {
+function PlaceDetailForm({ place: basePlace, details, onSave, onSchedule, onEdit, ticketRegion }: PlaceDetailFormProps) {
   const router = useRouter();
   // 정보를 먼저 보여주고("view"), "관심 장소에 저장"을 눌러야만 폴더·메모
   // 입력("save")으로 넘어간다 — 작업지시서 2026-09-09 "장소 상세 화면
@@ -465,6 +471,17 @@ function PlaceDetailForm({ place: basePlace, details, onSave, onSchedule, onEdit
           {(place.rating != null || place.reviewCount != null || mergedReviews.some((r) => r.source === "google")) && (
             <GoogleAttribution className="mt-3" />
           )}
+
+          {(() => {
+            const ticketUrl = plannerTicketLinkUrl({ category: place.category, name: place.name }, ticketRegion);
+            if (!ticketUrl || !ticketRegion) return null;
+            return (
+              <div className="mt-3">
+                <TicketLink url={ticketUrl} region={ticketRegion} spot={place.name} surface="planner" />
+                <AffiliateDisclosureNote className="text-[11px] text-slate-500" />
+              </div>
+            );
+          })()}
 
           <div className="mt-5 flex gap-2">
             {onSchedule && (

@@ -40,12 +40,22 @@ export function hasTicketLink(spot: { category: string; name: string }, region?:
   return !!region && OVERSEAS_LOCALITY_NAMES.has(region) && OVERSEAS_EXTRA_NAME.test(spot.name);
 }
 
-export function ticketLinkUrl(spot: { name: string }, region: string, env: TpEnv = readTpEnv()): string | null {
+export function ticketLinkUrl(spot: { name: string }, region: string, env: TpEnv = readTpEnv(), subIdSuffix = ""): string | null {
   if (!env.campaign.klook) return null;
   const target = `https://www.klook.com/ko/search/result/?query=${encodeURIComponent(spot.name)}`;
   const params = new URLSearchParams({ marker: env.marker, trs: env.trs, campaign_id: env.campaign.klook });
   if (env.program.klook) params.set("p", env.program.klook);
-  params.set("sub_id", `tradule_${region}_ticket`);
+  params.set("sub_id", `tradule_${region}_ticket${subIdSuffix}`);
   params.set("u", target);
   return `https://tp.media/r?${params.toString()}`;
+}
+
+/** 계획 화면 장소 상세용 — 코스 페이지와 같은 판정·URL, sub_id 만 `_planner` 접미사. 도시(region)를 모르거나 판정 밖이면 null. */
+export function plannerTicketLinkUrl(
+  spot: { category: string; name: string },
+  region: string | null | undefined,
+  env: TpEnv = readTpEnv(),
+): string | null {
+  if (!region || !hasTicketLink(spot, region)) return null;
+  return ticketLinkUrl(spot, region, env, "_planner");
 }
