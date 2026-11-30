@@ -473,6 +473,20 @@ describe("isTravelAgency — 한글 투어 업체 (작업지시서 2026-10-06 '#
   });
 });
 
+describe("isTravelAgency — 호핑·크루즈 판매 업체 (작업지시서 2026-11-30)", () => {
+  it("excludes hopping/cruise vendors", () => {
+    expect(isTravelAgency(place({ category: "point_of_interest", name: "세부호핑 더마크크루즈" }))).toBe(true);
+    expect(isTravelAgency(place({ category: "point_of_interest", name: "Cebu Island Hopping Cruise" }))).toBe(true);
+  });
+  it("keeps jetties, islands and beaches", () => {
+    expect(isTravelAgency(place({ category: "ferry_terminal", name: "오션젯 페리호 항구" }))).toBe(false);
+    expect(isTravelAgency(place({ category: "tourist_attraction", name: "막탄 선착장" }))).toBe(false);
+    expect(isTravelAgency(place({ category: "beach", name: "바뇨 비치" }))).toBe(false);
+    expect(isTravelAgency(place({ category: "tourist_attraction", name: "Hopping Island Beach" }))).toBe(false);
+    expect(isTravelAgency(place({ category: "island", name: "Cruise Island" }))).toBe(false);
+  });
+});
+
 describe("isTravelAgency — 여행사 사무실 제외 (작업지시서 2026-09-29 §3-①)", () => {
   it("flags a place whose Google primaryType is travel_agency", () => {
     expect(isTravelAgency(place({ category: "travel_agency", name: "GEM Travels" }))).toBe(true);

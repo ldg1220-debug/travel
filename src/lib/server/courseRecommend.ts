@@ -806,11 +806,17 @@ export function isTrailCourse(name: string | undefined): boolean {
 // 필터 — 경로 누락이 아니라 이 패턴의 빈틈이었다). 한글 "투어"·"트래블"을 더한다.
 // 페리 선착장·마리나("호핑 투어 선착장" 류)는 배를 타는 곳이라 이름과 무관하게 제외하지 않는다.
 const TRAVEL_AGENCY_NAME_PATTERN = /\b(tours?|travels?|travel agency)\b|여행사|투어|트래블/i;
+// 작업지시서 2026-11-30 "세부 호핑 더마크크루즈" — "세부호핑 더마크크루즈"(분류 기타)는 위 패턴에 안 걸려 세부 3박4일 1번 장소가 됐다.
+// 이름에 호핑·크루즈가 들어간 곳은 호핑/크루즈 상품을 파는 업체로 본다. 단 선착장·마리나(위에서 먼저 제외)와 섬·해변(Google 분류 island·beach, 또는 isIsland/isBeachByName 판정)은 업체가 아니다.
+const TOUR_VENDOR_NAME_PATTERN = /호핑|크루즈|\bhopping\b|\bcruises?\b/i;
 export function isTravelAgency(p: Place): boolean {
   const category = p.category?.toLowerCase();
   if (category === "travel_agency") return true;
   if (category === "ferry_terminal" || category === "marina") return false;
-  return TRAVEL_AGENCY_NAME_PATTERN.test(p.name);
+  if (TRAVEL_AGENCY_NAME_PATTERN.test(p.name)) return true;
+  if (!TOUR_VENDOR_NAME_PATTERN.test(p.name)) return false;
+  if (category === "island" || category === "beach") return false;
+  return !isJetty(p) && !isIsland(p) && !isBeachByName(p);
 }
 
 // 같은 지시서 §3-③ — 휴양형 relax 슬롯(THEME_SLOTS.resort, "스파 마사지")이

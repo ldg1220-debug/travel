@@ -32,11 +32,15 @@ const OVERSEAS_EXTRA_NAME = new RegExp(
  * 무료 전망대 — 입장권 링크 제외(2026-11-30). 카테고리가 `전망대` 여도 무료인 곳은 Klook 결과가 없고
  * "입장권 확인" 이 신뢰를 깎는다. 확실히 무료로 알려진 곳만 넣는다(추측으로 늘리지 않는다).
  */
+const TOUR_VENDOR_NAME = /호핑|크루즈|\bhopping\b|\bcruises?\b/i;
+
 const FREE_LANDMARK_NAME = /도쿄\s*도청|東京都庁|하카타\s*포트\s*타워/i;
 
 export function hasTicketLink(spot: { category: string; name: string }, region?: string): boolean {
   if (FREE_LANDMARK_NAME.test(spot.name)) return false;
   if (TICKET_CATEGORIES.has(spot.category) || MUSEUM_NAME.test(spot.name)) return true;
+  // 분류 "기타" + 호핑·크루즈 이름 = 투어·크루즈 판매 업체(2026-11-30 세부 더마크크루즈). 장소가 아니라 업체라 입장권 링크를 붙이지 않는다.
+  if (spot.category === "기타" && TOUR_VENDOR_NAME.test(spot.name)) return false;
   return !!region && OVERSEAS_LOCALITY_NAMES.has(region) && OVERSEAS_EXTRA_NAME.test(spot.name);
 }
 
