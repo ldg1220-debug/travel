@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { fetchAdminStats, sendAnnouncement, type AdminStats } from "@/lib/api";
 import { isRootAdmin } from "@/lib/server/rootAdmin";
+import { AdminSubNav } from "@/components/admin/AdminSubNav";
 import { AdminUsersSection } from "@/components/admin/AdminUsersSection";
 
 const ANNOUNCEMENT_MAX_LENGTH = 300;
@@ -165,6 +166,7 @@ function AdminDashboardContent() {
   return (
     <div className="min-h-full bg-slate-50 px-4 pb-24 pt-6 dark:bg-slate-950 sm:px-6">
       <div className="mx-auto max-w-3xl">
+        <AdminSubNav current={tab === "users" && isRoot ? "users" : "dashboard"} />
         <h1 className="text-xl font-bold text-slate-900 dark:text-white">관리자 대시보드</h1>
         <p className="mt-0.5 text-[12.5px] text-slate-500">
           유입(가입)과 활성 사용자, 서비스 이용량을 확인할 수 있어요. 비로그인 방문 수는 대략적인 집계치예요(더

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
+import { AdminSubNav } from "@/components/admin/AdminSubNav";
 import { fetchReports, setUserBanned, updateReport, type Report } from "@/lib/api";
 
 const REASON_LABELS: Record<string, string> = {
@@ -82,6 +83,7 @@ export default function AdminReportsPage() {
   return (
     <div className="min-h-full bg-slate-50 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <div className="mx-auto max-w-2xl px-4 pb-24 pt-8 sm:px-6">
+        <AdminSubNav current="reports" />
         <h2 className="mb-5 text-2xl font-bold tracking-tight">신고 관리</h2>
 
         <div className="mb-4 flex gap-1.5 overflow-x-auto">
