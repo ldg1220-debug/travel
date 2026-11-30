@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { courseCoverPhoto } from "@/lib/courseCoverPhotos";
 import CourseCover, { COURSE_COVER_CLASS, COURSE_COVER_SIZES } from "./CourseCover";
 
 describe("CourseCover", () => {
@@ -8,10 +9,12 @@ describe("CourseCover", () => {
     expect(COURSE_COVER_CLASS).toContain("sm:h-[180px]");
     expect(COURSE_COVER_CLASS).not.toContain("aspect-video");
     expect(COURSE_COVER_SIZES).toBe("(max-width: 640px) 100vw, 720px");
-    const html = renderToStaticMarkup(<CourseCover src="/course-covers/tokyo.webp" region="도쿄" />);
-    expect(html).toContain('alt="도쿄 여행 일러스트"');
+    const html = renderToStaticMarkup(<CourseCover photo={courseCoverPhoto("도쿄")!} region="도쿄" />);
+    expect(html).toContain('alt="도쿄 센소지 가미나리몬 사진"');
     expect(html).toContain("sizes=");
     expect(html).toContain("srcSet=");
     expect(html).not.toContain('loading="lazy"');
+    expect(html).toContain("CC BY-SA 3.0");
+    expect(html).toContain("commons.wikimedia.org");
   });
 });
