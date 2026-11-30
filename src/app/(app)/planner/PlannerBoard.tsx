@@ -47,7 +47,7 @@ import { resolveLodgingCity, lodgingAffiliateProviders, mergeLodgingProviders, n
 import { Badge } from "@/components/ui/badge";
 import { MonthCalendar } from "@/components/MonthCalendar";
 import { LoginModal } from "@/components/LoginModal";
-import { catalogPlaceFor } from "@/lib/catalogPlace";
+import { catalogPlaceFor, detailPlaceForItem } from "@/lib/catalogPlace";
 import { formatPlanDay } from "@/lib/planDay";
 import { useItineraryStore, MAX_SAVED_PLANS } from "@/store/itineraryStore";
 import { useIsClient } from "@/lib/useIsClient";
@@ -1185,17 +1185,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
   // 일정 카드 클릭 → 장소 상세 시트를 먼저(검색으로 담은 장소와 같은 컴포넌트), 그 아래 버튼으로 기존 "일정 수정" 모달 — 작업지시서
   // 2026-10-16 §2-②. 코스에서 저장된 항목은 이름·좌표뿐이라 시트가 열 때 런타임으로 사진·평점·주소를 조회한다.
   const openEditModal = (item: ItineraryItem) => {
-    const known = catalogPlaceFor(item, places);
-    const base = known ?? fallbackDisplay(item.name);
-    const place: Place = {
-      ...base,
-      id: item.placeId,
-      placeId: base.placeId || item.placeId,
-      name: base.name || item.name,
-      category: base.category || item.category || "",
-      lat: known ? known.lat : item.coordinates.lat,
-      lng: known ? known.lng : item.coordinates.lng,
-    };
+    const place = detailPlaceForItem(item, places, fallbackDisplay);
     setDetailScheduleItem(item);
     setDetailPlace(place);
   };
