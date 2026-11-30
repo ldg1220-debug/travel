@@ -1,7 +1,11 @@
+import Image from "next/image";
 import Link from "next/link";
 import { fetchConfirmedCoursePages, pickPopularCourses } from "@/lib/server/coursePageIndex";
 import { courseCoverPhoto } from "@/lib/courseCoverPhotos";
 import { COURSE_HUB_PATH, courseCanonicalPath, dayDisplayLabel } from "@/lib/coursePages";
+
+/** 카드 사진 표시 폭: 휴대폰 2열 ≈ 50vw, sm 이상 3~4열은 카드당 최대 ≈ 220px. 원본 1600px 대신 맞는 크기를 받게 한다. */
+export const POPULAR_COVER_SIZES = "(max-width: 640px) 50vw, 220px";
 
 /**
  * "인기 여행 코스" 섹션 — 작업지시서 2026-10-12 "코스 페이지가 고아입니다" §2③. 홈·/discover·/course의 서버 컴포넌트
@@ -33,8 +37,7 @@ export async function PopularCoursesSection({ limit = 12, embedded = false }: { 
             >
               {cover && (
                 <span className="relative block">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- 정적 사진(1600×900) */}
-                  <img src={cover.src} alt={`${p.region} ${cover.spot} 사진`} width={1600} height={900} loading="lazy" className="aspect-video w-full rounded-t-xl object-cover" />
+                  <Image src={cover.src} alt={`${p.region} ${cover.spot} 사진`} width={1600} height={900} sizes={POPULAR_COVER_SIZES} quality={60} loading="lazy" className="aspect-video w-full rounded-t-xl object-cover" />
                   <span
                     title={`사진: ${cover.credit} · ${cover.license} (Wikimedia Commons)`}
                     className="absolute bottom-1 right-1 max-w-[70%] truncate rounded bg-black/40 px-1 py-px text-[8px] leading-tight text-white/90 backdrop-blur-sm"

@@ -80,6 +80,19 @@ describe("인기 여행 코스 섹션 (홈·/discover·/course)", () => {
     expect(courseLinks).toContain("/course/오사카/2박3일"); // 대표 1순위 일수 카드
   });
 
+  it("카드 사진은 next/image 최적화 경로(srcset·sizes)를 쓰고 원본 1600px 을 직접 쓰지 않는다", async () => {
+    confirmedMock.mockResolvedValue(SAMPLE);
+    const html = renderToStaticMarkup(await PopularCoursesSection({}));
+    const imgs = html.match(/<img[^>]*>/g) ?? [];
+    expect(imgs.length).toBeGreaterThan(0);
+    for (const img of imgs) {
+      expect(img).toContain("sizes=");
+      expect(img).toContain("srcSet=");
+      expect(img).toMatch(/src="\/_next\/image\?/);
+      expect(img).toContain("aspect-video");
+    }
+  });
+
   it("확인된 조합이 없으면 아무것도 그리지 않는다", async () => {
     confirmedMock.mockResolvedValue([]);
     expect(await PopularCoursesSection({})).toBeNull();
