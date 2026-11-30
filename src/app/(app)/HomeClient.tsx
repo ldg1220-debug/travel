@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { navigateByDocumentIfNeeded, pushSafely } from "@/lib/documentNavigation";
 import { useRouter } from "next/navigation";
@@ -32,7 +32,8 @@ import type { SavedPlan } from "@/lib/types";
 // 웰컴→V2 취향퀴즈→V1 코치마크 전체 흐름)은 이번 PR 범위 밖(별도 PR로
 // 진행하기로 합의) — "완전 신규" 히어로는 그 전까지 AI 코스/직접 계획
 // 버튼 2개짜리 축약판으로만 처리한다.
-export function HomePage() {
+export function HomePage({ popularSlot }: { popularSlot?: ReactNode } = {}) {
+  const isFirstVisit = useIsFirstVisit();
   const { data: session } = useSession();
   const router = useRouter();
   const [homeQuery, setHomeQuery] = useState("");
@@ -70,18 +71,13 @@ export function HomePage() {
             className="h-14 rounded-2xl border-slate-200/70 bg-white pl-11 text-[15px] shadow-sm dark:border-slate-800 dark:bg-slate-900"
           />
         </form>
-        <div className="mb-8 flex flex-wrap gap-2">
-          <Link
-            href="/course"
-            className="relative inline-flex items-center gap-1.5 rounded-full border border-brand-100 bg-brand-50 px-3.5 py-1.5 text-[12.5px] before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] font-semibold text-brand-700 transition-colors hover:bg-brand-100 dark:border-brand-600/20 dark:bg-brand-600/10 dark:text-brand-400"
-          >
-            <Sparkles size={13} /> AI 코스 추천
-          </Link>
-        </div>
 
         <OnboardingStepper />
+        {/* 처음 온 방문자(저장된 계획 없음)에겐 4단계 안내 바로 아래, 기존 사용자는 맨 아래(예전 순서). 한 곳에만 그린다. */}
+        {isFirstVisit && popularSlot}
         <TripListSection />
         <LatestFeedSection />
+        {!isFirstVisit && popularSlot}
       </div>
     </div>
   );
@@ -177,8 +173,8 @@ function HomeHero({ nickname }: { nickname?: string | null }) {
   };
 
   return (
-    <section className="relative mb-6 overflow-hidden rounded-3xl bg-gradient-to-br from-brand-700 via-brand-800 to-brand-900 shadow-sm">
-      <div className="relative z-10 px-6 pb-5 pt-7 sm:px-8 sm:pt-9">
+    <section className="relative mb-6 overflow-hidden rounded-3xl bg-gradient-to-br from-brand-400 to-brand-pink-400 shadow-sm sm:h-80">
+      <div className="relative z-10 px-6 pb-3 pt-7 sm:flex sm:h-full sm:flex-col sm:justify-center sm:px-8 sm:py-0">
         {!state && <HeroPlaceholder nickname={nickname} />}
 
         {state?.kind === "active" && (
@@ -196,13 +192,13 @@ function HomeHero({ nickname }: { nickname?: string | null }) {
             <div className={HERO_BUTTON_ROW_CLASS}>
               <button
                 onClick={() => goToPlan(state.trip)}
-                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-blue-900 transition-colors hover:bg-blue-50"
+                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-brand-700 transition-colors hover:bg-brand-50"
               >
                 {state.trip.kind === "ongoing" ? "오늘 일정 보기" : "이어서 짜기"} <ChevronRight size={14} />
               </button>
               <button
                 onClick={goToNewPlan}
-                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white/15 px-3.5 py-1.5 text-[12.5px] font-semibold text-white backdrop-blur-sm transition-colors hover:bg-white/25"
+                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white/40 px-3.5 py-1.5 text-[12.5px] font-semibold text-slate-900 backdrop-blur-sm transition-colors hover:bg-white/60"
               >
                 새 여행 시작
               </button>
@@ -235,13 +231,13 @@ function HomeHero({ nickname }: { nickname?: string | null }) {
             <div className={HERO_BUTTON_ROW_CLASS}>
               <button
                 onClick={goToCourse}
-                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-blue-900 transition-colors hover:bg-blue-50"
+                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-brand-700 transition-colors hover:bg-brand-50"
               >
                 <Sparkles size={13} /> AI 코스 추천받기
               </button>
               <button
                 onClick={goToNewPlan}
-                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white/15 px-3.5 py-1.5 text-[12.5px] font-semibold text-white backdrop-blur-sm transition-colors hover:bg-white/25"
+                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white/40 px-3.5 py-1.5 text-[12.5px] font-semibold text-slate-900 backdrop-blur-sm transition-colors hover:bg-white/60"
               >
                 직접 계획 짜기 <ChevronRight size={14} />
               </button>
@@ -260,13 +256,13 @@ function HomeHero({ nickname }: { nickname?: string | null }) {
             <div className={HERO_BUTTON_ROW_CLASS}>
               <button
                 onClick={goToCourse}
-                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-blue-900 transition-colors hover:bg-blue-50"
+                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-brand-700 transition-colors hover:bg-brand-50"
               >
                 <Sparkles size={13} /> AI 코스 추천받기
               </button>
               <button
                 onClick={goToDiscover}
-                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white/15 px-3.5 py-1.5 text-[12.5px] font-semibold text-white backdrop-blur-sm transition-colors hover:bg-white/25"
+                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white/40 px-3.5 py-1.5 text-[12.5px] font-semibold text-slate-900 backdrop-blur-sm transition-colors hover:bg-white/60"
               >
                 직접 계획 짜기 <ChevronRight size={14} />
               </button>
@@ -275,44 +271,20 @@ function HomeHero({ nickname }: { nickname?: string | null }) {
         )}
       </div>
 
-      {/* 스카이라인은 실제 문서 흐름에 둬서 자기 높이를 스스로 확보한다
-          (absolute면 부모 높이를 수동으로 계산해야 함) — 인물은 그 위에
-          absolute로 겹쳐 세운다. */}
-      <div className="relative">
-        <HeroImage src="/brand/hero-skyline.png" alt="" width={1600} height={393} className="block h-auto w-full opacity-90" />
-        <HeroImage
-          src="/brand/person-ko-600-q85.webp"
-          alt=""
-          width={362}
-          height={600}
-          className="pointer-events-none absolute bottom-0 right-3 h-[115%] w-auto object-contain drop-shadow-[0_8px_16px_rgba(15,23,42,0.35)] sm:right-8"
-        />
-      </div>
+      {/* 그림 한 장(<picture>) — 640px 이상은 hero-desktop(왼쪽 40% 빈 하늘에 글자), 미만은 hero-mobile(글자 아래).
+          데스크톱은 섹션 높이를 sm:h-80 으로 고정하고 그림을 꽉 채워(object-cover) 크기가 바뀌지 않는다.
+          모바일은 width/height 속성의 비율 자리로 CLS 를 막는다. */}
+      <HeroPicture />
     </section>
   );
 }
 
 /**
- * 히어로 배경의 스카이라인/인물 컷아웃용 이미지. BrandLogo.tsx와 같은 패턴 —
- * public/brand/에 파일이 없어도 onError로 조용히 사라질 뿐 레이아웃이
- * 깨지지 않는다(장식용 이미지라 대체 텍스트도 필요 없음).
+ * 히어로 배경 일러스트. BrandLogo.tsx와 같은 패턴 — 파일이 없어도 onError로 조용히 사라질 뿐
+ * 레이아웃이 깨지지 않는다(장식용 이미지라 대체 텍스트 없음). 첫 화면이므로 fetchPriority="high".
+ * width/height 는 모바일 원본 치수 — 로드 전에 비율 자리를 잡아 레이아웃 시프트를 막는다.
  */
-function HeroImage({
-  src,
-  alt,
-  className,
-  width,
-  height,
-}: {
-  src: string;
-  alt: string;
-  className?: string;
-  /** 원본 픽셀 치수 — CSS가 실제 표시 크기를 덮어써도, width/height 속성이
-      있으면 브라우저가 로드 전에 가로세로 비율을 알아채 그만큼 공간을
-      미리 잡아준다(레이아웃 시프트 방지). */
-  width: number;
-  height: number;
-}) {
+function HeroPicture() {
   const [failed, setFailed] = useState(false);
   const ref = useRef<HTMLImageElement>(null);
   useEffect(() => {
@@ -324,9 +296,32 @@ function HeroImage({
   }, []);
   if (failed) return null;
   return (
-    // eslint-disable-next-line @next/next/no-img-element -- decorative brand asset with an onError fallback (mirrors BrandLogo.tsx)
-    <img ref={ref} src={src} alt={alt} width={width} height={height} loading="eager" onError={() => setFailed(true)} className={className} />
+    <picture className="pointer-events-none block sm:absolute sm:inset-0">
+      <source media="(min-width: 640px)" srcSet="/brand/hero-desktop.webp" width={2000} height={858} />
+      <img
+        ref={ref}
+        src="/brand/hero-mobile.webp"
+        alt=""
+        width={1200}
+        height={799}
+        loading="eager"
+        fetchPriority="high"
+        onError={() => setFailed(true)}
+        className="block h-auto w-full sm:h-full sm:object-cover sm:object-right-bottom"
+      />
+    </picture>
   );
+}
+
+/** 마운트 뒤 저장된 계획이 0건인 처음 온 방문자인지. 마운트 전엔 false(SSR 은 기존 순서 — 크롤러용 링크는 어느 쪽이든 HTML 에 실린다). */
+function useIsFirstVisit(): boolean {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setMounted(true), 0);
+    return () => clearTimeout(t);
+  }, []);
+  const savedPlans = useItineraryStore((s) => s.savedPlans);
+  return mounted && savedPlans.length === 0;
 }
 
 const ONBOARDING_SEEN_KEY = "tradule_onboarding_seen";

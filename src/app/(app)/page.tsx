@@ -73,9 +73,9 @@ export default function Page() {
       {/* 작업지시서 2026-10-08 "#300 검증" §2 — Travelpayouts "Check Drive connection"이 홈을 검사한다(#246 이후 홈에 스크립트가
           없어 연결 확인에서 멈췄다). 홈은 URL에 공유 토큰이 없어 #246의 location= 유출 사유와 무관하다. */}
       <TravelpayoutsDriveScript />
-      <HomePage />
-      {/* 작업지시서 2026-10-12 "코스 페이지가 고아입니다" §2③ — 서버 렌더 정적 링크(크롤러용). */}
-      <PopularCoursesSection />
+      {/* 작업지시서 2026-10-12 "코스 페이지가 고아입니다" §2③ — 서버 렌더 정적 링크(크롤러용).
+          2026-11-30 design-illustrations §4 — 본문 폭 안에 그리려고 HomePage 의 슬롯으로 넘긴다(처음 온 방문자는 4단계 안내 아래). */}
+      <HomePage popularSlot={<PopularCoursesSection embedded />} />
     </>
   );
 }

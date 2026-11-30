@@ -5,10 +5,10 @@ import type { ReactNode } from "react";
  * 같은 max-w · 같은 문단 최소 높이 · 같은 버튼 줄 높이를 갖게 해 CLS(레이아웃 밀림)를 막는다.
  * (작업지시서 2026-11-30 home-cls)
  */
-export const HERO_H1_CLASS = "max-w-[80%] text-2xl font-bold tracking-tight text-white sm:max-w-[65%] sm:text-3xl";
+export const HERO_H1_CLASS = "max-w-[80%] text-2xl font-bold tracking-tight text-slate-900 sm:max-w-[45%] sm:text-3xl";
 // 설명 문단은 모바일 2줄(13px×1.5) · 데스크톱 2줄(20px) 높이를 최소로 확보.
 export const HERO_P_CLASS =
-  "mt-1 min-h-[39px] max-w-[80%] text-[13px] text-orange-50 sm:min-h-10 sm:max-w-[65%] sm:text-sm";
+  "mt-1 min-h-[39px] max-w-[80%] text-[13px] text-slate-800 sm:min-h-10 sm:max-w-[45%] sm:text-sm";
 export const HERO_BUTTON_ROW_CLASS = "mt-3 flex flex-wrap gap-2";
 // 버튼 한 줄 = min-h-11(44px).
 export const HERO_BUTTON_PLACEHOLDER_CLASS = "mt-3 min-h-11";
