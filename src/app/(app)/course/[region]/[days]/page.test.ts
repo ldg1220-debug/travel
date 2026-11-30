@@ -442,7 +442,7 @@ describe("next.config images 설정", () => {
     const { default: config } = await import("../../../../../../next.config");
     expect(config.images?.formats).toEqual(["image/avif", "image/webp"]);
     expect(config.images?.qualities).toEqual([60, 75]);
-    expect(config.images?.localPatterns).toEqual([{ pathname: "/api/content/course-map" }]);
+    expect(config.images?.localPatterns).toEqual([{ pathname: "/api/content/course-map" }, { pathname: "/course-covers/*.webp" }]);
   });
 });
 

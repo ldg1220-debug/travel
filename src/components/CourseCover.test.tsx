@@ -1,0 +1,17 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import CourseCover, { COURSE_COVER_CLASS, COURSE_COVER_SIZES } from "./CourseCover";
+
+describe("CourseCover", () => {
+  it("낮은 띠 높이 · sizes · 대체 텍스트를 갖고 lazy 가 아니다", () => {
+    expect(COURSE_COVER_CLASS).toContain("h-[120px]");
+    expect(COURSE_COVER_CLASS).toContain("sm:h-[180px]");
+    expect(COURSE_COVER_CLASS).not.toContain("aspect-video");
+    expect(COURSE_COVER_SIZES).toBe("(max-width: 640px) 100vw, 720px");
+    const html = renderToStaticMarkup(<CourseCover src="/course-covers/tokyo.webp" region="도쿄" />);
+    expect(html).toContain('alt="도쿄 여행 일러스트"');
+    expect(html).toContain("sizes=");
+    expect(html).toContain("srcSet=");
+    expect(html).not.toContain('loading="lazy"');
+  });
+});

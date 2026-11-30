@@ -9,6 +9,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { courseCoverSrc } from "@/lib/illustrations";
+import CourseCover from "@/components/CourseCover";
 import { GoogleAttribution } from "@/components/GoogleAttribution";
 import { applyDisplayNames } from "@/lib/server/placeDisplayNames";
 import { getCourseBrief, peekBrief, resolveScope, UnsupportedRegionError, type CourseBrief, type CourseDays } from "@/lib/server/courseBrief";
@@ -299,11 +300,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       <nav aria-label="breadcrumb" className="text-[12px] text-slate-500">
         <Link href="/" className="hover:underline">트레쥴</Link> › <Link href={COURSE_HUB_PATH} className="hover:underline">여행 코스 모음</Link> › <Link href={courseRegionHubPath(region)} className="hover:underline">{region}</Link> › <span>{daysLabel}</span>
       </nav>
-      {coverSrc && (
-        // 도시 커버 일러스트(2026-11-30 design-illustrations §5) — lazy 가 아닌 일반 로딩, 다만 LCP 는 아래 지도라 fetchPriority="low" 로 지도에 대역폭을 양보한다.
-        // eslint-disable-next-line @next/next/no-img-element -- 정적 webp, 1600×900
-        <img src={coverSrc} alt={`${region} 여행 일러스트`} width={1600} height={900} fetchPriority="low" className="mt-3 aspect-video w-full rounded-2xl object-cover" />
-      )}
+      {coverSrc && <CourseCover src={coverSrc} region={region} />}
       <p className="mt-3 text-[12px] font-semibold uppercase tracking-wide text-brand-600">{region}</p>
       <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100">
         {region} {daysLabel} 코스
