@@ -31,6 +31,11 @@ describe("ticketAffiliate", () => {
     expect(t("세부호핑 더마크크루즈", "세부")).toBe(true);
     expect(t("오설록 티 뮤지엄", "도쿄")).toBe(true);
   });
+  it("분류 기타의 호핑·크루즈 업체는 입장권 링크 제외(2026-11-30)", () => {
+    expect(hasTicketLink({ category: "기타", name: "세부호핑 더마크크루즈" }, "세부")).toBe(false);
+    expect(hasTicketLink({ category: "기타", name: "Cebu Island Hopping Cruise" }, "세부")).toBe(false);
+    expect(hasTicketLink({ category: "관광지", name: "세부호핑 더마크크루즈" }, "세부")).toBe(true);
+  });
   it("해외 일반 명소는 false 유지", () => {
     expect(hasTicketLink({ category: "관광지", name: "왓 사켓 사원" }, "방콕")).toBe(false);
     expect(hasTicketLink({ category: "시장", name: "짜뚜짝 시장" }, "방콕")).toBe(false);
