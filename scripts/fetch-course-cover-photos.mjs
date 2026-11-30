@@ -5,7 +5,7 @@
  * 1) 후보:  node scripts/fetch-course-cover-photos.mjs candidates [도시 ...]
  *    → /tmp/cover-candidates/{city}-{n}.jpg + candidates.json + sheet-{k}.jpg (눈 확인용 비교 이미지)
  * 2) 확정:  node scripts/fetch-course-cover-photos.mjs pick 도쿄=2 오사카=1 ...
- *    → public/course-covers/photos/{city}.webp (1600×900, 120KB 이하) + src/lib/courseCoverPhotos.ts 갱신
+ *    → public/course-covers/photos/{city}.webp (1600×900, 120KB 이하) + /tmp/cover-candidates/picked.json (출처 — src/lib/courseCoverPhotos.ts 에 옮겨 적는다)
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -14,7 +14,6 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT_DIR = path.join(ROOT, "public/course-covers/photos");
-const META_FILE = path.join(ROOT, "src/lib/courseCoverPhotos.ts");
 const TMP = "/tmp/cover-candidates";
 const UA = "travel-course-cover-fetch/1.0 (static curated images; contact via repo issues)";
 const MAX_BYTES = 120 * 1024;
