@@ -35,6 +35,11 @@ export async function PopularCoursesSection({ limit = 12, embedded = false }: { 
               href={courseCanonicalPath(p.region, p.days)}
               className="block overflow-hidden rounded-xl border border-slate-200 bg-white text-[13px] text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
+              {!cover && (
+                <span aria-hidden="true" className="flex aspect-video w-full items-center justify-center rounded-t-xl bg-gradient-to-br from-brand-50 to-slate-100 text-xl font-bold text-brand-700 dark:from-slate-800 dark:to-slate-900 dark:text-brand-400">
+                  {p.region}
+                </span>
+              )}
               {cover && (
                 <span className="relative block">
                   <Image src={cover.src} alt={`${p.region} ${cover.spot} 사진`} width={1600} height={900} sizes={POPULAR_COVER_SIZES} quality={60} loading="lazy" className="aspect-video w-full rounded-t-xl object-cover" />
