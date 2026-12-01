@@ -49,6 +49,12 @@ export const DISCOVER_SPOT_IMAGES: Record<string, DiscoverSpotImage> = {
     "license": "CC BY-SA 4.0",
     "sourceUrl": "https://commons.wikimedia.org/wiki/File:Sunset_over_the_Tumuli_Park_in_Gyeongju_Historic_Site_Wolseong_District_South_Korea.jpg"
   },
+  "d-t10": {
+    "src": "/discover/spots/d-t10.webp",
+    "credit": "Marie",
+    "license": "CC BY-SA 2.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Abai_Village.jpg"
+  },
   "d-t11": {
     "src": "/discover/spots/d-t11.webp",
     "credit": "by Junho Jung at Flickr from South Korea",
@@ -66,6 +72,42 @@ export const DISCOVER_SPOT_IMAGES: Record<string, DiscoverSpotImage> = {
     "credit": "Ken Eckert",
     "license": "CC BY-SA 4.0",
     "sourceUrl": "https://commons.wikimedia.org/wiki/File:Songdo_Convensia_and_Central_Park_View.jpg"
+  },
+  "d-t16": {
+    "src": "/discover/spots/d-t16.webp",
+    "credit": "Giuseppe Milo from Dublin, Ireland",
+    "license": "CC BY 2.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Jungmun_Saekdal_Beach,_South_Korea.jpg"
+  },
+  "d-t2": {
+    "src": "/discover/spots/d-t2.webp",
+    "credit": "CartoonChess",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Snowy_shopping_street_in_Seongsu-dong.jpg"
+  },
+  "d-t3": {
+    "src": "/discover/spots/d-t3.webp",
+    "credit": "VN.NguyenDucDuy",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Sky_Capsule_train_at_Haeundae_Blueline_Park,_Busan.jpg"
+  },
+  "d-t4": {
+    "src": "/discover/spots/d-t4.webp",
+    "credit": "S h y numis",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Ikseon-dong_%EC%9D%B5%EC%84%A0%EB%8F%99_October_1_2020_8.jpg"
+  },
+  "d-t6": {
+    "src": "/discover/spots/d-t6.webp",
+    "credit": "Christophe95",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Phaethon_(Gyeongju_World).jpg"
+  },
+  "d-t7": {
+    "src": "/discover/spots/d-t7.webp",
+    "credit": "Mobius6",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Anmok_Beach_20220430_002.jpg"
   },
   "d-t8": {
     "src": "/discover/spots/d-t8.webp",
@@ -139,11 +181,23 @@ export const DISCOVER_SPOT_IMAGES: Record<string, DiscoverSpotImage> = {
     "license": "CC BY-SA 3.0",
     "sourceUrl": "https://commons.wikimedia.org/wiki/File:Neon_sign_of_Dotonbori_daytime.JPG"
   },
+  "o-t10": {
+    "src": "/discover/spots/o-t10.webp",
+    "credit": "Hirho",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Seiry%C5%AB_Park_Fukuoka_Hakata_Yatai_Nakasu_1-ch%C5%8Dme_Hakata-ku_Fukuoka_20250401_174434.jpg"
+  },
   "o-t12": {
     "src": "/discover/spots/o-t12.webp",
     "credit": "Thomas Hirsch / User:Ravn",
     "license": "CC BY-SA 3.0",
     "sourceUrl": "https://commons.wikimedia.org/wiki/File:Halong_Bay_in_Vietnam.jpg"
+  },
+  "o-t4": {
+    "src": "/discover/spots/o-t4.webp",
+    "credit": "ぱちょぴ（pacyopi）",
+    "license": "CC BY-SA 3.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Canal_City_Hakata_2011.jpg"
   },
   "o-t5": {
     "src": "/discover/spots/o-t5.webp",

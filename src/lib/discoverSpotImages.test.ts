@@ -39,4 +39,15 @@ describe("discoverSpotImages", () => {
       expect(img.license).toMatch(/^(CC0|CC BY|CC BY-SA)/);
     }
   });
+
+  it("2026-12-01 추가분은 허용 라이선스(CC0·CC BY·CC BY-SA, NC·ND 제외) + 위키미디어 출처", () => {
+    const added = ["d-t2", "d-t3", "d-t4", "d-t6", "d-t7", "d-t10", "d-t16", "o-t4", "o-t10"];
+    for (const id of added) {
+      const img = DISCOVER_SPOT_IMAGES[id];
+      expect(img, id).toBeTruthy();
+      expect(img.license).toMatch(/^(CC0 \/ Public domain|CC BY(-SA)? \d\.\d)$/);
+      expect(img.license).not.toMatch(/NC|ND/);
+      expect(img.sourceUrl).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+    }
+  });
 });
