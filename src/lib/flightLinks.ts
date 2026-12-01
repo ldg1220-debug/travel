@@ -5,16 +5,16 @@ import { tripComAffiliateUrl } from "./tripComAffiliate";
 export const FLIGHT_USE_TRIPCOM_DIRECT = true;
 
 /**
- * Trip.com 항공 검색 대상 경로 — 한 곳에서만 정한다. 동근님이 제휴 플랫폼에서 만든 `https://kr.trip.com/flights/?Allianceid=…` 가 열리는 것을 확인했다.
- * `showfarefirst` 경로 동작을 동근님이 확인하면 Cowork 가 이 상수만 바꾸는 후속 지시를 낸다 — 그 전에는 바꾸지 않는다.
+ * Trip.com 항공 대상 경로 — 한 곳에서만 정한다.
+ * - 날짜가 없을 때: 항공권 첫 화면 `/flights/`(동근님이 제휴 플랫폼에서 만든 링크로 열리는 것 확인).
+ * - 날짜가 있을 때: 검색 결과 `/flights/showfarefirst` — 2026-12-01 동근님 실기 확인: 서울→오사카·왕복·두 날짜가 채워진다.
+ *   (`/flights/` 에 날짜를 붙이면 출발지·왕복이 무시돼 편도로 열렸고, `/flights/showfare` 는 404 였다.)
  */
 export const TRIP_FLIGHT_SEARCH_URL = "https://kr.trip.com/flights/";
+export const TRIP_FLIGHT_RESULTS_URL = "https://kr.trip.com/flights/showfarefirst";
 
-/**
- * Trip.com 왕복/편도 전달 값 — 화면별로 쓰는 쿼리 이름이 달라 둘 다 보낸다(`triptype`, `flighttype`).
- * 동근님 실기 결과에 따라 Cowork 가 이 상수만 바꿀 수 있다.
- */
-export const TRIP_TRIPTYPE_PARAMS = ["triptype", "flighttype"] as const;
+/** Trip.com 왕복/편도 전달 값 — 검색 결과(`showfarefirst`)는 `triptype` 을 읽는다(2026-12-01 실기 확인). */
+export const TRIP_TRIPTYPE_PARAMS = ["triptype"] as const;
 export const TRIP_ROUNDTRIP_VALUE = "rt";
 export const TRIP_ONEWAY_VALUE = "ow";
 
@@ -31,7 +31,7 @@ function setTripType(q: URLSearchParams, roundTrip: boolean) {
 /**
  * 항공권 검색 버튼 링크 — Trip.com 항공 검색 결과(출발·도착·날짜 채움)를 기존 tp.media 형식으로 감싼다.
  * Trip.com campaign_id 가 없으면 Aviasales 응답 `link`(상대경로)에 marker 를 붙인 파트너 링크로 대체한다.
- * `showfare` 경로는 404 였다(2026-12-01 실측) — 열리는 것이 확인된 `/flights/` 하나만 쓴다.
+ * `showfare` 경로는 404 였다(2026-12-01 실측). 날짜가 있으면 `showfarefirst`, 없으면 `/flights/`.
  */
 export interface FlightLinkInput {
   originCode: string;
@@ -58,7 +58,8 @@ export function buildFlightLink(i: FlightLinkInput, env: TpEnv = readTpEnv()): {
       q.set("curr", "KRW");
       if (i.returnDate) q.set("rdate", i.returnDate);
     }
-    return { url: tripComAffiliateUrl(`${TRIP_FLIGHT_SEARCH_URL}?${q.toString()}`, sub1), provider: "trip" };
+    const base = i.departDate ? TRIP_FLIGHT_RESULTS_URL : TRIP_FLIGHT_SEARCH_URL;
+    return { url: tripComAffiliateUrl(`${base}?${q.toString()}`, sub1), provider: "trip" };
   }
   if (env.campaign.trip && !i.forceAviasales) {
     const q = new URLSearchParams({
@@ -72,7 +73,7 @@ export function buildFlightLink(i: FlightLinkInput, env: TpEnv = readTpEnv()): {
     });
     setTripType(q, !!i.returnDate);
     if (i.returnDate) q.set("rdate", i.returnDate);
-    const target = `${TRIP_FLIGHT_SEARCH_URL}?${q.toString()}`;
+    const target = `${i.departDate ? TRIP_FLIGHT_RESULTS_URL : TRIP_FLIGHT_SEARCH_URL}?${q.toString()}`;
     const p = new URLSearchParams({ marker: env.marker, trs: env.trs, campaign_id: env.campaign.trip });
     if (env.program.trip) p.set("p", env.program.trip);
     p.set("sub_id", i.subId);
