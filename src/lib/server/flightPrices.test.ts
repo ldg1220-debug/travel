@@ -4,7 +4,7 @@ vi.mock("./db", () => ({ pool: { query: vi.fn().mockRejectedValue(new Error("no 
 
 import { getFlightCard, getLowestFare, parseFare, pickLowestFare, pickSpecialOffers, scrubToken } from "./flightPrices";
 import { FLIGHT_CITIES, flightCityFor } from "../flightCodes";
-import { buildFlightLink, TRIP_FLIGHT_SEARCH_URL } from "../flightLinks";
+import { buildFlightLink, TRIP_FLIGHT_RESULTS_URL, TRIP_FLIGHT_SEARCH_URL } from "../flightLinks";
 import { parseFlightDates, planFlightDates } from "../flightDates";
 import { isTripComAffiliateUrl, normalizeTripSub1, tripComAffiliateUrl } from "../tripComAffiliate";
 import { activePromoCodes, PROMO_CODES } from "../promoCodes";
@@ -50,15 +50,15 @@ describe("도시 코드 표", () => {
 describe("링크", () => {
   const env = { marker: "765548", trs: "563085", campaign: { agoda: "", trip: "8626", booking: "", rakuten: "", klook: "" }, program: { agoda: "", trip: "", booking: "", rakuten: "", klook: "" } };
   const input = { originCode: "ICN", destCode: "OSA", departDate: "2027-01-14", returnDate: "2027-01-16", aviasalesLink: "search/X", subId: "s" };
-  it("기본은 Trip.com 직접 제휴 링크(/flights/, showfare 아님) — 제휴값 4개, 날짜·도시 쿼리 유지", () => {
+  it("기본은 Trip.com 직접 제휴 링크(날짜 있으면 showfarefirst) — 제휴값 4개, 날짜·도시 쿼리 유지", () => {
     const l = buildFlightLink({ ...input, subId: "tradule_flight_course_오사카" }, env);
     expect(l.provider).toBe("trip");
     const u = new URL(l.url);
-    expect(u.origin + u.pathname).toBe(TRIP_FLIGHT_SEARCH_URL);
+    expect(u.origin + u.pathname).toBe(TRIP_FLIGHT_RESULTS_URL);
+    expect(TRIP_FLIGHT_RESULTS_URL).toBe("https://kr.trip.com/flights/showfarefirst");
     expect(TRIP_FLIGHT_SEARCH_URL).toBe("https://kr.trip.com/flights/");
-    expect(l.url).not.toContain("showfare");
+    expect(u.pathname).not.toBe("/flights/showfare");
     expect(u.searchParams.get("triptype")).toBe("rt");
-    expect(u.searchParams.get("flighttype")).toBe("rt");
     expect(Object.fromEntries(u.searchParams)).toMatchObject({ dcity: "sel", acity: "osa", ddate: "2027-01-14", rdate: "2027-01-16", Allianceid: "9116976", SID: "323041300", trip_sub3: "D21724929", trip_sub1: "flight_course_osa" });
   });
   it("날짜가 없으면 /flights/ 에 dcity·acity 만", () => {
@@ -73,14 +73,13 @@ describe("링크", () => {
     expect(new URL(buildFlightLink({ ...input, originCode: "GMP" }, env).url).searchParams.get("dcity")).toBe("sel");
     expect(new URL(buildFlightLink({ ...input, originCode: "PUS" }, env).url).searchParams.get("dcity")).toBe("pus");
   });
-  it("편도면 rdate 없이 triptype=ow·flighttype=ow, 제휴값 유지", () => {
+  it("편도면 rdate 없이 triptype=ow, 제휴값 유지", () => {
     const u = new URL(buildFlightLink({ ...input, returnDate: null }, env).url);
     expect(u.searchParams.get("triptype")).toBe("ow");
-    expect(u.searchParams.get("flighttype")).toBe("ow");
     expect(u.searchParams.get("Allianceid")).toBe("9116976");
     expect(u.searchParams.get("SID")).toBe("323041300");
     expect(u.searchParams.has("rdate")).toBe(false);
-    expect(u.pathname).toBe("/flights/");
+    expect(u.pathname).toBe("/flights/showfarefirst");
   });
   it("forceAviasales 면 Aviasales 링크에 marker", () => {
     const l = buildFlightLink({ ...input, forceAviasales: true }, { ...env, campaign: { ...env.campaign, trip: "" } });
