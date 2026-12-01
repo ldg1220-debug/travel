@@ -456,6 +456,30 @@ describe("dedupeByBrand — 코스 전체에서 같은 체인은 하나만 (작�
     expect(result[0]).toBe(b);
   });
 
+  it("collapses 딘타이펑 101점 + 딘타이펑 신셩점 into one (숫자 지점명)", () => {
+    const a: NamedSpot = { name: "딘타이펑 101점", searchRank: 5 };
+    const b: NamedSpot = { name: "딘타이펑 신셩점", searchRank: 9 };
+    const result = dedupeByBrand([a, b]);
+    expect(result).toHaveLength(1);
+    expect(result[0]).toBe(a);
+  });
+
+  it("collapses 영문/한자 표기 (Din Tai Fung 101 / Xinsheng, 鼎泰豐 101店 / 信義店)", () => {
+    expect(dedupeByBrand([{ name: "Din Tai Fung 101" }, { name: "Din Tai Fung Xinsheng" }])).toHaveLength(1);
+    expect(dedupeByBrand([{ name: "鼎泰豐 101店" }, { name: "鼎泰豐 信義店" }])).toHaveLength(1);
+    expect(dedupeByBrand([{ name: "딘타이펑 2호점" }, { name: "딘타이펑 B1점" }])).toHaveLength(1);
+    expect(dedupeByBrand([{ name: "Din Tai Fung Taipei 101 branch" }, { name: "Din Tai Fung Xinsheng" }])).toHaveLength(1);
+  });
+
+  it("keeps existing behavior for 규카츠 모토무라 난바점 + 모토무라 규카츠", () => {
+    expect(dedupeByBrand([{ name: "규카츠 모토무라 난바점" }, { name: "모토무라 규카츠" }])).toHaveLength(1);
+  });
+
+  it("does not mistake '101' inside a landmark name for a branch", () => {
+    expect(dedupeByBrand([{ name: "타이베이101 전망대" }, { name: "딘타이펑 101점" }])).toHaveLength(2);
+    expect(dedupeByBrand([{ name: "롯데센터 전망대" }, { name: "37번가 롯데센터점" }])).toHaveLength(2);
+  });
+
   it("keeps genuinely different brands untouched", () => {
     const a: NamedSpot = { name: "스시로 텐진점", searchRank: 10 };
     const b: NamedSpot = { name: "이치란 라멘 하카타점", searchRank: 7 };
