@@ -273,12 +273,24 @@ describe("칸과 안 맞는 장소 · 도시 밖 장소", () => {
     const { placeFitsSlot } = await import("./courseRecommend");
     expect(placeFitsSlot({ name: "덴포산 하버 빌리지", category: "tourist_attraction" }, "sunset", "오사카")).toBe(true);
   });
-  it("영문뿐인 온천 이름은 확인된 표기로 한글 병기, 모르는 이름은 원문 유지", async () => {
+  it("영문뿐인 온천 이름은 확인된 표기로 한글만(원문은 originalName), 모르는 이름은 원문 유지", async () => {
     const [a, b] = await applyDisplayNamesToStops<{ name: string; placeId: string; originalName?: string }>([
       { name: "Hakata Natural Onsen Yaoji no Yu", placeId: "local-1" },
       { name: "Chisou Uosa", placeId: "local-2" },
     ]);
-    expect(a.name).toBe("하카타 천연온천 야오지노유 (Hakata Natural Onsen Yaoji no Yu)");
+    expect(a.name).toBe("하카타 천연온천 야오지노유");
+    expect(a.originalName).toBe("Hakata Natural Onsen Yaoji no Yu");
     expect(b.name).toBe("Chisou Uosa");
+  });
+});
+
+describe("displaySpot — 한글 표기만, 원문은 originalName (작업지시서 2026-12-02)", () => {
+  it("Olive Kitchen + 올리브 키친 → 올리브 키친", async () => {
+    const { displaySpot } = await import("./placeDisplayNames");
+    const r = displaySpot<{ name: string; originalName?: string }>({ name: "Olive Kitchen" }, "올리브 키친");
+    expect(r.name).toBe("올리브 키친");
+    expect(r.originalName).toBe("Olive Kitchen");
+    expect(displaySpot({ name: "Hung68" }, "훙68").name).toBe("훙68");
+    expect(displaySpot({ name: "Hung68" }, undefined).name).toBe("Hung68");
   });
 });

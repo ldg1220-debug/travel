@@ -23,8 +23,11 @@ describe("표시 이름 (작업지시서 2026-11-22)", () => {
     expect(stripNameTail("OO 치킨")).toBe("OO 치킨");
     expect(stripNameTail("다낭 맛집ㅣ추천")).toBe("다낭");
   });
-  it("한글 표기 병기", () => {
-    expect(formatKoreanDisplay("5·4광장", "五四广场")).toBe("5·4광장 (五四广场)");
+  it("한글 표기만(원문 병기 없음)", () => {
+    expect(formatKoreanDisplay("5·4광장", "五四广场")).toBe("5·4광장");
+    expect(formatKoreanDisplay("올리브 키친", "Olive Kitchen")).toBe("올리브 키친");
+    expect(formatKoreanDisplay("훙68", "Hung68")).toBe("훙68");
+    expect(formatKoreanDisplay("가", "Olive Kitchen")).toBe("Olive Kitchen");
     expect(formatKoreanDisplay(undefined, "五四广场")).toBe("五四广场");
   });
   it("대표 장소 — 명소 카테고리만, 투어업체·조합·식당·한글 없는 이름 제외", () => {
