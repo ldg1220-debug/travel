@@ -119,8 +119,6 @@ export function pickSpecialOffers(json: unknown, now: Date = new Date(), limit =
       returnDate: asDate(r.return_at ?? r.return_date),
       aviasalesLink: toAbsLink(r.link)?.replace("https://www.aviasales.com/", "") ?? null,
       subId: `tradule_flight_special_${city}`,
-      // 날짜가 없으면 Trip.com 검색 URL 을 못 채우므로 Aviasales 링크로.
-      forceAviasales: !departDate,
     });
     const offer: SpecialOffer = {
       city,

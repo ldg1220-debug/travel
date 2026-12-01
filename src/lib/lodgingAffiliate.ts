@@ -1,5 +1,6 @@
 import { flatRegions } from "./discoverData";
 import { resolveTripComCity } from "./tripComCityIds";
+import { tripComAffiliateUrl } from "./tripComAffiliate";
 import type { BookingProvider } from "./affiliates";
 import type { Region } from "./types";
 
@@ -84,6 +85,8 @@ export interface LodgingRequest {
   coords?: { lat: number; lng: number };
   /** 몇 일차 숙소인지(근처 숙소 보기) — sub_id 에만 쓴다. */
   day?: number;
+  /** 어느 화면인지(trip_sub1 용) — 기본 course. */
+  surface?: "course" | "planner";
   /** 오늘(YYYY-MM-DD) — 지난 날짜 판단용. 테스트에서 고정한다. */
   today?: string;
 }
@@ -125,7 +128,7 @@ function tpLink(target: string, key: keyof TpEnv["campaign"], subId: string, env
 
 /**
  * 공급자 버튼 목록 — 해외: Agoda · Trip.com · Booking.com (일본이면 + Rakuten Travel), 국내: Agoda · Trip.com · Booking.com 순에 네이버를 맨 아래 보조 링크로.
- * campaign_id 가 없는 공급자는 빠진다(전부 없으면 국내는 네이버만, 해외는 빈 목록). Trip.com 은 검증된 cityId 가 없으면 빠진다(tripComCityIds.ts 와 같은 규칙).
+ * campaign_id 가 없는 공급자는 빠진다(Trip.com 은 직접 제휴라 예외)(전부 없으면 국내는 네이버만, 해외는 빈 목록). Trip.com 은 검증된 cityId 가 없으면 빠진다(tripComCityIds.ts 와 같은 규칙).
  */
 export function lodgingAffiliateProviders(req: LodgingRequest, env: TpEnv = readTpEnv()): BookingProvider[] {
   const city = req.city.trim();
@@ -143,10 +146,11 @@ export function lodgingAffiliateProviders(req: LodgingRequest, env: TpEnv = read
     const target = `https://www.agoda.com/search?text=${q}&adults=${adults}&rooms=1&locale=ko-kr&currency=KRW${checkIn ? `&checkIn=${checkIn}&checkOut=${checkOut}` : ""}`;
     out.push({ key: "agoda", label: "아고다", brand: "#c2185b", url: tpLink(target, "agoda", subId, env), isAffiliate: true });
   }
-  const tripCity = env.campaign.trip ? resolveTripComCity(city, city) : null;
-  if (env.campaign.trip && tripCity) {
+  // Trip.com — 직접 제휴(Allianceid)라 TP campaign 이 없어도 cityId 가 확인된 도시면 켠다.
+  const tripCity = resolveTripComCity(city, city);
+  if (tripCity) {
     const target = `https://kr.trip.com/hotels/list?city=${tripCity.id}&adult=${adults}&crn=1&locale=ko-KR&curr=KRW${checkIn ? `&checkin=${checkIn}&checkout=${checkOut}` : ""}`;
-    out.push({ key: "trip", label: `트립닷컴에서 ${tripCity.label} 숙소 보기`, brand: "#2577e3", url: tpLink(target, "trip", subId, env), isAffiliate: true });
+    out.push({ key: "trip", label: `트립닷컴에서 ${tripCity.label} 숙소 보기`, brand: "#2577e3", url: tripComAffiliateUrl(target, `hotel_${req.surface ?? "course"}_${tripCity.slug}`), isAffiliate: true });
   }
   if (env.campaign.booking) {
     const geo = req.coords && Number.isFinite(req.coords.lat) && Number.isFinite(req.coords.lng) ? `&latitude=${req.coords.lat.toFixed(5)}&longitude=${req.coords.lng.toFixed(5)}` : "";
