@@ -39,6 +39,8 @@ import { LodgingAffiliateLinks } from "@/components/LodgingAffiliateLinks";
 import { TransitLink } from "@/components/TransitLink";
 import { TicketLink } from "@/components/TicketLink";
 import { hasTicketLink, ticketLinkUrl } from "@/lib/ticketAffiliate";
+import { FlightPriceCard } from "@/components/FlightPriceCard";
+import { getFlightCard } from "@/lib/server/flightPrices";
 import { EsimAffiliateLinks } from "@/components/EsimAffiliateLinks";
 import { courseEsimSubId, esimAffiliateLinks } from "@/lib/travelpayoutsEsim";
 import { lodgingAffiliateProviders } from "@/lib/lodgingAffiliate";
@@ -290,6 +292,8 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   const transitNotes = Array.from(new Set(dayGroups.flatMap((g) => buildTransitNotes(g.spots))));
   const [relatedPosts, confirmed] = await Promise.all([fetchRelatedTripPosts(region).catch(() => []), fetchConfirmedCoursePages()]);
   const related = pickRelatedCourseLinks({ region, days }, confirmed, parentOfRegion);
+  // 항공권 최저가(참고) — 실패·데이터 없음이면 null(칸 숨김). 6시간 캐시라 페이지 지연은 거의 없다.
+  const flightCard = await getFlightCard(region, "course").catch(() => null);
   // 이 지역 숙소 보기(작업지시서 2026-10-30) — 날짜 없는 도시 단위 검색 링크, 제휴 링크가 있을 때만 보인다.
   const lodgingLinks = lodgingAffiliateProviders({ city: region, region: resolveScope(region) === "domestic" ? "domestic" : "international" });
 
@@ -394,6 +398,8 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       <GoogleAttribution variant="place" className="mt-3" />
 
       <LodgingAffiliateLinks region={region} providers={lodgingLinks} />
+      {/* 항공권 최저가(참고) — 가격 데이터가 있을 때만(없으면 칸 전체 숨김). */}
+      <FlightPriceCard card={flightCard} region={region} days={brief.days} surface="course" />
       {/* 해외 코스만 — 각 사 홈페이지로 가는 제휴 링크(특정 상품 추천 아님). */}
       {resolveScope(region) !== "domestic" && <EsimAffiliateLinks region={region} links={esimAffiliateLinks(courseEsimSubId(region))} />}
 
