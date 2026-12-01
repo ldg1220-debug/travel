@@ -13,8 +13,9 @@ const decodeTarget = (url: string) => new URL(url).searchParams.get("u")!;
 // 작업지시서 2026-10-30 — 숙소 제휴 링크 생성기
 describe("lodgingAffiliateProviders", () => {
   it("campaign_id 가 없는 공급자는 숨긴다(전부 없으면 해외는 빈 목록)", () => {
-    expect(lodgingAffiliateProviders({ city: "오사카", region: "international" }, env())).toEqual([]);
-    const only = lodgingAffiliateProviders({ city: "오사카", region: "international" }, env({ booking: "77" }));
+    // Trip.com 은 직접 제휴라 campaign 이 없어도 cityId 가 확인된 도시면 보인다(2026-12-01). cityId 없는 도시는 빈 목록.
+    expect(lodgingAffiliateProviders({ city: "아틀란티스", region: "international" }, env())).toEqual([]);
+    const only = lodgingAffiliateProviders({ city: "아틀란티스", region: "international" }, env({ booking: "77" }));
     expect(only.map((p) => p.key)).toEqual(["booking"]);
   });
 
@@ -55,21 +56,21 @@ describe("lodgingAffiliateProviders", () => {
     expect(isJapanCity("오사카")).toBe(true);
     expect(isJapanCity("방콕")).toBe(false);
     const e = env({ rakuten: "9" });
-    expect(lodgingAffiliateProviders({ city: "오사카", region: "international" }, e).map((p) => p.key)).toEqual(["rakuten"]);
-    expect(lodgingAffiliateProviders({ city: "방콕", region: "international" }, e)).toEqual([]);
+    expect(lodgingAffiliateProviders({ city: "오사카", region: "international" }, e).map((p) => p.key)).toEqual(["trip", "rakuten"]);
+    expect(lodgingAffiliateProviders({ city: "방콕", region: "international" }, e).map((p) => p.key)).toEqual(["trip"]);
   });
 
   it("국내는 네이버를 보조 링크로 맨 아래(커미션 없음), 제휴 링크가 없어도 네이버는 남는다", () => {
     const list = lodgingAffiliateProviders({ city: "제주", region: "domestic" }, env({ agoda: "11", booking: "6" }));
-    expect(list.map((p) => p.key)).toEqual(["agoda", "booking", "naver"]);
+    expect(list.map((p) => p.key)).toEqual(["agoda", "trip", "booking", "naver"]);
     expect(list.at(-1)!.isAffiliate).toBe(false);
-    expect(lodgingAffiliateProviders({ city: "제주", region: "domestic" }, env()).map((p) => p.key)).toEqual(["naver"]);
+    expect(lodgingAffiliateProviders({ city: "제주", region: "domestic" }, env()).map((p) => p.key)).toEqual(["trip", "naver"]);
   });
 
   it("호텔을 지목하지 않는다 — 도착 URL 은 검색 결과 페이지뿐(도시명만 쿼리)", () => {
     const list = lodgingAffiliateProviders({ city: "오사카", region: "international" }, env({ agoda: "1", trip: "2", booking: "3" }));
     for (const p of list) {
-      const t = new URL(decodeTarget(p.url));
+      const t = new URL(p.key === "trip" ? p.url : decodeTarget(p.url));
       expect(["/search", "/hotels/list", "/searchresults.ko.html"]).toContain(t.pathname);
     }
   });
@@ -86,7 +87,7 @@ describe("Klook 호텔", () => {
   });
 
   it("오사카: 추적 링크(tp.media · marker · trs · campaign_id=137 · p=4110 · sub_id) + 도착 URL 이 c29-osaka 호텔 페이지", () => {
-    const [klook] = lodgingAffiliateProviders({ city: "오사카", region: "international", day: 2 }, readTpEnv());
+    const klook = lodgingAffiliateProviders({ city: "오사카", region: "international", day: 2 }, readTpEnv()).find((p) => p.key === "klook-hotel")!;
     expect(klook.key).toBe("klook-hotel");
     expect(klook.isAffiliate).toBe(true);
     const u = new URL(klook.url);
@@ -114,14 +115,31 @@ describe("Klook 호텔", () => {
 
   it("순서: 승인된 공급자(Agoda · Trip.com · Booking) → Klook → 네이버(보조) — 승인 전에는 Klook 이 첫 버튼", () => {
     const base = { city: "부산", region: "domestic" as const };
-    expect(lodgingAffiliateProviders(base, readTpEnv()).map((p) => p.key)).toEqual(["klook-hotel", "naver"]); // 지금: Agoda 등은 숨김
-    expect(lodgingAffiliateProviders(base, { ...readTpEnv(), campaign: { ...readTpEnv().campaign, agoda: "11", booking: "6" } }).map((p) => p.key)).toEqual(["agoda", "booking", "klook-hotel", "naver"]);
+    expect(lodgingAffiliateProviders(base, readTpEnv()).map((p) => p.key)).toEqual(["trip", "klook-hotel", "naver"]); // 지금: Trip.com(직접 제휴)·Klook 만
+    expect(lodgingAffiliateProviders(base, { ...readTpEnv(), campaign: { ...readTpEnv().campaign, agoda: "11", booking: "6" } }).map((p) => p.key)).toEqual(["agoda", "trip", "booking", "klook-hotel", "naver"]);
     const legacy: BookingProvider[] = [{ key: "hotels", label: "h", brand: "#000", url: "https://x/h", isAffiliate: true }];
-    expect(mergeLodgingProviders(lodgingAffiliateProviders(base, readTpEnv()), legacy).map((p) => p.key)).toEqual(["hotels", "klook-hotel", "naver"]);
+    expect(mergeLodgingProviders(lodgingAffiliateProviders(base, readTpEnv()), legacy).map((p) => p.key)).toEqual(["trip", "hotels", "klook-hotel", "naver"]);
   });
 
   it("해외 도시도 Klook 이 첫 버튼(Agoda 등 숨김) — 네이버는 해외에 붙지 않는다", () => {
-    expect(lodgingAffiliateProviders({ city: "방콕", region: "international" }, readTpEnv()).map((p) => p.key)).toEqual(["klook-hotel"]);
+    expect(lodgingAffiliateProviders({ city: "방콕", region: "international" }, readTpEnv()).map((p) => p.key)).toEqual(["trip", "klook-hotel"]);
+  });
+});
+
+// 작업지시서 2026-12-01 — Trip.com 직접 제휴
+describe("Trip.com 직접 제휴 숙소 버튼", () => {
+  it("campaign 없이도 cityId 확인 도시면 보이고, 제휴값 3개 + trip_sub1 이 붙고 기존 쿼리는 유지된다", () => {
+    const [t] = lodgingAffiliateProviders({ city: "오사카", region: "international", checkIn: "2026-12-24", checkOut: "2026-12-27", today: "2026-12-01", surface: "planner" }, env());
+    expect(t.key).toBe("trip");
+    expect(t.label).toBe("트립닷컴에서 오사카 숙소 보기");
+    const u = new URL(t.url);
+    expect(u.origin + u.pathname).toBe("https://kr.trip.com/hotels/list");
+    expect(Object.fromEntries(u.searchParams)).toMatchObject({ city: "219", checkin: "2026-12-24", checkout: "2026-12-27", Allianceid: "9116976", SID: "323041300", trip_sub3: "D21724929", trip_sub1: "hotel_planner_osaka" });
+  });
+  it("cityId 없는 도시는 Trip.com 버튼이 없다 · 다른 버튼은 그대로", () => {
+    const list = lodgingAffiliateProviders({ city: "아틀란티스", region: "international" }, env({ agoda: "1", booking: "3" }));
+    expect(list.map((p) => p.key)).toEqual(["agoda", "booking"]);
+    expect(list.every((p) => p.url.startsWith("https://tp.media/r?"))).toBe(true);
   });
 });
 

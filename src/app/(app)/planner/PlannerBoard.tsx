@@ -755,7 +755,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
   // 계획의 날짜가 있으면 체크인/체크아웃에 실린다(날짜 미정이면 생략).
   const lodgingProviders = useMemo(() => {
     if (!lodgingCity) return [];
-    return mergeLodgingProviders(lodgingAffiliateProviders({ city: lodgingCity, region, ...stayDatesFromItems(items), today: todayISODate() }), bookingProviders(lodgingCity, region));
+    return mergeLodgingProviders(lodgingAffiliateProviders({ city: lodgingCity, region, surface: "planner", ...stayDatesFromItems(items), today: todayISODate() }), bookingProviders(lodgingCity, region));
   }, [lodgingCity, region, items]);
   // Travelpayouts Drive 스니펫을 이 페이지가 실제로 제휴 링크를 보여줄
   // 때만 불러온다 — 작업지시서 2026-09-11 "계획 탭 동선을 실제 경로로"
@@ -784,7 +784,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
     if (!lodgingCity) return [];
     if (lodgingPickerPlacement !== "timeline") return lodgingProviders;
     return mergeLodgingProviders(
-      lodgingAffiliateProviders({ city: lodgingCity, region, ...nearbyDay.dates, coords: nearbyDay.coords, day: nearbyDay.dayNumber, today: todayISODate() }),
+      lodgingAffiliateProviders({ city: lodgingCity, region, surface: "planner", ...nearbyDay.dates, coords: nearbyDay.coords, day: nearbyDay.dayNumber, today: todayISODate() }),
       bookingProviders(lodgingCity, region),
     );
   }, [lodgingCity, region, lodgingPickerPlacement, lodgingProviders, nearbyDay]);

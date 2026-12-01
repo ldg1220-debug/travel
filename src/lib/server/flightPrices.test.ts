@@ -5,6 +5,7 @@ vi.mock("./db", () => ({ pool: { query: vi.fn().mockRejectedValue(new Error("no 
 import { getFlightCard, getLowestFare, parseFare, pickLowestFare, pickSpecialOffers, scrubToken } from "./flightPrices";
 import { FLIGHT_CITIES, flightCityFor } from "../flightCodes";
 import { buildFlightLink } from "../flightLinks";
+import { isTripComAffiliateUrl, normalizeTripSub1, tripComAffiliateUrl } from "../tripComAffiliate";
 import { activePromoCodes, PROMO_CODES } from "../promoCodes";
 
 const NOW = new Date("2026-12-01T00:00:00Z");
@@ -48,17 +49,43 @@ describe("도시 코드 표", () => {
 describe("링크", () => {
   const env = { marker: "765548", trs: "563085", campaign: { agoda: "", trip: "8626", booking: "", rakuten: "", klook: "" }, program: { agoda: "", trip: "", booking: "", rakuten: "", klook: "" } };
   const input = { originCode: "ICN", destCode: "OSA", departDate: "2027-01-14", returnDate: "2027-01-16", aviasalesLink: "search/X", subId: "s" };
-  it("Trip.com 캠페인이 있으면 tp.media 링크에 marker 포함", () => {
-    const l = buildFlightLink(input, env);
+  it("기본은 Trip.com 직접 제휴 링크(showfare) — 제휴값 3개 + trip_sub1, 날짜·도시 쿼리 유지", () => {
+    const l = buildFlightLink({ ...input, subId: "tradule_flight_course_오사카" }, env);
     expect(l.provider).toBe("trip");
-    expect(l.url).toContain("marker=765548");
-    expect(l.url.startsWith("https://tp.media/r?")).toBe(true);
+    const u = new URL(l.url);
+    expect(u.origin + u.pathname).toBe("https://kr.trip.com/flights/showfare");
+    expect(Object.fromEntries(u.searchParams)).toMatchObject({ dcity: "icn", acity: "osa", ddate: "2027-01-14", rdate: "2027-01-16", Allianceid: "9116976", SID: "323041300", trip_sub3: "D21724929", trip_sub1: "flight_course_osa" });
   });
-  it("캠페인이 없으면 Aviasales 링크에 marker", () => {
-    const l = buildFlightLink(input, { ...env, campaign: { ...env.campaign, trip: "" } });
+  it("날짜가 없으면 /flights/ 에 dcity·acity 만", () => {
+    const l = buildFlightLink({ ...input, departDate: "", returnDate: null, subId: "tradule_flight_special_오사카" }, env);
+    const u = new URL(l.url);
+    expect(u.pathname).toBe("/flights/");
+    expect(u.searchParams.get("dcity")).toBe("icn");
+    expect(u.searchParams.has("ddate")).toBe(false);
+    expect(u.searchParams.get("trip_sub1")).toBe("flight_special_osa");
+  });
+  it("forceAviasales 면 Aviasales 링크에 marker", () => {
+    const l = buildFlightLink({ ...input, forceAviasales: true }, { ...env, campaign: { ...env.campaign, trip: "" } });
     expect(l.provider).toBe("aviasales");
     expect(l.url).toContain("aviasales.com/search/X");
     expect(l.url).toContain("marker=765548");
+  });
+});
+
+describe("trip_sub1 정규화", () => {
+  it("영문 소문자·숫자·밑줄만, 64자 이하", () => {
+    expect(normalizeTripSub1("Flight Course-오사카!!OSA")).toBe("flight_course_osa");
+    expect(normalizeTripSub1("a".repeat(100)).length).toBe(64);
+  });
+  it("기존 쿼리 보존, 같은 키는 덮어씀", () => {
+    const u = new URL(tripComAffiliateUrl("https://kr.trip.com/flights/?x=1&Allianceid=1", "Hotel_X"));
+    expect(u.searchParams.get("x")).toBe("1");
+    expect(u.searchParams.get("Allianceid")).toBe("9116976");
+    expect(u.searchParams.get("trip_sub1")).toBe("hotel_x");
+  });
+  it("클릭 집계 provider 판정 — Trip.com 제휴 URL 은 trip", () => {
+    expect(isTripComAffiliateUrl(tripComAffiliateUrl("https://kr.trip.com/flights/", "a"))).toBe(true);
+    expect(isTripComAffiliateUrl("https://www.aviasales.com/x")).toBe(false);
   });
 });
 
