@@ -750,6 +750,10 @@ describe("isKoreanRestaurant — 해외 코스 한식당 상한 판정용 (작�
     expect(isKoreanRestaurant(place({ category: "restaurant", name: "서울 코리안 그릴 + 퀴진 (Seoul Korean Grill + Cuisine)" }))).toBe(true);
     expect(isKoreanRestaurant(place({ category: "chicken_restaurant", name: "용궁리 김치마을( 세부.막탄)YONGGUNGRI CHICKEN MAUEL" }))).toBe(true);
     expect(isKoreanRestaurant(place({ category: "restaurant", name: "굽고 GUPGO Korea BBQ Restaurant" }))).toBe(true);
+    expect(isKoreanRestaurant(place({ category: "restaurant", name: "한국요리 돈키호테 (韓国料理 豚キホーテ)" }))).toBe(true);
+    expect(isKoreanRestaurant(place({ category: "restaurant", name: "성수동석갈비" }))).toBe(true);
+    expect(isKoreanRestaurant(place({ category: "restaurant", name: "독도(dokdo)" }))).toBe(true);
+    expect(isKoreanRestaurant(place({ category: "tourist_attraction", name: "독도(dokdo)" }))).toBe(false);
   });
 
   it("does not flag 딘타이펑 101점 / 원 딤섬", () => {

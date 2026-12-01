@@ -13,11 +13,23 @@ export function hasHangul(name: string): boolean {
  * 앞부분이 2글자 미만이면 원래 이름을 둔다. 붙은 하이픈("Coca-Cola")·공백 없는 대시는 건드리지 않는다.
  */
 export function stripNameTail(name: string): string {
-  const sepped = stripLatinTail(stripCjkTail(stripNameSeparator(name)));
+  const sepped = stripLatinTail(stripCjkTail(stripForeignParen(stripNameSeparator(name))));
   const idx = sepped.search(/\s[-–—]\s/);
   if (idx < 0) return sepped;
   const head = sepped.slice(0, idx).trim();
   return head.length >= 2 ? head : sepped;
+}
+
+/**
+ * 한글 이름 뒤 원어 괄호 병기 정리 — 작업지시서 2026-12-02. 이름에 한글이 있고 끝의 괄호 안에 글자가 있되 한글이 없으면("루포스 커피 (RUFOUS COFFEE)"·"독도(dokdo)"·"인성원 (鄰聖苑)") 괄호를 뗀다.
+ * 괄호 안이 한글이면("아룬 사원(왓 아룬)") 유지, 숫자·기호뿐인 괄호도 유지, 뗀 앞부분에 한글이 없거나 2글자 미만이면 원래 이름.
+ */
+export function stripForeignParen(name: string): string {
+  if (!hasHangul(name)) return name;
+  const m = TRAILING_PAREN.exec(name);
+  if (!m || hasHangul(m[1]) || !/\p{L}/u.test(m[1])) return name;
+  const head = name.slice(0, m.index).trim();
+  return hasHangul(head) && head.length >= 2 ? head : name;
 }
 
 const CJK = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}`;

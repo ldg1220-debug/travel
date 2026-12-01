@@ -106,7 +106,7 @@ import {
   type RouteResult,
 } from "./courseBrief";
 import { decodePolyline, haversineKm } from "./courseRoute";
-import { isLargeFacility } from "./courseRecommend";
+import { isKoreanRestaurant, isLargeFacility } from "./courseRecommend";
 import type { FinalStop } from "./courseRecommendV2";
 import type { Place } from "@/lib/types";
 
@@ -2792,6 +2792,24 @@ describe("숙소는 그날 마지막 · facilityDay/lodging 표시 (작업지시
   it("assembleDaySpots: 시로이코이비토 파크처럼 작은 amusement_park는 facilityDay가 아니다", () => {
     const { spots } = assembleDaySpots([at("shiroi", { category: "amusement_park", name: "시로이코이비토 파크", reviewCount: 16000 })], [], 1, "overseas", "삿포로", 1);
     expect(spots[0].facilityDay).toBeUndefined();
+  });
+});
+
+describe("capOverseasKoreanRestaurants(maxKeep=0) — 해외 색인 코스 한식당 0곳 (작업지시서 2026-12-02)", () => {
+  const at = (id: string, lat: number, extra: Partial<FinalStop>) => stop(id, lat, 120, { name: id, meal: true, category: "restaurant", ...extra });
+  it("한식당을 모두 빼고, 식사가 0이 된 날은 식사 2곳 이상인 날의 현지 음식점으로 채운다", () => {
+    const days = [
+      [stop("d1-sight", 10, 120, { name: "명소", category: "tourist_attraction" }), at("성수동석갈비", 10, { searchRank: 5 })],
+      [at("House of Lechon", 10.01, {}), at("Local B", 10.02, {})],
+    ];
+    const result = capOverseasKoreanRestaurants(days, 0);
+    expect(result.flat().some(isKoreanRestaurant)).toBe(false);
+    expect(result[0].some((s) => s.meal)).toBe(true);
+    expect(result[1].some((s) => s.meal)).toBe(true);
+  });
+  it("채울 후보가 없으면 그냥 뺀다", () => {
+    const result = capOverseasKoreanRestaurants([[at("용궁리 김치마을", 10, {})]], 0);
+    expect(result[0]).toEqual([]);
   });
 });
 

@@ -3027,12 +3027,28 @@ export function capResortSpaSpotsPerDay(dayGroups: FinalStop[][]): FinalStop[][]
  * capResortSpaSpotsTotal과 같은 원칙) — 테마·스타일과 무관하게 해외
  * 전체에 적용한다(지시서 §4가 "휴양형"이 아니라 "해외 코스"로 표현).
  */
-export function capOverseasKoreanRestaurants(dayStops: FinalStop[][]): FinalStop[][] {
+export function capOverseasKoreanRestaurants(dayStops: FinalStop[][], maxKeep: number = 1): FinalStop[][] {
   const all = dayStops.flat().filter(isKoreanRestaurant);
-  if (all.length <= 1) return dayStops;
-  const keepId = [...all].sort((a, b) => popularity(b) - popularity(a))[0].id;
-  const dropIds = new Set(all.filter((s) => s.id !== keepId).map((s) => s.id));
-  return dayStops.map((stops) => stops.filter((s) => !dropIds.has(s.id)));
+  if (all.length <= maxKeep) return dayStops;
+  const keepIds = new Set([...all].sort((a, b) => popularity(b) - popularity(a)).slice(0, maxKeep).map((s) => s.id));
+  const dropIds = new Set(all.filter((s) => !keepIds.has(s.id)).map((s) => s.id));
+  const result = dayStops.map((stops) => stops.filter((s) => !dropIds.has(s.id)));
+  if (maxKeep > 0) return result;
+  // 작업지시서 2026-12-02 — 한식당을 다 빼서 식사가 0이 된 날은, 식사가 2곳 이상인 다른 날의 현지 음식점(이미 코스에 있는 후보)을 가까운 순으로 옮겨 채운다. 없으면 그냥 둔다.
+  dayStops.forEach((orig, i) => {
+    if (!orig.some(isRestaurantStop) || result[i].some(isRestaurantStop)) return;
+    const center = centroidOf(orig);
+    const donors = result
+      .map((d, j) => ({ d, j }))
+      .filter(({ d, j }) => j !== i && d.filter(isRestaurantStop).length >= 2)
+      .flatMap(({ d }) => d.filter(isRestaurantStop).map((s) => ({ d, s })))
+      .sort((a, b) => haversineKm(a.s, center) - haversineKm(b.s, center));
+    const pick = donors[0];
+    if (!pick) return;
+    pick.d.splice(pick.d.indexOf(pick.s), 1);
+    result[i].push(pick.s);
+  });
+  return result;
 }
 
 /**
@@ -4754,7 +4770,7 @@ export async function buildBrief(
       : indexedCourse && style !== "resort"
         ? enforceDayComposition(capCafesPerDay(dedupeStopsAcrossDays(groups, region), minTotal), minTotal, Infinity, { dropLodging: false })
         : capCafesPerDay(groups, minTotal);
-  let composedDayStops = capDayRules(scope === "overseas" ? capOverseasKoreanRestaurants(dayStops) : dayStops, scope === "domestic" ? minViable : 0);
+  let composedDayStops = capDayRules(scope === "overseas" ? capOverseasKoreanRestaurants(dayStops, indexedCourse ? 0 : 1) : dayStops, scope === "domestic" ? minViable : 0);
   if (style === "resort") {
     composedDayStops = capLodgingToOne(capResortSpaSpotsTotal(composedDayStops, days));
   }
