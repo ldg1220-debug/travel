@@ -187,7 +187,7 @@ export interface RecommendedStop extends Place {
 }
 
 /** 코스 테마 — 하루 골격/키워드를 바꾼다. server의 THEME_SLOTS와 키가 일치해야 함. */
-export type CourseTheme = "balanced" | "foodie" | "healing" | "culture" | "active" | "resort" | "themepark" | "hocance";
+export type CourseTheme = "balanced" | "foodie" | "healing" | "culture" | "active" | "resort" | "themepark" | "hocance" | "landmark" | "shopping" | "onsen";
 
 /** 스톱 간 이동 시간 상한(분). 0 = 제한없음. server의 TravelRadius와 값이 일치해야 함. */
 export type CourseTravelRadius = 0 | 15 | 30 | 60 | 120;

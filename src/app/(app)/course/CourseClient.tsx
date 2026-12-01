@@ -45,7 +45,7 @@ import { visibleAiThemes, AI_THEMES } from "@/lib/courseThemeChips";
 import { HOCANCE_NO_ANCHOR_NOTICE } from "@/lib/courseThemeNotices";
 import { LodgingAffiliateLinks } from "@/components/LodgingAffiliateLinks";
 import { TicketLink } from "@/components/TicketLink";
-import { ticketLinkUrl } from "@/lib/ticketAffiliate";
+import { hasTicketLink, ticketLinkUrl } from "@/lib/ticketAffiliate";
 import type { Place, Region } from "@/lib/types";
 
 // server(courseRecommendV2.ts)의 START_ANCHOR_KEY/END_ANCHOR_KEY와 반드시 같은
@@ -1108,7 +1108,8 @@ export function CourseBuilderPage() {
                     stops={aiCourse}
                     emptySlots={aiEmptySlots}
                     fixedSlots={aiFixedSlots}
-                    ticketRegion={aiTheme === "themepark" ? aiCity ?? undefined : undefined}
+                    ticketRegion={aiTheme === "themepark" || aiTheme === "landmark" ? aiCity ?? undefined : undefined}
+                    ticketAnyStop={aiTheme === "landmark"}
                     isRerolling={(slotKey) => rerollingSlot === slotKey}
                     onReroll={rerollAiStop}
                     onRemove={removeAiStop}
@@ -1174,7 +1175,8 @@ export function CourseBuilderPage() {
                     stops={aiMultiCourse[activeDayTab]?.stops ?? []}
                     emptySlots={aiMultiCourse[activeDayTab]?.emptySlots ?? []}
                     fixedSlots={aiMultiCourse[activeDayTab]?.fixedSlots ?? []}
-                    ticketRegion={aiTheme === "themepark" && activeDayTab === 0 ? aiCity ?? undefined : undefined}
+                    ticketRegion={(aiTheme === "themepark" && activeDayTab === 0) || aiTheme === "landmark" ? aiCity ?? undefined : undefined}
+                    ticketAnyStop={aiTheme === "landmark"}
                     isRerolling={(slotKey) => multiRerolling?.day === activeDayTab + 1 && multiRerolling.slotKey === slotKey}
                     onReroll={(slotKey) => rerollMultiDayStop(activeDayTab + 1, slotKey)}
                     onRemove={(slotKey) => removeMultiDayStop(activeDayTab + 1, slotKey)}
@@ -1552,6 +1554,7 @@ function CourseTimelineList({
   emptySlots = [],
   fixedSlots = [],
   ticketRegion,
+  ticketAnyStop = false,
   isRerolling,
   onReroll,
   onRemove,
@@ -1563,6 +1566,8 @@ function CourseTimelineList({
   fixedSlots?: FixedStopSlot[];
   /** 값이 있으면(테마파크 테마) 테마파크 칸에 "입장권 확인" 링크를 붙인다 — 값은 도시 이름. */
   ticketRegion?: string;
+  /** 관광지 투어 — park 칸만이 아니라 입장권 대상(hasTicketLink: 전망대·박물관 등)인 모든 명소 칸에 링크를 붙인다. */
+  ticketAnyStop?: boolean;
   isRerolling: (slotKey: string) => boolean;
   onReroll: (slotKey: string) => void;
   onRemove: (slotKey: string) => void;
@@ -1603,7 +1608,10 @@ function CourseTimelineList({
         }
         const stop = item.stop;
         const rerolling = isRerolling(stop.slotKey);
-        const ticketUrl = ticketRegion && stop.slotKey === "park" ? ticketLinkUrl({ name: stop.name }, ticketRegion) : null;
+        const ticketUrl =
+          ticketRegion && (stop.slotKey === "park" || (ticketAnyStop && !stop.meal && hasTicketLink({ category: stop.category, name: stop.name }, ticketRegion)))
+            ? ticketLinkUrl({ name: stop.name }, ticketRegion)
+            : null;
         // 사용자가 "세부 설정"에서 직접 고정한 시작·종료 위치 — 서버에
         // 리롤 가능한 슬롯 상태가 없으므로(courseRecommendV2.ts의
         // START_ANCHOR_KEY/END_ANCHOR_KEY 주석 참고) 다른 스톱과 달리

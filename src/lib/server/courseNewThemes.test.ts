@@ -87,7 +87,58 @@ describe("테마파크 후보 · 호캉스 호텔 제외", () => {
   });
 });
 
+describe("B단계 테마 (landmark · shopping · onsen)", () => {
+  it("parseTheme·라벨", () => {
+    for (const t of ["landmark", "shopping", "onsen"] as const) {
+      expect(parseTheme(t)).toBe(t);
+      expect(THEME_LABELS[t]).toBeTruthy();
+    }
+  });
+  it("검색 칸 수 ≤ balanced(7), 고정 칸 없음, 국내·해외 동일", () => {
+    for (const t of ["landmark", "shopping", "onsen"] as const) {
+      for (const overseas of [false, true]) {
+        expect(searched(t, overseas).length).toBeLessThanOrEqual(THEME_SLOTS.balanced.length);
+        expect(searched(t, overseas).length).toBe(THEME_SLOTS[t].length);
+      }
+    }
+  });
+  it("관광지 투어: 명소 칸 5개 · 순서", () => {
+    expect(THEME_SLOTS.landmark.map((s) => s.key)).toEqual(["icon", "landmark", "lunch", "icon2", "paid", "night", "dinner"]);
+    expect(THEME_SLOTS.landmark.filter((s) => s.category === "attraction").length).toBe(5);
+  });
+  it("쇼핑: 국내 아울렛 / 해외 드럭스토어·잡화", () => {
+    expect(THEME_SLOTS.shopping.find((s) => s.key === "outlet")!.keyword).toBe("아울렛");
+    expect(OVERSEAS_THEME_SLOTS.shopping!.find((s) => s.key === "outlet")!.keyword).toContain("드럭스토어");
+  });
+  it("온천: 당일 온천 칸, 해외판은 日帰り温泉, 시간 오름차순", () => {
+    expect(OVERSEAS_THEME_SLOTS.onsen!.find((s) => s.key === "bath")!.keyword).toContain("日帰り温泉");
+    for (const t of ["landmark", "shopping", "onsen"] as const) {
+      const h = THEME_SLOTS[t].map((s) => s.hour);
+      expect([...h].sort((a, b) => a - b)).toEqual(h);
+    }
+  });
+  it("동적 슬롯 템플릿도 만들어진다", () => {
+    for (const t of ["landmark", "shopping", "onsen"] as const) expect(buildDynamicSlots(t, 9 * 60, 21 * 60).length).toBeGreaterThan(0);
+  });
+  it("온천 후보에서도 료칸·호텔 제외(filterHocanceCandidates 공용)", () => {
+    expect(filterHocanceCandidates([place("유모토 료칸"), place("하코네 대중온천", "spa")]).map((p) => p.name)).toEqual(["하코네 대중온천"]);
+  });
+});
+
 describe("테마 칩 노출", () => {
+  it("칩 순서", () => {
+    expect(visibleAiThemes("도쿄").map((t) => t.key)).toEqual(["balanced", "landmark", "foodie", "healing", "culture", "active", "themepark", "hocance", "shopping", "onsen"]);
+  });
+  it("온천 칩은 일본만, 휴양 칩은 휴양 지역만", () => {
+    const keys = (c: string) => visibleAiThemes(c).map((t) => t.key);
+    expect(keys("도쿄")).toContain("onsen");
+    expect(keys("후쿠오카")).toContain("onsen");
+    expect(keys("세부")).not.toContain("onsen");
+    expect(keys("세부")).toContain("resort");
+    expect(keys("제주")).not.toContain("onsen");
+    expect(keys("제주")).not.toContain("resort");
+    expect(keys("")).not.toContain("onsen");
+  });
   const keys = (city: string) => visibleAiThemes(city).map((t) => t.key);
   it("테마파크·호캉스는 항상, 휴양은 휴양 지역에서만", () => {
     expect(keys("도쿄")).toContain("themepark");

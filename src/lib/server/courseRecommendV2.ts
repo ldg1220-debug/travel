@@ -463,7 +463,8 @@ export async function generateCourseV2(
       // 테마파크 칸은 종일시설 판정(이름 사전 OR 테마파크 유형+리뷰 기준)을 통과한 곳만 — 수족관·동물원은 isLargeFacility 가 이미 제외한다.
       if (theme === "themepark" && slot.key === "park") raw = raw.filter((p) => isLargeFacility(p));
       // 호캉스 — 특정 호텔·리조트 이름은 코스 칸에 넣지 않는다.
-      if (theme === "hocance") raw = filterHocanceCandidates(raw);
+      // 온천도 같다 — 료칸·호텔은 장소 후보에서 제외(당일 온천만).
+      if (theme === "hocance" || theme === "onsen") raw = filterHocanceCandidates(raw);
       return { slot, raw };
     }),
   );
