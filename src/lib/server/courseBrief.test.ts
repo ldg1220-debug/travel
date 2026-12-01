@@ -51,6 +51,7 @@ import {
   isDuplicateStop,
   isTransitImplausible,
   dedupeByProximity,
+  dedupeSamePlaceByDictionary,
   dedupeInFlight,
   excludeOutlierSpots,
   fetchGoogleDirectionsRoute,
@@ -3931,5 +3932,32 @@ describe("제주 하루 span · 우도 순서 (운영 실측 좌표 9곳)", () =
     const limited = rebalanceCityV2([east, west], 15);
     for (const d of limited) expect(daySpanKmV2(d)).toBeLessThanOrEqual(daySpanKmV2(east));
     expect(limited[1].every((s) => s.id.startsWith("w"))).toBe(true);
+  });
+});
+
+describe("dedupeSamePlaceByDictionary — 같은 장소 별칭·단지 안 건물 (작업지시서 2026-12-02)", () => {
+  const p = (name: string, lat: number, lng: number, category = "tourist_attraction") => ({ name, lat, lng, category });
+  const names = (r: { name: string }[]) => r.map((x) => x.name);
+
+  it("오행산 + 마블마운틴 → 1곳(대표 이름)", () => {
+    const r = dedupeSamePlaceByDictionary([p("마블마운틴", 16.0034, 108.2637, "기타"), p("다낭 오행산", 16.0048, 108.2637)]);
+    expect(names(r)).toEqual(["다낭 오행산"]);
+  });
+  it("방콕 왕궁 + 짜끄리 마하 쁘라삿 + 보롬피만 궁전 → 왕궁만, 왓 포·사란롬 궁전 유지", () => {
+    const r = dedupeSamePlaceByDictionary([
+      p("방콕 왕궁", 13.75, 100.4913),
+      p("짜끄리 마하 쁘라삿", 13.7503, 100.4915),
+      p("보롬피만 궁전", 13.7515, 100.4915),
+      p("왓 포", 13.7465, 100.493),
+      p("사란롬 궁전", 13.7525, 100.4945),
+      p("근처 식당", 13.7502, 100.4914, "restaurant"),
+    ]);
+    expect(names(r)).toEqual(["방콕 왕궁", "왓 포", "사란롬 궁전", "근처 식당"]);
+  });
+  it("호찌민 묘소 + 못꼿 사원 → 둘 다 유지", () => {
+    expect(dedupeSamePlaceByDictionary([p("호찌민 묘소", 21.0368, 105.8346), p("못꼿 사원", 21.0355, 105.8338)])).toHaveLength(2);
+  });
+  it("신세카이 시장 + 쓰텐카쿠 전망대 → 둘 다 유지", () => {
+    expect(dedupeSamePlaceByDictionary([p("신세카이 시장", 34.6524, 135.5063), p("쓰텐카쿠 전망대", 34.6537, 135.5063)])).toHaveLength(2);
   });
 });

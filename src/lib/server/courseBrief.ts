@@ -40,6 +40,7 @@ import {
   type TravelRadius,
 } from "@/lib/server/courseRecommend";
 import { liveCategoryBucket } from "@/lib/liveCategoryBucket";
+import { aliasCanonical, complexOf } from "@/lib/requiredLandmarkNames";
 import { isCourseBriefThin } from "@/lib/coursePages";
 import { courseSpotCategory } from "./courseSpotCategory";
 import { DOMESTIC_LOCALITY_NAMES, OVERSEAS_LOCALITY_NAMES, resolveRegionAlias, styleForRegion, type RegionStyle } from "@/lib/discoverData";
@@ -1777,6 +1778,35 @@ const PROXIMITY_DEDUPE_HARD_KM = 0.1; // 카테고리 무관하게 사실상 같
 const PROXIMITY_DEDUPE_SOFT_KM = 0.3; // 이 안이면서 카테고리(liveCategoryBucket)까지 같을 때만 같은 자리로 본다(실측: 쓰텐카쿠 전망대↔신세카이 105m, 둘 다 관광지).
 
 /**
+ * 작업지시서 2026-12-02 — 사전(requiredLandmarkNames)에 적힌 "같은 장소 다른 이름"과 "단지 안 건물"만 뺀다.
+ * 별칭: 같은 대표 이름 그룹은 1곳만(대표 이름과 일치하는 쪽 우선, 없으면 먼저 나온 쪽).
+ * 단지: 단지 대표 명소 반경 안의 비(非)식음·숙소 스팟은 제외(날짜 무관 — 호출부가 코스 전체를 넘긴다).
+ * 일반 거리 규칙이 아니라 사전 전용이라 호찌민 묘소↔못꼿 사원 같은 정상 쌍은 건드리지 않는다.
+ */
+export function dedupeSamePlaceByDictionary<T extends GeoPoint & { name: string; category: string }>(stops: T[]): T[] {
+  const bestByAlias = new Map<string, T>();
+  for (const s of stops) {
+    const canon = aliasCanonical(s.name);
+    if (!canon) continue;
+    const cur = bestByAlias.get(canon);
+    const isCanon = (x: T) => x.name.replace(/\s+/g, "") === canon || x.name.replace(/\s+/g, "") === `다낭${canon}`;
+    if (!cur || (!isCanon(cur) && isCanon(s))) bestByAlias.set(canon, s);
+  }
+  const afterAlias = stops.filter((s) => {
+    const canon = aliasCanonical(s.name);
+    return !canon || bestByAlias.get(canon) === s;
+  });
+  const anchors = afterAlias.filter((s) => complexOf(s.name));
+  if (anchors.length === 0) return afterAlias;
+  const NON_SIGHT = new Set(["음식점", "카페", "술집", "숙소"]);
+  return afterAlias.filter((s) => {
+    if (complexOf(s.name)) return true;
+    if (NON_SIGHT.has(liveCategoryBucket(s.category))) return true;
+    return !anchors.some((a) => haversineKm(a, s) <= (complexOf(a.name)?.radiusKm ?? 0));
+  });
+}
+
+/**
  * 이름은 달라도 좌표상 사실상 같은 장소를 걸러낸다 — 작업지시서
  * 2026-09-06 "일자 배분" §4-2: dedupeWithinList/dedupeCrossDay는 이름
  * 겹침이 있어야만 중복으로 보는데, "하루카스 300"(전망대)과 "아베노
@@ -2244,7 +2274,7 @@ export function reassignByCentroid<T extends GeoPoint>(groups: T[][], isFacility
 export function reallocateStopsByDay(dayStops: FinalStop[][]): FinalStop[][] {
   if (dayStops.length === 0) return [];
   const generated = dayStops.flat();
-  const deduped = dedupeByProximity(dedupeByBrand(generated));
+  const deduped = dedupeByProximity(dedupeByBrand(dedupeSamePlaceByDictionary(generated)));
   if (dayStops.length === 1 || deduped.length < dayStops.length) {
     // 재배분엔 그룹당 최소 1개가 필요하다 — 중복 제거로 스팟이 날짜
     // 수보다 적어지면(드묾) 그냥 하루로 합친다. 빈 날짜가 있는 것보다 낫다.
