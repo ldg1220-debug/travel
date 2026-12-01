@@ -187,7 +187,7 @@ export interface RecommendedStop extends Place {
 }
 
 /** 코스 테마 — 하루 골격/키워드를 바꾼다. server의 THEME_SLOTS와 키가 일치해야 함. */
-export type CourseTheme = "balanced" | "foodie" | "healing" | "culture" | "active" | "resort" | "themepark" | "hocance" | "landmark" | "shopping" | "onsen";
+export type CourseTheme = "balanced" | "foodie" | "healing" | "culture" | "active" | "resort" | "themepark" | "hocance" | "landmark" | "shopping" | "onsen" | "golf";
 
 /** 스톱 간 이동 시간 상한(분). 0 = 제한없음. server의 TravelRadius와 값이 일치해야 함. */
 export type CourseTravelRadius = 0 | 15 | 30 | 60 | 120;
@@ -1539,6 +1539,8 @@ export interface AdminStats {
   recentSignups: { id: number; name: string; image: string | null; createdAt: string }[];
   featureEvents: { event: string; last7: number; last30: number; uniqueSessions7: number; uniqueSessions30: number }[];
   emptySearchQueries: { query: string; count: number }[];
+  /** AI 코스 생성의 테마별 생성 수(7·30일) — 옛 응답엔 없을 수 있다. */
+  courseThemes?: { theme: string; last7: number; last30: number }[];
 }
 
 /** 관리자 전용 — 가입 추이·활성 사용자·이용량 대시보드 데이터. */

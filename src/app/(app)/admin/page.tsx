@@ -404,6 +404,19 @@ function AdminDashboardContent() {
                   </div>
                 ))}
               </div>
+              {(stats.courseThemes ?? []).length > 0 && (
+                <div className="mt-2 divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+                  <p className="px-4 py-2 text-[12px] font-semibold text-slate-500">AI 코스 생성 — 테마별</p>
+                  {(stats.courseThemes ?? []).map((t) => (
+                    <div key={t.theme} className="flex items-center justify-between gap-3 px-4 py-2">
+                      <p className="text-[13px] text-slate-800 dark:text-slate-100">{t.theme}</p>
+                      <p className="text-[13px] tabular-nums text-slate-900 dark:text-white">
+                        7일 {t.last7.toLocaleString()} · 30일 {t.last30.toLocaleString()}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
 
             {/* 빈 결과 검색어 — 콘텐츠/카테고리 보강 우선순위 파악용 */}
