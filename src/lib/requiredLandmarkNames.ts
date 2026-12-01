@@ -38,3 +38,32 @@ export function matchesLandmarkName(name: string, dictName: string): boolean {
   if (!c.includes(d)) return false;
   return !PART_ONLY_SUFFIX.test(c.replace(d, ""));
 }
+
+/**
+ * 작업지시서 2026-12-02 (같은 장소 두 번) — 같은 곳을 다른 이름으로 부르는 별칭 사전. 키 = 대표 이름(남기는 쪽).
+ * 별칭 쌍이 한 코스(날짜 무관)에 둘 다 있으면 대표 이름 1곳만 남긴다.
+ */
+export const LANDMARK_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  오행산: ["다낭 오행산", "마블마운틴", "마블 마운틴", "Marble Mountains", "Ngu Hanh Son", "Ngũ Hành Sơn"],
+};
+
+/**
+ * 단지형 대표 명소 — 반경(km) 안의 명소형 스팟(식당·카페·술집·숙소 제외)은 같은 단지 안 건물로 보고 뺀다.
+ * 사전에 적힌 단지만 적용한다(일반 거리 규칙으로 넓히지 않는다).
+ */
+export const LANDMARK_COMPLEXES: readonly { names: readonly string[]; radiusKm: number }[] = [
+  { names: ["방콕 왕궁", "Grand Palace"], radiusKm: 0.25 },
+];
+
+/** 별칭 사전에서 이 이름의 대표 이름(없으면 null). */
+export function aliasCanonical(name: string): string | null {
+  for (const [canon, names] of Object.entries(LANDMARK_ALIASES)) {
+    if (names.some((n) => matchesLandmarkName(name, n))) return canon;
+  }
+  return null;
+}
+
+/** 이름이 단지형 대표 명소이면 그 단지, 아니면 null. */
+export function complexOf(name: string) {
+  return LANDMARK_COMPLEXES.find((c) => c.names.some((n) => matchesLandmarkName(name, n))) ?? null;
+}
