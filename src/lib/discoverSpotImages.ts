@@ -219,8 +219,9 @@ export function getDiscoverSpotImage(spot: Pick<DiscoverSpot, "id">): DiscoverSp
   return Object.hasOwn(DISCOVER_SPOT_IMAGES, spot.id) ? DISCOVER_SPOT_IMAGES[spot.id] : undefined;
 }
 
-/** 라이브 스팟만 spot-photo 프록시로 조회한다. 큐레이션 스팟은 항상 null(Google 호출 없음). */
-export function spotCardPhotoSrc(spot: Pick<DiscoverSpot, "id" | "name" | "region">): string | null {
+/** 라이브 스팟만 서버가 준 서명 URL 로 spot-photo 프록시를 조회한다. 큐레이션 스팟은 항상 null(Google 호출 없음). */
+export function spotCardPhotoSrc(spot: Pick<DiscoverSpot, "id"> & { photoSrc?: string }): string | null {
   if (!spot.id.startsWith("live:")) return getDiscoverSpotImage(spot)?.src ?? null;
-  return `/api/discover/spot-photo?q=${encodeURIComponent(`${spot.name} ${spot.region.split(" · ").join(" ")}`)}`;
+  // 서버가 서명해 준 URL 만 쓴다(q 를 직접 조립하지 않음). 없으면 아이콘 타일.
+  return spot.photoSrc ?? null;
 }

@@ -8,6 +8,7 @@ import {
   type PlaceCategoryTag,
   type SpotIconKey,
 } from "@/lib/discoverData";
+import { signedSpotPhotoUrl } from "@/lib/server/spotPhotoSig";
 import { applyQualityGate, fetchSlotCandidates, isValidPlace, sameShop, type RecommendSlot } from "@/lib/server/courseRecommend";
 
 /**
@@ -48,6 +49,7 @@ function placeToLiveSpot(p: Place, region: string, tag: PlaceCategoryTag, iconKe
     // undefined로 남고, SpotCard는 #163부터 그 경우 지표 영역을 아예 렌더 안 함.
     rating: p.rating,
     reviewCount: p.reviewCount,
+    photoSrc: signedSpotPhotoUrl(`${p.name} ${region.split(" · ").join(" ")}`),
   };
 }
 

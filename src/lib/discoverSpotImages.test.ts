@@ -23,8 +23,10 @@ describe("discoverSpotImages", () => {
     expect(getDiscoverSpotImage({ id: "d-no-image" })).toBeUndefined();
   });
 
-  it("라이브 스팟은 기존처럼 spot-photo 조회(범위 밖)", () => {
-    expect(spotCardPhotoSrc({ id: "live:abc", ...base })).toContain("/api/discover/spot-photo?q=");
+  it("라이브 스팟은 서버가 준 서명 URL 만 쓰고, 없으면 null(아이콘)", () => {
+    const photoSrc = "/api/discover/spot-photo?q=x&sig=0123456789abcdef";
+    expect(spotCardPhotoSrc({ id: "live:abc", ...base, photoSrc })).toBe(photoSrc);
+    expect(spotCardPhotoSrc({ id: "live:abc", ...base })).toBeNull();
   });
 
   it("출처 항목마다 파일이 실제로 있고 출처 필드가 모두 채워져 있다", () => {
