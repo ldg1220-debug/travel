@@ -58,19 +58,27 @@ describe("링크", () => {
     expect(TRIP_FLIGHT_SEARCH_URL).toBe("https://kr.trip.com/flights/");
     expect(l.url).not.toContain("showfare");
     expect(u.searchParams.get("triptype")).toBe("rt");
-    expect(Object.fromEntries(u.searchParams)).toMatchObject({ dcity: "icn", acity: "osa", ddate: "2027-01-14", rdate: "2027-01-16", Allianceid: "9116976", SID: "323041300", trip_sub3: "D21724929", trip_sub1: "flight_course_osa" });
+    expect(u.searchParams.get("flighttype")).toBe("rt");
+    expect(Object.fromEntries(u.searchParams)).toMatchObject({ dcity: "sel", acity: "osa", ddate: "2027-01-14", rdate: "2027-01-16", Allianceid: "9116976", SID: "323041300", trip_sub3: "D21724929", trip_sub1: "flight_course_osa" });
   });
   it("날짜가 없으면 /flights/ 에 dcity·acity 만", () => {
     const l = buildFlightLink({ ...input, departDate: "", returnDate: null, subId: "tradule_flight_special_오사카" }, env);
     const u = new URL(l.url);
     expect(u.pathname).toBe("/flights/");
-    expect(u.searchParams.get("dcity")).toBe("icn");
+    expect(u.searchParams.get("dcity")).toBe("sel");
     expect(u.searchParams.has("ddate")).toBe(false);
     expect(u.searchParams.get("trip_sub1")).toBe("flight_special_osa");
   });
-  it("편도면 rdate 없이 triptype=ow", () => {
+  it("김포 출발도 dcity=sel, 도시 코드 그대로 쓰는 출발지는 소문자", () => {
+    expect(new URL(buildFlightLink({ ...input, originCode: "GMP" }, env).url).searchParams.get("dcity")).toBe("sel");
+    expect(new URL(buildFlightLink({ ...input, originCode: "PUS" }, env).url).searchParams.get("dcity")).toBe("pus");
+  });
+  it("편도면 rdate 없이 triptype=ow·flighttype=ow, 제휴값 유지", () => {
     const u = new URL(buildFlightLink({ ...input, returnDate: null }, env).url);
     expect(u.searchParams.get("triptype")).toBe("ow");
+    expect(u.searchParams.get("flighttype")).toBe("ow");
+    expect(u.searchParams.get("Allianceid")).toBe("9116976");
+    expect(u.searchParams.get("SID")).toBe("323041300");
     expect(u.searchParams.has("rdate")).toBe(false);
     expect(u.pathname).toBe("/flights/");
   });

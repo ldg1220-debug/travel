@@ -127,12 +127,12 @@ export function FlightPriceCard({
     priceLine = <>이 날짜 참고 가격 없음 — 검색에서 확인</>;
   }
 
-  const inputCls = "h-11 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-[13px] text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
+  const inputCls = "min-h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[15px] text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
   return (
     <section aria-label="항공권 검색" className={className}>
       <p className="mb-1 text-[13px] font-semibold text-slate-700 dark:text-slate-200">항공권</p>
-      <div className="flex items-end gap-2">
-        <label className="flex min-w-0 flex-1 flex-col text-[12px] text-slate-500">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <label className="flex min-w-0 flex-1 flex-col gap-1 text-[13px] text-slate-500">
           가는 날
           <input
             type="date"
@@ -145,7 +145,7 @@ export function FlightPriceCard({
             }}
           />
         </label>
-        <label className="flex min-w-0 flex-1 flex-col text-[12px] text-slate-500">
+        <label className="flex min-w-0 flex-1 flex-col gap-1 text-[13px] text-slate-500">
           오는 날
           <input
             type="date"
@@ -159,10 +159,11 @@ export function FlightPriceCard({
           />
         </label>
       </div>
-      <div className="mt-2 flex items-center justify-between gap-3">
-        <label className="flex min-h-11 items-center gap-1.5 text-[12px] text-slate-600 dark:text-slate-300">
+      <div className="mt-2 flex items-center gap-3">
+        <label className="flex min-h-11 shrink-0 items-center gap-2 text-[14px] text-slate-600 dark:text-slate-300">
           <input
             type="checkbox"
+            className="h-5 w-5"
             checked={oneWay}
             onChange={(e) => {
               setOneWay(e.target.checked);
@@ -175,7 +176,7 @@ export function FlightPriceCard({
           target="_blank"
           rel="sponsored nofollow noreferrer"
           onClick={() => trackFeatureEvent("flight_click", surface, { provider: link.provider, region, days: days ?? null, hasDates })}
-          className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-brand-700/40 bg-white px-3.5 text-[12.5px] font-semibold text-brand-700 hover:bg-slate-50 dark:bg-slate-900"
+          className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-full border border-brand-700/40 bg-white px-4 text-[14px] font-semibold text-brand-700 hover:bg-slate-50 dark:bg-slate-900"
         >
           항공권 검색
         </a>
