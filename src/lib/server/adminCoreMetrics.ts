@@ -16,7 +16,16 @@ export interface Windowed {
 
 export interface AdminCoreMetrics {
   /** 사람 방문(로봇 제외) — feature_events.site_visit. 날짜는 KST. */
-  humanVisits: { trend: { date: string; count: number; recorded: boolean }[]; totals: Windowed };
+  humanVisits: {
+    trend: { date: string; count: number; recorded: boolean; visitors: number; visitorsRecorded: boolean }[];
+    totals: Windowed;
+    /** 같은 사람은 1명으로 센 방문자 수 — 7일·30일은 기간 전체에서 distinct. */
+    visitorTotals: Windowed;
+  };
+  /** vid 가 처음 기록된 날(KST). 이 날짜 전의 방문자 수는 "기록 시작 전". 없으면 null. */
+  visitorRecordingStart: string | null;
+  /** 맨 위 요약용 — 최근 7일 방문자 수(같은 사람 1명). */
+  visitors7: number;
   /** site_visit 첫 기록일(KST, YYYY-MM-DD). 기록이 하나도 없으면 null. 이 날짜 전은 "기록 시작 전"(0이 아님). */
   recordingStart: string | null;
   /** 기록 시작일부터 오늘까지 기록된 날 수(오늘 포함). */
@@ -56,7 +65,7 @@ const FUNNEL_STEPS: { key: string; where: string }[] = [
 /** /admin 맨 위 "핵심 지표" 데이터 — 읽기 전용(Google 호출 없음: 카운터만 읽는다). */
 export async function getAdminCoreMetrics(now = new Date()): Promise<AdminCoreMetrics> {
   const days14 = recentKstDays(14, now);
-  const [visitDays, startRow, sources, landings, aff, funnelRows, maps, cmp] = await Promise.all([
+  const [visitDays, startRow, visitorDays, visitorWin, vidStartRow, sources, landings, aff, funnelRows, maps, cmp] = await Promise.all([
     pool.query<{ day: string; count: number }>(
       `select to_char(${KST_DAY_SQL}, 'YYYY-MM-DD') as day, count(*)::int as count
          from feature_events
@@ -66,6 +75,25 @@ export async function getAdminCoreMetrics(now = new Date()): Promise<AdminCoreMe
     pool.query<{ day: string | null }>(
       `select to_char((min(created_at) at time zone 'Asia/Seoul')::date, 'YYYY-MM-DD') as day
          from feature_events where event = 'site_visit'`,
+    ),
+    pool.query<{ day: string; count: number }>(
+      `select to_char(${KST_DAY_SQL}, 'YYYY-MM-DD') as day,
+              count(distinct coalesce(user_id::text, props->>'vid'))::int as count
+         from feature_events
+        where event = 'site_visit' and created_at >= now() - interval '31 days'
+        group by 1`,
+    ),
+    pool.query<{ today: number; last7: number; last30: number }>(
+      `select count(distinct coalesce(user_id::text, props->>'vid')) filter (where ${KST_DAY_SQL} = $1::date)::int as today,
+              count(distinct coalesce(user_id::text, props->>'vid')) filter (where ${KST_DAY_SQL} >= $2::date)::int as last7,
+              count(distinct coalesce(user_id::text, props->>'vid')) filter (where ${KST_DAY_SQL} >= $3::date)::int as last30
+         from feature_events
+        where event = 'site_visit' and created_at >= now() - interval '32 days'`,
+      [kstDayKey(now), recentKstDays(7, now)[0], recentKstDays(30, now)[0]],
+    ),
+    pool.query<{ day: string | null }>(
+      `select to_char((min(created_at) at time zone 'Asia/Seoul')::date, 'YYYY-MM-DD') as day
+         from feature_events where event = 'site_visit' and props->>'vid' is not null`,
     ),
     pool.query<{ source: string; last7: number; last30: number }>(
       `select coalesce(props->>'source', 'other') as source,
@@ -123,7 +151,16 @@ export async function getAdminCoreMetrics(now = new Date()): Promise<AdminCoreMe
   const todayKey = kstDayKey(now);
   const sumLast = (n: number) => days.slice(-n).reduce((a, d) => a + (byDay.get(d) ?? 0), 0);
   const recordingStart = startRow.rows[0]?.day ?? null;
-  const trend = days.slice(-HUMAN_TREND_DAYS).map((d) => ({ date: d, count: byDay.get(d) ?? 0, recorded: recordingStart != null && d >= recordingStart }));
+  const visitorByDay = new Map(visitorDays.rows.map((r) => [r.day, r.count]));
+  const vidStart = vidStartRow.rows[0]?.day ?? null;
+  const trend = days.slice(-HUMAN_TREND_DAYS).map((d) => ({
+    date: d,
+    count: byDay.get(d) ?? 0,
+    recorded: recordingStart != null && d >= recordingStart,
+    visitors: visitorByDay.get(d) ?? 0,
+    visitorsRecorded: vidStart != null && d >= vidStart,
+  }));
+  const vw = visitorWin.rows[0];
   // 이전 7일이 통째로 기록 시작 후여야 지난주와 비교할 수 있다.
   const comparable = recordingStart != null && recordingStart <= days14[0];
   const makeSummary = (last7: number, prev7: number) => ({ last7, prev7, comparable, change: comparable ? changePercent(last7, prev7) : null });
@@ -154,7 +191,13 @@ export async function getAdminCoreMetrics(now = new Date()): Promise<AdminCoreMe
       planSaved: makeSummary(cmpRow?.plan7 ?? 0, cmpRow?.planprev ?? 0),
       affiliate: makeSummary(cmpRow?.aff7 ?? 0, cmpRow?.affprev ?? 0),
     },
-    humanVisits: { trend, totals: { today: byDay.get(todayKey) ?? 0, last7: sumLast(7), last30: sumLast(30) } },
+    visitorRecordingStart: vidStart,
+    visitors7: vw?.last7 ?? 0,
+    humanVisits: {
+      trend,
+      totals: { today: byDay.get(todayKey) ?? 0, last7: sumLast(7), last30: sumLast(30) },
+      visitorTotals: { today: vw?.today ?? 0, last7: vw?.last7 ?? 0, last30: vw?.last30 ?? 0 },
+    },
     visitSources: fill(VISIT_SOURCES, sources.rows, "source") as AdminCoreMetrics["visitSources"],
     visitLandings: fill(VISIT_LANDINGS, landings.rows, "landing") as AdminCoreMetrics["visitLandings"],
     affiliate: {

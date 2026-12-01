@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { trackFeatureEvent } from "@/lib/trackFeatureEvent";
 import { isRobotVisit } from "@/lib/robotVisit";
+import { getOrCreateVisitorId } from "@/lib/visitorId";
 import { classifyLanding, classifyVisitSource } from "@/lib/visitSource";
 
 const DAY_KEY = "travel-site-visit-day-v1";
@@ -30,7 +31,12 @@ export function SiteVisitPing() {
         referrerHost,
         ownHost: window.location.hostname,
       });
-      trackFeatureEvent("site_visit", undefined, { source, landing: classifyLanding(window.location.pathname) });
+      const vid = getOrCreateVisitorId();
+      trackFeatureEvent("site_visit", undefined, {
+        source,
+        landing: classifyLanding(window.location.pathname),
+        ...(vid ? { vid } : {}),
+      });
     } catch {
       // 계측은 부가 기능 — 실패해도 무시.
     }

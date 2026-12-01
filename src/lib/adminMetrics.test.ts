@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildFunnel, kstDayKey, recentKstDays, stepPercent, usageLevel } from "./adminMetrics";
+import { countDistinctVisitors, visitorKey, buildFunnel, kstDayKey, recentKstDays, stepPercent, usageLevel } from "./adminMetrics";
+import { sanitizeVisitorId } from "./visitorId";
 import { isRobotVisit } from "./robotVisit";
 import { classifyLanding, classifyVisitSource } from "./visitSource";
 import { FEATURE_EVENT_NAMES } from "./featureEvents";
@@ -98,5 +99,25 @@ describe("읽기 쉬운 대시보드 도우미 (2026-12-01)", () => {
     expect(recordedDayCount(null, "2026-12-01")).toBe(0);
     expect(recordedDayCount("2026-12-01", "2026-12-01")).toBe(1);
     expect(recordedDayCount("2026-11-28", "2026-12-01")).toBe(4);
+  });
+});
+
+describe("방문자 ID vid (2026-12-01)", () => {
+  it("UUID 형식만 저장하고 이상값은 버린다", () => {
+    expect(sanitizeVisitorId("123E4567-E89B-42D3-A456-426614174000")).toBe("123e4567-e89b-42d3-a456-426614174000");
+    for (const bad of ["abc", "", "<script>", "123e4567e89b42d3a456426614174000", 123, null, undefined, "x".repeat(500)]) {
+      expect(sanitizeVisitorId(bad)).toBeNull();
+    }
+  });
+  it("같은 vid 여러 번 → 1명", () => {
+    const vid = "123e4567-e89b-42d3-a456-426614174000";
+    expect(countDistinctVisitors([{ vid }, { vid }, { vid }])).toBe(1);
+  });
+  it("로그인 user_id 가 vid 보다 우선 — 기기가 달라도 1명", () => {
+    expect(visitorKey({ userId: 7, vid: "a" })).toBe("7");
+    expect(countDistinctVisitors([{ userId: 7, vid: "a" }, { userId: 7, vid: "b" }, { vid: "c" }])).toBe(2);
+  });
+  it("vid·user_id 둘 다 없는 옛 기록은 방문자 수에서 뺀다", () => {
+    expect(countDistinctVisitors([{}, { vid: null }, { userId: null, vid: "" }])).toBe(0);
   });
 });
