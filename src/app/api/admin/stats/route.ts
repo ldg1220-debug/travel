@@ -3,11 +3,14 @@ import { auth } from "@/auth";
 import { pool } from "@/lib/server/db";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
 import { FEATURE_EVENT_NAMES } from "@/lib/featureEvents";
+import { getAdminCoreMetrics, type AdminCoreMetrics } from "@/lib/server/adminCoreMetrics";
 
 const SIGNUP_TREND_DAYS = 14;
 const RECENT_SIGNUPS_LIMIT = 10;
 
 export interface AdminStats {
+  /** 핵심 지표(사람 방문·유입·제휴·퍼널·Google 사용량) — 실패하면 null(나머지 대시보드는 그대로). */
+  core: AdminCoreMetrics | null;
   totalUsers: number;
   newUsers: { today: number; last7: number; last30: number };
   activeUsers: { last1: number; last7: number; last30: number };
@@ -147,7 +150,13 @@ export const GET = withApiErrorHandling(async () => {
     };
   });
 
+  const core = await getAdminCoreMetrics().catch((err) => {
+    console.error("[admin/stats] core metrics failed:", err);
+    return null;
+  });
+
   const stats: AdminStats = {
+    core,
     totalUsers: totals?.total ?? 0,
     newUsers: { today: totals?.today ?? 0, last7: totals?.last7 ?? 0, last30: totals?.last30 ?? 0 },
     activeUsers: { last1: totals?.active1 ?? 0, last7: totals?.active7 ?? 0, last30: totals?.active30 ?? 0 },

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { Place } from "@/lib/types";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
 import { curateCourseWithLlm } from "@/lib/server/courseLlm";
+import { applyDisplayNamesToStops } from "@/lib/server/placeDisplayNames";
 import { rerollSlotV2 } from "@/lib/server/courseRecommendV2";
 import {
   THEME_LABELS,
@@ -51,7 +52,13 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
     // 같은 여행에서 리롤이 그 장소를 또 꺼내지 않는다.
     const extraExcludeIdsParam = params.get("excludeIds");
     const extraExcludeIds = extraExcludeIdsParam ? new Set(extraExcludeIdsParam.split(",").filter(Boolean)) : undefined;
-    return NextResponse.json(await rerollSlotV2(courseId, slotKey, extraExcludeIds));
+    const rerolled = await rerollSlotV2(courseId, slotKey, extraExcludeIds);
+    // 새로 뽑은 스톱도 생성 때와 같은 이름 정리(해외 실시간 코스). 저장된 한글 표기만 읽는다.
+    if (scope === "overseas" && rerolled.stop) {
+      const [stop] = await applyDisplayNamesToStops([rerolled.stop]);
+      return NextResponse.json({ ...rerolled, stop });
+    }
+    return NextResponse.json(rerolled);
   }
   if (courseId) {
     return NextResponse.json({ error: "courseId given but COURSE_PIPELINE is not v2" }, { status: 400 });

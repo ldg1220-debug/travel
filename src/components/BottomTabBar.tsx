@@ -5,7 +5,8 @@ import { navigateByDocumentIfNeeded } from "@/lib/documentNavigation";
 import { usePathname } from "next/navigation";
 import { Home } from "lucide-react";
 import { CordixIcon } from "@/components/icons/CordixIcon";
-import { NAV_TABS } from "@/lib/navTabs";
+import { useSession } from "next-auth/react";
+import { tabsForUser } from "@/lib/navTabs";
 import { useItineraryStore } from "@/store/itineraryStore";
 
 /**
@@ -57,6 +58,8 @@ export function BottomTabBar() {
   const isPlanner = pathname.startsWith("/planner");
   const plannerTabBarHidden = useItineraryStore((s) => s.plannerTabBarHidden);
   const collapsed = isPlanner && plannerTabBarHidden;
+  const { data: session, status } = useSession();
+  const tabs = tabsForUser(status, session?.user?.isAdmin);
 
   return (
     <>
@@ -69,15 +72,16 @@ export function BottomTabBar() {
       />
       <nav
         aria-label="주요 메뉴"
-        className={`fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-slate-200 bg-white transition-[max-height,opacity] duration-200 ease-out md:hidden dark:border-slate-800 dark:bg-slate-900 ${
+        className={`fixed inset-x-0 bottom-0 z-40 grid border-t border-slate-200 bg-white transition-[max-height,opacity] duration-200 ease-out md:hidden dark:border-slate-800 dark:bg-slate-900 ${
           collapsed ? "overflow-hidden opacity-0" : "opacity-100"
         }`}
         style={{
+          gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))`,
           paddingBottom: "env(safe-area-inset-bottom, 0px)",
           maxHeight: collapsed ? "0px" : "calc(5rem + env(safe-area-inset-bottom, 0px))",
         }}
       >
-        {NAV_TABS.map((tab) => {
+        {tabs.map((tab) => {
           const active = tab.isActive(pathname);
           return (
             <Link
@@ -94,7 +98,7 @@ export function BottomTabBar() {
               ) : (
                 <Home size={20} strokeWidth={active ? 2.3 : 1.8} />
               )}
-              <span>{tab.label}</span>
+              <span className="whitespace-nowrap">{tab.label}</span>
             </Link>
           );
         })}

@@ -25,6 +25,10 @@ import {
   sameShop,
   radiusKmFor,
   buildDynamicSlots,
+  usesOverseasThemeSlots,
+  OVERSEAS_THEME_SLOTS,
+  filterLiveOverseasCandidates,
+  dedupeSameTypePicks,
   isLargeFacility,
   cuisineKeyword,
   type CourseTheme,
@@ -137,6 +141,8 @@ interface CachedCourse {
   theme: CourseTheme;
   order: string[]; // 슬롯 순서(실제 사용된 THEME_SLOTS 또는 buildDynamicSlots 결과 순서) — 리롤 시 직전/직후 이웃을 찾는 데 씀. 앵커 키(__start__/__end__)는 절대 포함하지 않는다 — 아래 startAnchor/endAnchor가 그 역할을 대신한다.
   radiusStepIndex: number; // 실제 사용된(단계 확장된) 반경 인덱스
+  /** 해외 실시간 코스(liveOverseasThemes)로 만든 코스인가 — 리롤 응답의 이름 정리 여부 판단용. 이전에 저장된 행엔 없을 수 있다. */
+  liveOverseas?: boolean;
   mode: TravelMode; // 반경 단계를 다시 계산할 때(리롤 시) 필요 — radiusKmFor가 mode별로 다른 속도를 쓰므로 저장해둬야 한다.
   slots: Map<string, CachedSlot>;
   /** 이 코스를 만들 때 실제로 쓰인 슬롯 정의(라벨/시각/카테고리/식사여부) — 동적 슬롯(buildDynamicSlots)일 땐 THEME_SLOTS의 고정값과 다를 수 있어, 리롤 시 findSlot()으로 다시 찾지 않고 코스별로 그대로 들고 있는다. */
@@ -155,6 +161,7 @@ interface SerializedCachedCourse {
   order: string[];
   radiusStepIndex: number;
   mode: TravelMode;
+  liveOverseas?: boolean;
   slots: Record<string, CachedSlot>;
   slotDefs: Record<string, RecommendSlot>;
   shownIds: string[];
@@ -169,6 +176,7 @@ function serializeCourse(course: CachedCourse): SerializedCachedCourse {
     order: course.order,
     radiusStepIndex: course.radiusStepIndex,
     mode: course.mode,
+    liveOverseas: course.liveOverseas,
     slots: Object.fromEntries(course.slots),
     slotDefs: Object.fromEntries(course.slotDefs),
     shownIds: [...course.shownIds],
@@ -187,6 +195,7 @@ function deserializeCourse(raw: SerializedCachedCourse): CachedCourse {
     // 수 있다 — TTL이 1시간이라 실질적으로는 거의 안 남지만, undefined로
     // radiusStepsKmFor(undefined)를 부르면 에러이므로 안전한 기본값을 둔다.
     mode: raw.mode ?? "car",
+    liveOverseas: raw.liveOverseas,
     slots: new Map(Object.entries(raw.slots)),
     slotDefs: new Map(Object.entries(raw.slotDefs ?? {})),
     shownIds: new Set(raw.shownIds),
@@ -361,6 +370,12 @@ export interface GenerateCourseOptions {
    * 서버리스 인스턴스마다 별개라 신뢰할 수 없다.
    */
   onCandidateFetchFailure?: (status: number) => void;
+  /**
+   * 작업지시서 2026-12-01 "AI 코스 해외 테마 정비" — AI 코스 만들기(recommend 라우트) 실시간 경로에서만 켠다. 색인 코스(courseBrief.ts)는 이 옵션을 넘기지 않아 결과가 그대로다.
+   * 켜면(해외 요청에 한함): ① culture·foodie·healing·active 는 OVERSEAS_THEME_SLOTS 의 해외판 슬롯 ② 식당·카페 슬롯에서 한식당·한국 술집(식사 슬롯은 카페류도) 제외
+   * ③ 같은 세부 유형 중복 교체 ④ 추천 이유 과장 표현 금지(프롬프트 + 검증). balanced·resort 와 국내는 변화 없음.
+   */
+  liveOverseasThemes?: boolean;
 }
 
 /** dayIndex가 이 값 이상이면 fetchSlotCandidates에 extraQuery(동의어 2차 검색)를 켠다 — 실측(오사카 3박4일)에서 정확히 3일차부터 슬롯 공백이 나 이 값으로 잡았다. */
@@ -413,9 +428,11 @@ export async function generateCourseV2(
   // 시작·종료 시각이 둘 다 있으면 시간 예산 기반 동적 슬롯, 아니면(기본)
   // 기존 고정 THEME_SLOTS — buildDynamicSlots가 예산이 비정상적으로 짧아
   // 빈 배열을 돌려주는 경우도 마찬가지로 THEME_SLOTS 폴백.
+  const overseasThemeSlots = usesOverseasThemeSlots(scope, theme, options.liveOverseasThemes);
+  const liveOverseas = Boolean(options.liveOverseasThemes) && scope === "overseas";
   const dynamicSlots =
-    options.startMinutes != null && options.endMinutes != null ? buildDynamicSlots(theme, options.startMinutes, options.endMinutes) : null;
-  const slots = dynamicSlots && dynamicSlots.length > 0 ? dynamicSlots : THEME_SLOTS[theme];
+    options.startMinutes != null && options.endMinutes != null ? buildDynamicSlots(theme, options.startMinutes, options.endMinutes, overseasThemeSlots) : null;
+  const slots = dynamicSlots && dynamicSlots.length > 0 ? dynamicSlots : (overseasThemeSlots ? OVERSEAS_THEME_SLOTS[theme] : undefined) ?? THEME_SLOTS[theme];
 
   // 1. 후보 수집 — v1과 동일한 fetchSlotCandidates(POOL_SIZE=20까지, 뒷날짜는
   // extraQuery로 더 큼). excludeIds(다일정에서 이전 날짜가 이미 쓴 정확히
@@ -432,6 +449,8 @@ export async function generateCourseV2(
       // (GitHub issue #156) — fetchMultiDayCourse가 마지막 날 + 실제
       // 출발 지점(공항 등)이 있을 때만 이 플래그를 켠다.
       if (options.excludeLargeFacilities) raw = raw.filter((p) => !isLargeFacility(p));
+      // 해외 실시간 코스 — 한식당·한국 술집(·식사 슬롯의 카페)을 후보 단계에서 뺀다. 풀이 비면 그 칸은 아래 기존 빈 칸 처리.
+      if (liveOverseas) raw = filterLiveOverseasCandidates(raw, slot);
       return { slot, raw };
     }),
   );
@@ -468,7 +487,7 @@ export async function generateCourseV2(
   }));
   const llmShortlists = options.skipLlm
     ? null
-    : await curateTaste(city, THEME_LABELS[theme], tasteInputs, resolve, callHaiku).catch((err) => {
+    : await curateTaste(city, THEME_LABELS[theme], tasteInputs, resolve, callHaiku, { strictReasons: liveOverseas }).catch((err) => {
         console.error("[courseRecommendV2] curateTaste threw:", err);
         return null;
       });
@@ -530,6 +549,19 @@ export async function generateCourseV2(
     cuisineKeyword,
   );
 
+  // 4.7. (해외 실시간 코스) 같은 세부 유형(전망대·미술관 …) 중복 교체 — 두 번째는 같은 슬롯의 다른 후보로. 앞 스톱에서 이번 코스가 실제로 쓴 반경 단계 안의 후보만.
+  const usedStepKm = radiusStepsKm[result.usedStep] ?? null;
+  const typeDedupedPicked = liveOverseas
+    ? dedupeSameTypePicks(
+        slots.map((s) => s.key),
+        finalPicked,
+        (slotKey, id) => rawBySlot.get(slotKey)?.find((p) => p.id === id)?.category,
+        (slotKey) => [...(pools.find((p) => p.slotKey === slotKey)?.candidates ?? []), ...scoredRawPool(rawBySlot.get(slotKey) ?? [])],
+        sameShop,
+        (cand, prev) => usedStepKm == null || haversineKm({ lat: prev.lat, lng: prev.lng }, { lat: cand.lat, lng: cand.lng }) <= usedStepKm,
+      )
+    : finalPicked;
+
   // 5. 최종 응답 조립(v1과 같은 FinalStop 형태) + 리롤용 캐시 적재.
   const course: FinalStop[] = [];
   const shownIds = new Set<string>();
@@ -547,7 +579,7 @@ export async function generateCourseV2(
 
   const emptySlots: GenerateResultV2["emptySlots"] = [];
   for (const { slot, raw } of rawPools) {
-    const picked = finalPicked.get(slot.key);
+    const picked = typeDedupedPicked.get(slot.key);
     // "pool" 이름은 위쪽에서 이미 Postgres pool import로 쓰고 있어(파일
     // 최상단 import { pool } from "@/lib/server/db") 겹치지 않게 slotPool로.
     const slotPool = pools.find((p) => p.slotKey === slot.key);
@@ -575,6 +607,7 @@ export async function generateCourseV2(
     order: slots.map((s) => s.key),
     radiusStepIndex: result.usedStep,
     mode,
+    liveOverseas,
     slots: cachedSlots,
     slotDefs,
     shownIds,
