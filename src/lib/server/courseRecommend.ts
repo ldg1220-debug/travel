@@ -37,8 +37,9 @@ export interface RecommendSlot {
 // 7슬롯(관광지 순회)을 가정하지만, 리조트 여행은 "한 곳에 머물며 하루
 // 1~2개 일정 + 휴식"이 실제 패턴이라 슬롯 자체를 3개로 줄인다 — 아래
 // THEME_SLOTS.resort 참고.
+// 2026-12-01 "AI 코스 새 테마" B단계 — landmark(관광지 투어)·shopping(쇼핑)·onsen(온천, 칩은 일본 지역에서만)도 같은 방식. golf 는 C단계.
 // 2026-12-01 "AI 코스 새 테마" A단계 — themepark(테마파크)·hocance(호캉스)는 사용자가 직접 고르는 값이다(화면 칩 있음). resort 칩도 휴양 지역에서만 보인다.
-export type CourseTheme = "balanced" | "foodie" | "healing" | "culture" | "active" | "resort" | "themepark" | "hocance";
+export type CourseTheme = "balanced" | "foodie" | "healing" | "culture" | "active" | "resort" | "themepark" | "hocance" | "landmark" | "shopping" | "onsen";
 
 /**
  * User-selectable cap on travel between consecutive stops, in minutes.
@@ -121,6 +122,9 @@ export const THEME_LABELS: Record<CourseTheme, string> = {
   resort: "휴양 (리조트에서 쉬며 하루 1~2개 일정)",
   themepark: "테마파크 (하루 종일 테마파크 한 곳 + 근처 저녁)",
   hocance: "호캉스 (숙소에서 쉬는 시간 중심 — 근처 점심·스파·산책·저녁)",
+  landmark: "관광지 투어 (대표 명소·랜드마크·전망대·박물관·사원·야경을 많이)",
+  shopping: "쇼핑 (쇼핑몰·번화가 쇼핑 거리·드럭스토어·아울렛·야시장)",
+  onsen: "온천 (온천 마을 산책·당일 온천·현지 음식 — 숙소 말고 당일 온천)",
 };
 
 export { THEMEPARK_LUNCH_NOTE, HOCANCE_REST_NOTE, THEMEPARK_NONE_NOTICE, HOCANCE_NO_ANCHOR_NOTICE };
@@ -240,6 +244,34 @@ export const THEME_SLOTS: Record<CourseTheme, RecommendSlot[]> = {
     { key: "dinner", label: "저녁", keyword: "저녁 맛집", hour: 19, category: "restaurant", meal: true },
     { key: "night", label: "야경", keyword: "야경 명소", hour: 21, category: "attraction" },
   ],
+  // 2026-12-01 B단계 — 관광지 투어: 명소 칸 5개(대표 명소 → 랜드마크 → 대표 명소(다른 유형) → 박물관·사원 → 야경). 검색 7회 = balanced 와 같다.
+  landmark: [
+    { key: "icon", label: "대표 관광명소", keyword: "대표 관광명소", hour: 10, category: "attraction" },
+    { key: "landmark", label: "랜드마크·전망대", keyword: "랜드마크 전망대", hour: 11, category: "attraction" },
+    { key: "lunch", label: "점심", keyword: "맛집", hour: 12, category: "restaurant", meal: true },
+    { key: "icon2", label: "대표 명소", keyword: "대표 명소 거리 공원", hour: 14, category: "attraction" },
+    { key: "paid", label: "박물관·유료 명소", keyword: "박물관 사찰", hour: 16, category: "attraction" },
+    { key: "night", label: "야경 명소", keyword: "야경 명소", hour: 19, category: "attraction" },
+    { key: "dinner", label: "저녁", keyword: "저녁 맛집", hour: 20, category: "restaurant", meal: true },
+  ],
+  // 쇼핑 — 쇼핑몰·번화가·야시장은 category 를 비운다(tourist_attraction 타입 제한이 쇼핑몰을 배제한다). 국내는 드럭스토어 칸이 아울렛.
+  shopping: [
+    { key: "mall", label: "쇼핑몰·백화점", keyword: "쇼핑몰 백화점", hour: 10 },
+    { key: "lunch", label: "점심", keyword: "맛집", hour: 12, category: "restaurant", meal: true },
+    { key: "street", label: "쇼핑 거리", keyword: "번화가 쇼핑 거리", hour: 14 },
+    { key: "cafe", label: "카페", keyword: "카페", hour: 16, category: "cafe" },
+    { key: "outlet", label: "아울렛", keyword: "아울렛", hour: 17 },
+    { key: "nightmarket", label: "야시장", keyword: "야시장", hour: 19 },
+    { key: "dinner", label: "저녁", keyword: "저녁 맛집", hour: 20, category: "restaurant", meal: true },
+  ],
+  // 온천(국내 키워드는 API 호출용 — 화면 칩은 일본 지역에서만). 료칸·호텔 이름은 generateCourseV2 에서 후보 제외.
+  onsen: [
+    { key: "town", label: "온천 거리 산책", keyword: "온천 거리 산책", hour: 10, category: "attraction" },
+    { key: "lunch", label: "점심", keyword: "맛집", hour: 12, category: "restaurant", meal: true },
+    { key: "bath", label: "당일 온천", keyword: "당일 온천 대중탕", hour: 14 },
+    { key: "cafe", label: "카페·디저트", keyword: "카페 디저트", hour: 16, category: "cafe" },
+    { key: "dinner", label: "저녁", keyword: "저녁 맛집", hour: 18, category: "restaurant", meal: true },
+  ],
 };
 
 export function parseTheme(raw: string | null): CourseTheme {
@@ -347,6 +379,31 @@ const THEME_SLOT_TEMPLATES: Record<CourseTheme, SlotTemplate[]> = {
     { key: "dinner", label: "저녁", keyword: "저녁 맛집", category: "restaurant", mealWindow: "dinner", durationMinutes: 90 },
     { key: "night", label: "야경", keyword: "야경 명소", category: "attraction", durationMinutes: 60 },
   ],
+  landmark: [
+    { key: "icon", label: "대표 관광명소", keyword: "대표 관광명소", category: "attraction", durationMinutes: 90 },
+    { key: "landmark", label: "랜드마크·전망대", keyword: "랜드마크 전망대", category: "attraction", durationMinutes: 75 },
+    { key: "lunch", label: "점심", keyword: "맛집", category: "restaurant", mealWindow: "lunch", durationMinutes: 75 },
+    { key: "icon2", label: "대표 명소", keyword: "대표 명소 거리 공원", category: "attraction", durationMinutes: 90 },
+    { key: "paid", label: "박물관·유료 명소", keyword: "박물관 사찰", category: "attraction", durationMinutes: 90 },
+    { key: "night", label: "야경 명소", keyword: "야경 명소", category: "attraction", durationMinutes: 60 },
+    { key: "dinner", label: "저녁", keyword: "저녁 맛집", category: "restaurant", mealWindow: "dinner", durationMinutes: 90 },
+  ],
+  shopping: [
+    { key: "mall", label: "쇼핑몰·백화점", keyword: "쇼핑몰 백화점", durationMinutes: 120 },
+    { key: "lunch", label: "점심", keyword: "맛집", category: "restaurant", mealWindow: "lunch", durationMinutes: 75 },
+    { key: "street", label: "쇼핑 거리", keyword: "번화가 쇼핑 거리", durationMinutes: 90 },
+    { key: "cafe", label: "카페", keyword: "카페", category: "cafe", durationMinutes: 60 },
+    { key: "outlet", label: "아울렛", keyword: "아울렛", durationMinutes: 75 },
+    { key: "nightmarket", label: "야시장", keyword: "야시장", durationMinutes: 60 },
+    { key: "dinner", label: "저녁", keyword: "저녁 맛집", category: "restaurant", mealWindow: "dinner", durationMinutes: 90 },
+  ],
+  onsen: [
+    { key: "town", label: "온천 거리 산책", keyword: "온천 거리 산책", category: "attraction", durationMinutes: 90 },
+    { key: "lunch", label: "점심", keyword: "맛집", category: "restaurant", mealWindow: "lunch", durationMinutes: 75 },
+    { key: "bath", label: "당일 온천", keyword: "당일 온천 대중탕", durationMinutes: 120 },
+    { key: "cafe", label: "카페·디저트", keyword: "카페 디저트", category: "cafe", durationMinutes: 60 },
+    { key: "dinner", label: "저녁", keyword: "저녁 맛집", category: "restaurant", mealWindow: "dinner", durationMinutes: 90 },
+  ],
 };
 
 // ── 해외 실시간 코스(AI 코스 만들기) 전용 슬롯 — 작업지시서 2026-12-01 "AI 코스 해외 테마 정비" §1-1 ──
@@ -402,6 +459,32 @@ export const OVERSEAS_THEME_SLOTS: Partial<Record<CourseTheme, RecommendSlot[]>>
     { key: "relax", label: "스파·산책", keyword: "스파 마사지 공원 해변 산책", hour: 17 },
     { key: "dinner", label: "저녁", keyword: "현지 음식 저녁", hour: 19, category: "restaurant", meal: true },
     { key: "night", label: "야경", keyword: "야경 명소", hour: 21, category: "attraction" },
+  ],
+  // B단계 해외판 — 현지 음식·박물관·사원, 드럭스토어·잡화 거리(국내판은 아울렛), 온천(일본).
+  landmark: [
+    { key: "icon", label: "대표 관광명소", keyword: "대표 관광명소", hour: 10, category: "attraction" },
+    { key: "landmark", label: "랜드마크·전망대", keyword: "랜드마크 전망대", hour: 11, category: "attraction" },
+    { key: "lunch", label: "점심", keyword: "현지 음식 점심 식당", hour: 12, category: "restaurant", meal: true },
+    { key: "icon2", label: "대표 명소", keyword: "대표 명소 광장 공원", hour: 14, category: "attraction" },
+    { key: "paid", label: "박물관·사원", keyword: "박물관 사원 유적", hour: 16, category: "attraction" },
+    { key: "night", label: "야경 명소", keyword: "야경 명소", hour: 19, category: "attraction" },
+    { key: "dinner", label: "저녁", keyword: "현지 음식 저녁", hour: 20, category: "restaurant", meal: true },
+  ],
+  shopping: [
+    { key: "mall", label: "쇼핑몰·백화점", keyword: "쇼핑몰 백화점", hour: 10 },
+    { key: "lunch", label: "점심", keyword: "현지 음식 점심 식당", hour: 12, category: "restaurant", meal: true },
+    { key: "street", label: "쇼핑 거리", keyword: "번화가 쇼핑 거리", hour: 14 },
+    { key: "cafe", label: "카페", keyword: "카페", hour: 16, category: "cafe" },
+    { key: "outlet", label: "드럭스토어·잡화", keyword: "드럭스토어 잡화 쇼핑 거리", hour: 17 },
+    { key: "nightmarket", label: "야시장", keyword: "야시장", hour: 19 },
+    { key: "dinner", label: "저녁", keyword: "현지 음식 저녁", hour: 20, category: "restaurant", meal: true },
+  ],
+  onsen: [
+    { key: "town", label: "온천 거리 산책", keyword: "온천 마을 거리 산책", hour: 10, category: "attraction" },
+    { key: "lunch", label: "점심", keyword: "현지 음식 점심 식당", hour: 12, category: "restaurant", meal: true },
+    { key: "bath", label: "당일 온천", keyword: "당일 온천 日帰り温泉", hour: 14 },
+    { key: "cafe", label: "카페·디저트", keyword: "카페 디저트", hour: 16, category: "cafe" },
+    { key: "dinner", label: "저녁", keyword: "현지 음식 저녁", hour: 18, category: "restaurant", meal: true },
   ],
 };
 
