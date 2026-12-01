@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { Place } from "@/lib/types";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
 import { curateCourseWithLlm, type CourseSlotCandidates } from "@/lib/server/courseLlm";
+import { applyDisplayNamesToStops } from "@/lib/server/placeDisplayNames";
 import { generateCourseV2, type GenerateCourseAnchor } from "@/lib/server/courseRecommendV2";
 import {
   THEME_SLOTS,
@@ -93,8 +94,7 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
     // 같은 형식(콤마 구분, URI 인코딩).
     const avoidCuisinesParam = request.nextUrl.searchParams.get("avoidCuisines");
     const avoidCuisines = avoidCuisinesParam ? avoidCuisinesParam.split(",").filter(Boolean).map((n) => decodeURIComponent(n)) : undefined;
-    return NextResponse.json(
-      await generateCourseV2(scope, city, theme, radius, {
+    const result = await generateCourseV2(scope, city, theme, radius, {
         mode,
         ...(startMinutes != null && endMinutes != null && endMinutes > startMinutes ? { startMinutes, endMinutes } : {}),
         startAnchor,
@@ -105,8 +105,14 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
         dayIndex,
         excludeLargeFacilities,
         avoidCuisines,
-      }),
-    );
+        // 작업지시서 2026-12-01 — 해외 테마 정비(해외 슬롯·한국식 가게 제외·유형 중복 교체·추천 이유 과장 금지)는 이 라우트에서만 켠다. courseBrief.ts(색인 코스)는 안 켠다.
+        liveOverseasThemes: true,
+      });
+    // 이름 정리(꼬리 자르기 + 저장된 한글 표기) — 해외 실시간 코스만. 저장분이 없으면 새로 만들지 않는다(LLM·Google 호출 없음).
+    if (scope === "overseas" && "courseId" in result) {
+      return NextResponse.json({ ...result, course: await applyDisplayNamesToStops(result.course) });
+    }
+    return NextResponse.json(result);
   }
 
   const slots = THEME_SLOTS[theme];
