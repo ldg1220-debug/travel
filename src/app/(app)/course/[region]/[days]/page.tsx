@@ -398,7 +398,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       <GoogleAttribution variant="place" className="mt-3" />
 
       <LodgingAffiliateLinks region={region} providers={lodgingLinks} />
-      {/* 항공권 최저가(참고) — 가격 데이터가 있을 때만(없으면 칸 전체 숨김). */}
+      {/* 항공권 — 날짜 고르기 + 검색. 가격은 "최근 검색된 최저가"(예시)이고 없으면 가격 줄만 안내로 바뀐다. */}
       <FlightPriceCard card={flightCard} region={region} days={brief.days} surface="course" />
       {/* 해외 코스만 — 각 사 홈페이지로 가는 제휴 링크(특정 상품 추천 아님). */}
       {resolveScope(region) !== "domestic" && <EsimAffiliateLinks region={region} links={esimAffiliateLinks(courseEsimSubId(region))} />}

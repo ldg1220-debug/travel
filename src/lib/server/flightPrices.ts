@@ -37,6 +37,14 @@ export interface FlightCard {
   daysAgo: number | null;
   url: string;
   provider: "trip" | "aviasales";
+  /** true 면 사용자가 고른 날짜로 조회한 값, false 면 "최근 검색된 최저가"(날짜는 예시). */
+  selected: boolean;
+}
+
+/** 사용자가 고른 날짜(검증을 마친 값). ret 가 null 이면 편도. */
+export interface FlightDates {
+  depart: string;
+  ret: string | null;
 }
 
 export interface SpecialOffer {
@@ -209,16 +217,19 @@ async function cached<T>(key: string, load: () => Promise<{ value: T | null; cac
 }
 
 /** 도시 → 왕복 최저가. 코드 표에 없거나 데이터 없음·실패면 null. */
-export async function getLowestFare(city: string): Promise<(LowestFare & { originCode: string; originLabel: string; destCode: string }) | null> {
+export async function getLowestFare(city: string, dates?: FlightDates | null): Promise<(LowestFare & { originCode: string; originLabel: string; destCode: string }) | null> {
   const c = flightCityFor(city);
   if (!c || !process.env.TP_API_TOKEN) return null;
   const origin = flightOriginFor(c);
-  const fare = await cached<LowestFare>(`${origin.code}-${c.code}`, async () => {
+  // 날짜를 고르면 (도시+날짜) 키로 같은 6시간 캐시를 쓴다.
+  const key = dates ? `${origin.code}-${c.code}-${dates.depart}-${dates.ret ?? "ow"}` : `${origin.code}-${c.code}`;
+  const fare = await cached<LowestFare>(key, async () => {
     const json = await apiGet("prices_for_dates", {
       origin: origin.code,
       destination: c.code,
       currency: "krw",
-      one_way: "false",
+      one_way: dates && !dates.ret ? "true" : "false",
+      ...(dates ? { departure_at: dates.depart, ...(dates.ret ? { return_at: dates.ret } : {}) } : {}),
       sorting: "price",
       limit: "10",
       unique: "false",
@@ -232,8 +243,8 @@ export async function getLowestFare(city: string): Promise<(LowestFare & { origi
 }
 
 /** 화면에 쓰는 카드 — 가격 + 제휴 링크. */
-export async function getFlightCard(city: string, subIdSurface: "course" | "planner" = "course"): Promise<FlightCard | null> {
-  const f = await getLowestFare(city);
+export async function getFlightCard(city: string, subIdSurface: "course" | "planner" = "course", dates?: FlightDates | null): Promise<FlightCard | null> {
+  const f = await getLowestFare(city, dates);
   if (!f) return null;
   const link = buildFlightLink({
     originCode: f.originCode,
@@ -245,7 +256,7 @@ export async function getFlightCard(city: string, subIdSurface: "course" | "plan
   });
   const found = f.foundAt ? Date.parse(f.foundAt) : NaN;
   const daysAgo = Number.isFinite(found) ? Math.max(0, Math.floor((Date.now() - found) / 86_400_000)) : null;
-  return { city, fromLabel: f.originLabel, price: f.price, departDate: f.departDate, returnDate: f.returnDate, transfers: f.transfers, daysAgo, url: link.url, provider: link.provider };
+  return { city, fromLabel: f.originLabel, price: f.price, departDate: f.departDate, returnDate: f.returnDate, transfers: f.transfers, daysAgo, url: link.url, provider: link.provider, selected: Boolean(dates) };
 }
 
 /** 이번 주 항공 특가(출발 인천) — 색인 코스 도시만 최대 6개. */

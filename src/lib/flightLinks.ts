@@ -5,9 +5,16 @@ import { tripComAffiliateUrl } from "./tripComAffiliate";
 export const FLIGHT_USE_TRIPCOM_DIRECT = true;
 
 /**
+ * Trip.com 항공 검색 대상 경로 — 한 곳에서만 정한다. 동근님이 제휴 플랫폼에서 만든 `https://kr.trip.com/flights/?Allianceid=…` 가 열리는 것을 확인했다.
+ * `showfarefirst` 경로 동작을 동근님이 확인하면 Cowork 가 이 상수만 바꾸는 후속 지시를 낸다 — 그 전에는 바꾸지 않는다.
+ */
+export const TRIP_FLIGHT_SEARCH_URL = "https://kr.trip.com/flights/";
+
+
+/**
  * 항공권 검색 버튼 링크 — Trip.com 항공 검색 결과(출발·도착·날짜 채움)를 기존 tp.media 형식으로 감싼다.
  * Trip.com campaign_id 가 없으면 Aviasales 응답 `link`(상대경로)에 marker 를 붙인 파트너 링크로 대체한다.
- * ⚠️ Trip.com 항공 검색 URL 파라미터는 공개 문서가 없어 알려진 형식(`/flights/showfare`)을 썼다 — 배포 후 실측 필요.
+ * `showfare` 경로는 404 였다(2026-12-01 실측) — 열리는 것이 확인된 `/flights/` 하나만 쓴다.
  */
 export interface FlightLinkInput {
   originCode: string;
@@ -25,7 +32,6 @@ export function buildFlightLink(i: FlightLinkInput, env: TpEnv = readTpEnv()): {
   if (FLIGHT_USE_TRIPCOM_DIRECT && !i.forceAviasales) {
     const sub1 = `${i.subId.replace(/^tradule_/, "").replace(/_[^_]*$/, "")}_${i.destCode}`;
     const q = new URLSearchParams({ dcity: i.originCode.toLowerCase(), acity: i.destCode.toLowerCase() });
-    let target = "https://kr.trip.com/flights/";
     if (i.departDate) {
       q.set("ddate", i.departDate);
       q.set("triptype", i.returnDate ? "rt" : "ow");
@@ -34,9 +40,8 @@ export function buildFlightLink(i: FlightLinkInput, env: TpEnv = readTpEnv()): {
       q.set("locale", "ko-KR");
       q.set("curr", "KRW");
       if (i.returnDate) q.set("rdate", i.returnDate);
-      target = "https://kr.trip.com/flights/showfare";
     }
-    return { url: tripComAffiliateUrl(`${target}?${q.toString()}`, sub1), provider: "trip" };
+    return { url: tripComAffiliateUrl(`${TRIP_FLIGHT_SEARCH_URL}?${q.toString()}`, sub1), provider: "trip" };
   }
   if (env.campaign.trip && !i.forceAviasales) {
     const q = new URLSearchParams({
@@ -50,7 +55,7 @@ export function buildFlightLink(i: FlightLinkInput, env: TpEnv = readTpEnv()): {
       curr: "KRW",
     });
     if (i.returnDate) q.set("rdate", i.returnDate);
-    const target = `https://kr.trip.com/flights/showfare?${q.toString()}`;
+    const target = `${TRIP_FLIGHT_SEARCH_URL}?${q.toString()}`;
     const p = new URLSearchParams({ marker: env.marker, trs: env.trs, campaign_id: env.campaign.trip });
     if (env.program.trip) p.set("p", env.program.trip);
     p.set("sub_id", i.subId);

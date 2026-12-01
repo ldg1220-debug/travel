@@ -43,6 +43,7 @@ import { CordixIcon } from "@/components/icons/CordixIcon";
 import { AffiliateDisclosureNote } from "@/components/AffiliateDisclosureNote";
 import { bookingProviders, hasAffiliateLink } from "@/lib/affiliates";
 import { PlannerFlightSection } from "@/components/PlannerFlightSection";
+import { planFlightDates } from "@/lib/flightDates";
 import { PlannerEsimSection } from "@/components/PlannerEsimSection";
 import { resolveLodgingCity, lodgingAffiliateProviders, mergeLodgingProviders, nextIsoDate, stayDatesFromItems } from "@/lib/lodgingAffiliate";
 import { Badge } from "@/components/ui/badge";
@@ -234,6 +235,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
   const lodgingCity = resolveLodgingCity({ viewerMode: viewerModeActive, viewerTitle: viewerPlanTitle, currentCity }) ?? "";
   const setActiveDate = useItineraryStore((s) => s.setActiveDate);
   const items = useItineraryStore((s) => s.items);
+  const flightPlanDates = useMemo(() => planFlightDates(items, todayISODate()), [items]);
   const isHourTaken = useItineraryStore((s) => s.isHourTaken);
   const hasConflictStore = useItineraryStore((s) => s.hasConflict);
   const addItem = useItineraryStore((s) => s.addItem);
@@ -2638,7 +2640,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
               )}
 
               {/* 해외 계획만 — 숙소 CTA 아래 데이터 eSIM(각 사 홈페이지). 국내·도시 미정은 렌더 안 함. */}
-              {!monthViewOpen && <PlannerFlightSection city={lodgingCity} />}
+              {!monthViewOpen && <PlannerFlightSection city={lodgingCity} defaultDepart={flightPlanDates?.depart} defaultReturn={flightPlanDates?.ret} />}
               {!monthViewOpen && <PlannerEsimSection city={lodgingCity} />}
 
               {monthViewOpen ? (
