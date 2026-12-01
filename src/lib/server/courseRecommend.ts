@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { chooseGuardedMask, settleGuarded } from "./mapsBudget";
 import { PLACES_CONTENT_TTL_MS } from "./placesRetention";
 import { THEMEPARK_LUNCH_NOTE, HOCANCE_REST_NOTE, THEMEPARK_NONE_NOTICE, HOCANCE_NO_ANCHOR_NOTICE } from "@/lib/courseThemeNotices";
-import { regionSelfNames } from "@/lib/discoverData";
+import { regionSelfNames, styleForRegion } from "@/lib/discoverData";
 import { colorForId } from "@/lib/placeStyle";
 import { pool } from "@/lib/server/db";
 import { REQUIRED_LANDMARK_NAMES, matchesLandmarkName } from "@/lib/requiredLandmarkNames";
@@ -1735,6 +1735,61 @@ export function filterLiveOverseasCandidates(places: Place[], slot: RecommendSlo
   if (slot.category !== "restaurant" && slot.category !== "cafe") return places;
   const dropCafe = Boolean(slot.meal) && !slot.keyword.includes("카페");
   return places.filter((p) => !isKoreanRestaurant(p) && !(dropCafe && isCafeLikePlace(p)));
+}
+
+/**
+ * 도시 밖 장소 판정(해외 실시간 코스) — 주소(이미 받은 formattedAddress, ko)에 요청 지역의 이름이 없고 다른 "○○시/市"가 있으면 도시 밖이다
+ * (도쿄 요청의 "가나가와현 요코하마시"). 주소가 없거나 시 단위 표기가 없으면 판단하지 않는다(제외 안 함). 휴양형 지역은 주소에 지역명이 안 나오는 경우가 많아 대상이 아니다.
+ */
+export function isOutsideRequestedCity(p: { address?: string }, region: string): boolean {
+  const address = p.address?.trim();
+  if (!address || styleForRegion(region) !== "city") return false;
+  const compactAddr = normalizeAreaName(address);
+  const names = regionSelfNames(region).map(normalizeAreaName).filter((n) => n.length >= 2);
+  if (names.some((n) => compactAddr.includes(n))) return false;
+  return /[가-힣A-Za-z぀-ヿ一-鿿]{2,}시(?=[\s,]|$)|[぀-ヿ一-鿿]{2,}市/.test(address);
+}
+
+/** 칸 이름이 장소의 성격(야경·노을·온천)을 약속하는 칸인가 → 맞는 장소 단서(이름·영문·원어명·유형). */
+const SLOT_FIT_CLUES: Record<string, RegExp> = {
+  night: /야경|전망|타워|스카이|다리|대교|항|베이|조명|일루미|밤|night|observ|tower|sky|bridge|bay|harbo|illumin|light|bar|club|夜景|展望|タワー|橋|ベイ|ライトアップ|夜/i,
+  sunset: /노을|일몰|해변|해수욕장|비치|전망|타워|다리|대교|항|강변|호수|호숫가|베이|부두|sunset|beach|observ|tower|bridge|bay|harbo|pier|river|lake|waterfront|park_beach|海|浜|展望|夕|橋|湖/i,
+  town: /온천|온센|족욕|스파|탕|유노|湯|温泉|足湯|onsen|hot.?spring|\bspa\b|bath|foot ?bath/i,
+};
+
+/**
+ * 이 장소가 그 칸 이름에 맞는가 — 야경(night)·노을(sunset)·온천 거리(town) 칸만 본다. 다른 칸은 항상 true.
+ * 야경은 도톤보리처럼 사전에 올린 야경 명소도 맞는 것으로 본다. 단서는 이미 받은 이름·원어명·유형만 쓴다(새 Google 필드 없음).
+ */
+export function placeFitsSlot(p: { name: string; nativeName?: string; category?: string }, slotKey: string, region = ""): boolean {
+  const clue = SLOT_FIT_CLUES[slotKey];
+  if (!clue) return true;
+  if (slotKey === "night" && region && isNightViewLandmark(region, p.name)) return true;
+  if (slotKey === "night" && /도톤보리|道頓堀|dotonbori|dōtonbori/i.test(`${p.name} ${p.nativeName ?? ""}`)) return true;
+  return clue.test(`${p.name} ${p.nativeName ?? ""} ${p.category ?? ""}`);
+}
+
+/** 온천 거리 산책 칸 후보 정리 — 온천·족욕 단서 없는 공원·정원 등은 뺀다(맞는 후보가 없으면 그 칸은 기존 빈 칸 처리). */
+export function filterOnsenTownCandidates(places: Place[]): Place[] {
+  return places.filter((p) => placeFitsSlot(p, "town"));
+}
+
+export const GENERIC_SLOT_LABEL = "추천 명소";
+
+/**
+ * 칸에 안 맞는 장소가 폴백으로 들어왔을 때 칸 이름을 일반 이름으로 바꾸고, 칸 이름을 끌어다 쓴 추천 이유는 걷어낸다.
+ * 이름 변경(비우기 대신) — 칸을 비우면 하루가 얇아지고, 장소 자체는 근처 명소로 문제가 없기 때문이다.
+ */
+export function adaptSlotToPlace(
+  place: { name: string; nativeName?: string; category?: string },
+  slot: { key: string; label: string; keyword?: string },
+  reason: string | undefined,
+  region = "",
+): { label: string; reason: string | undefined } {
+  if (placeFitsSlot(place, slot.key, region)) return { label: slot.label, reason };
+  const words = [slot.label, slot.keyword ?? ""].flatMap((w) => w.split(/\s+/)).filter((w) => w.length >= 2);
+  const quotesSlot = reason ? words.some((w) => reason.includes(w)) : false;
+  return { label: GENERIC_SLOT_LABEL, reason: quotesSlot || !reason ? "근처 인기 명소" : reason };
 }
 
 /** 호캉스 — 특정 호텔·리조트·료칸을 코스 칸에 넣지 않는다(숙소는 검색·목록 링크로만). 호텔 안 스파·식당처럼 이름에 숙소 표지가 있는 후보를 뺀다. */

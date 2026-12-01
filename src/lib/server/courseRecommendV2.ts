@@ -28,6 +28,9 @@ import {
   usesOverseasThemeSlots,
   OVERSEAS_THEME_SLOTS,
   filterLiveOverseasCandidates,
+  filterOnsenTownCandidates,
+  isOutsideRequestedCity,
+  adaptSlotToPlace,
   dedupeSameTypePicks,
   isLargeFacility,
   filterHocanceCandidates,
@@ -249,14 +252,16 @@ function resolveIn(raw: Place[], id: string): RouteCandidate | undefined {
   return p ? { id: p.id, name: p.name, lat: p.lat, lng: p.lng, taste: 0 } : undefined;
 }
 
-function toFinalStop(place: Place, slot: RecommendSlot, taste: RouteCandidate): FinalStop {
+function toFinalStop(place: Place, slot: RecommendSlot, taste: RouteCandidate, adaptRegion?: string): FinalStop {
+  // 해외 실시간 코스 — 폴백으로 칸 이름과 안 맞는 장소가 오면 칸 이름을 일반 이름으로(칸 이름을 끌어다 쓴 이유도 걷어냄).
+  const { label, reason } = adaptRegion != null ? adaptSlotToPlace(place, slot, taste.reason, adaptRegion) : { label: slot.label, reason: taste.reason };
   return {
     ...place,
     slotKey: slot.key,
-    slotLabel: slot.label,
+    slotLabel: label,
     hour: slot.hour,
     meal: Boolean(slot.meal),
-    ...(taste.reason ? { reason: taste.reason } : {}),
+    ...(reason ? { reason } : {}),
   };
 }
 
@@ -460,6 +465,10 @@ export async function generateCourseV2(
       if (options.excludeLargeFacilities) raw = raw.filter((p) => !isLargeFacility(p));
       // 해외 실시간 코스 — 한식당·한국 술집(·식사 슬롯의 카페)을 후보 단계에서 뺀다. 풀이 비면 그 칸은 아래 기존 빈 칸 처리.
       if (liveOverseas) raw = filterLiveOverseasCandidates(raw, slot);
+      // 해외 실시간 코스 — 주소의 도시가 요청 도시와 다른 장소(도쿄 요청의 요코하마)는 반경 안이어도 뺀다. 이미 받은 주소만 쓴다.
+      if (liveOverseas) raw = raw.filter((p) => !isOutsideRequestedCity(p, city));
+      // 온천 거리 산책 칸 — 온천·족욕 단서 없는 공원·정원은 뺀다(후보가 없으면 그 칸은 아래 빈 칸 처리).
+      if (liveOverseas && slot.key === "town") raw = filterOnsenTownCandidates(raw);
       // 테마파크 칸은 종일시설 판정(이름 사전 OR 테마파크 유형+리뷰 기준)을 통과한 곳만 — 수족관·동물원은 isLargeFacility 가 이미 제외한다.
       if (theme === "themepark" && slot.key === "park") raw = raw.filter((p) => isLargeFacility(p));
       // 호캉스 — 특정 호텔·리조트 이름은 코스 칸에 넣지 않는다.
@@ -607,7 +616,7 @@ export async function generateCourseV2(
       emptySlots.push({ slotKey: slot.key, slotLabel: slot.label, hour: slot.hour });
       continue;
     }
-    course.push(toFinalStop(place, slot, picked));
+    course.push(toFinalStop(place, slot, picked, liveOverseas ? city : undefined));
     shownIds.add(picked.id);
   }
 
@@ -716,5 +725,5 @@ export async function rerollSlotV2(courseId: string, slotKey: string, extraExclu
   // 않으면 다음 리롤 요청은 이번 변경을 못 본 채 시작한다.
   await rememberCourse(courseId, course);
 
-  return { stop: toFinalStop(place, slot, next1), source };
+  return { stop: toFinalStop(place, slot, next1, course.liveOverseas ? course.city : undefined), source };
 }
