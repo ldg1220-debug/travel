@@ -112,11 +112,11 @@ export function stripNameSeparator(name: string): string {
   return result.length >= 2 ? result : name;
 }
 
-/** "{한글} ({원문})" — 한글 표기가 원문과 같거나 비었으면 한글(또는 원문)만. */
+/** 표시 이름 — 한글 표기가 있으면 한글만(원문 병기 없음, 원문은 originalName 에 보존). 한글 표기가 2글자 미만이거나 비면 원문. */
 export function formatKoreanDisplay(ko: string | undefined | null, original: string): string {
   const k = (ko ?? "").trim();
-  if (!k || k === original) return original;
-  return `${k} (${original})`;
+  if (k.length < 2) return original;
+  return k;
 }
 
 /** 한글 표기를 만들어야 하는 이름인가 — 한글이 없고, 글자(문자)가 있다. */
