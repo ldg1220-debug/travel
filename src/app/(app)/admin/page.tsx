@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { fetchAdminStats, sendAnnouncement, type AdminStats } from "@/lib/api";
 import { isRootAdmin } from "@/lib/server/rootAdmin";
-import { usageLevel, type UsageLevel } from "@/lib/adminMetrics";
+import { recordedDayCount, usageLevel, type UsageLevel } from "@/lib/adminMetrics";
 import { AdminSubNav } from "@/components/admin/AdminSubNav";
 import { AdminUsersSection } from "@/components/admin/AdminUsersSection";
 import { ANNOUNCEMENT_MAX_LENGTH } from "@/lib/announcement";
@@ -78,6 +78,21 @@ function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString("ko-KR", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+function VisitStatCard({ label, visits, visitors, note }: { label: string; visits: number; visitors: number | null; note?: string }) {
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+      <p className="text-[12px] font-medium text-slate-500">{label}</p>
+      <p className="mt-1 text-[13px] text-slate-500">
+        방문 <b className="text-lg tabular-nums text-slate-900 dark:text-white">{visits.toLocaleString()}</b>
+      </p>
+      <p className="text-[13px] text-slate-500">
+        방문자 <b className="text-lg tabular-nums text-slate-900 dark:text-white">{visitors == null ? "–" : visitors.toLocaleString()}</b>
+      </p>
+      {note && <p className="text-[10px] text-slate-400">{note}</p>}
+    </div>
+  );
+}
+
 function StatCard({ label, value, sub }: { label: string; value: number; sub?: string }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
@@ -111,7 +126,7 @@ function spanNote(windowDays: number, recordedDays: number): string {
   return recordedDays > 0 && recordedDays < windowDays ? ` (${recordedDays}일치)` : "";
 }
 
-function SummaryTile({ title, desc, s }: { title: string; desc: string; s: NonNullable<AdminStats["core"]>["summary"]["humanVisits"] }) {
+function SummaryTile({ title, desc, s, sub }: { title: string; desc: string; s: NonNullable<AdminStats["core"]>["summary"]["humanVisits"]; sub?: string }) {
   let delta: React.ReactNode;
   if (!s.comparable) delta = <span className="text-slate-500">비교 전</span>;
   else if (s.change == null) delta = <span className="text-slate-500">지난 7일 0</span>;
@@ -122,6 +137,7 @@ function SummaryTile({ title, desc, s }: { title: string; desc: string; s: NonNu
     <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
       <p className="text-[12px] font-medium text-slate-500">{title}</p>
       <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">{s.last7.toLocaleString()}</p>
+      {sub && <p className="text-[12px] font-medium text-slate-600 dark:text-slate-300">{sub}</p>}
       <p className="text-[12px]">{delta}</p>
       <p className="mt-1 break-keep text-[12px] leading-snug text-slate-500">{desc}</p>
     </div>
@@ -162,27 +178,38 @@ function Row({ label, cols }: { label: string; cols: (string | number)[] }) {
 /** 핵심 지표 — 사람 방문(로봇 제외)·유입 경로·제휴 클릭·저장 퍼널·Google 무료 사용량. */
 function CoreMetricsSection({ core }: { core: NonNullable<AdminStats["core"]> }) {
   const max = Math.max(1, ...core.humanVisits.trend.map((t) => t.count));
+  const vt = core.humanVisits.visitorTotals;
+  const vStart = core.visitorRecordingStart;
+  const visitorNote = (windowDays: number) => {
+    if (!vStart) return "방문자 기록 전";
+    const days = recordedDayCount(vStart, core.humanVisits.trend[core.humanVisits.trend.length - 1].date);
+    return days < windowDays ? `방문자 ${days}일치` : "";
+  };
+
   return (
     <section>
       <h2 className="mb-2 text-[13px] font-semibold text-slate-500">핵심 지표</h2>
       <p className="-mt-1 mb-2 text-[12px] text-slate-500">최근 7일, 지난 7일과 비교한 숫자예요.</p>
       <div className="mb-2.5 grid grid-cols-3 gap-2">
-        <SummaryTile title="사람 방문 (7일)" desc="트레쥴을 연 사람 수. 많을수록 좋음" s={core.summary.humanVisits} />
+        <SummaryTile title="사람 방문 (7일)" desc="방문 = 탭을 열 때마다 · 방문자 = 같은 사람은 1명. 많을수록 좋음" s={core.summary.humanVisits} sub={vStart ? `방문자 ${core.visitors7.toLocaleString()}` : "방문자 기록 전"} />
         <SummaryTile title="일정 저장 (7일)" desc="코스를 내 일정으로 담아간 수" s={core.summary.planSaved} />
         <SummaryTile title="제휴 클릭 (7일)" desc="숙소·eSIM·입장권·항공권 링크 클릭 합계" s={core.summary.affiliate} />
       </div>
       <div className="space-y-2.5">
-        <CoreCard title="사람 방문 (로봇 제외)" note="트레쥴을 연 사람 수(같은 사람은 하루 1번, 로봇 제외). 커질수록 좋음">
+        <CoreCard title="사람 방문 (로봇 제외)" note="방문 = 탭을 열 때마다(하루 1번) · 방문자 = 같은 사람은 1명(같은 브라우저 기준, 로그인하면 기기 달라도 1명). 로봇 제외. 막대는 방문, 진한 막대는 방문자">
           <div className="grid grid-cols-3 gap-2.5">
-            <StatCard label="오늘" value={core.humanVisits.totals.today} />
-            <StatCard label={`7일${spanNote(7, core.recordedDays)}`} value={core.humanVisits.totals.last7} />
-            <StatCard label={`30일${spanNote(30, core.recordedDays)}`} value={core.humanVisits.totals.last30} />
+            <VisitStatCard label="오늘" visits={core.humanVisits.totals.today} visitors={vStart ? vt.today : null} note={visitorNote(1)} />
+            <VisitStatCard label={`7일${spanNote(7, core.recordedDays)}`} visits={core.humanVisits.totals.last7} visitors={vStart ? vt.last7 : null} note={visitorNote(7)} />
+            <VisitStatCard label={`30일${spanNote(30, core.recordedDays)}`} visits={core.humanVisits.totals.last30} visitors={vStart ? vt.last30 : null} note={visitorNote(30)} />
           </div>
           <div className="mt-3 flex h-20 items-end gap-1">
             {core.humanVisits.trend.map((t) => (
-              <div key={t.date} className="min-w-0 flex-1" title={t.recorded ? `${formatDate(t.date)} · ${t.count}` : `${formatDate(t.date)} · 기록 시작 전`}>
+              <div key={t.date} className="min-w-0 flex-1" title={t.recorded ? `${formatDate(t.date)} · 방문 ${t.count}${t.visitorsRecorded ? ` · 방문자 ${t.visitors}` : ""}` : `${formatDate(t.date)} · 기록 시작 전`}>
                 {t.recorded ? (
-                  <div className="w-full rounded-t bg-brand-600" style={{ height: `${Math.max(3, (t.count / max) * 80)}px` }} />
+                  <div className="relative w-full" style={{ height: `${Math.max(3, (t.count / max) * 80)}px` }}>
+                    <div className="absolute inset-0 rounded-t bg-brand-600/40" />
+                    {t.visitorsRecorded && <div className="absolute inset-x-0 bottom-0 rounded-t bg-brand-600" style={{ height: `${t.count > 0 ? Math.min(100, (t.visitors / t.count) * 100) : 0}%` }} />}
+                  </div>
                 ) : (
                   <div className="w-full rounded-t" style={HATCH_STYLE} />
                 )}

@@ -7,6 +7,7 @@ import { shouldSkipTrackingRequest } from "@/lib/server/trackSource";
 import { isRobotVisit } from "@/lib/robotVisit";
 import { classifyVisit } from "@/lib/botUserAgent";
 import { isVisitLanding, isVisitSource } from "@/lib/visitSource";
+import { sanitizeVisitorId } from "@/lib/visitorId";
 import { FEATURE_EVENT_NAMES, FEATURE_EVENT_SURFACES } from "@/lib/featureEvents";
 
 // 임의 문자열이 그대로 컬럼에 들어가므로(event/surface는 자유 텍스트가
@@ -52,9 +53,11 @@ export const POST = withApiErrorHandling(async (request: NextRequest) => {
     if (isRobotVisit(ua) || classifyVisit(ua, request.headers.get("accept-language"), "page") !== "human") {
       return NextResponse.json({ ok: true });
     }
+    const vid = sanitizeVisitorId(props.vid);
     props = {
       source: isVisitSource(props.source) ? props.source : "other",
       landing: isVisitLanding(props.landing) ? props.landing : "other",
+      ...(vid ? { vid } : {}),
     };
   }
 

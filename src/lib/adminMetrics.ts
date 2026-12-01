@@ -50,3 +50,14 @@ export function recordedDayCount(startKey: string | null, todayKey: string): num
   if (!startKey || startKey > todayKey) return 0;
   return Math.round((Date.parse(todayKey) - Date.parse(startKey)) / 86400_000) + 1;
 }
+
+/** 방문자 구분 키 — 로그인한 사람은 user_id(기기가 달라도 1명), 아니면 vid. 둘 다 없으면 null(방문자 수에서 뺀다). SQL `coalesce(user_id::text, props->>'vid')` 와 같은 규칙. */
+export function visitorKey(row: { userId?: number | null; vid?: string | null }): string | null {
+  if (row.userId != null) return String(row.userId);
+  return row.vid ? row.vid : null;
+}
+
+/** 방문 기록들에서 서로 다른 사람 수(같은 사람 여러 번 → 1). */
+export function countDistinctVisitors(rows: { userId?: number | null; vid?: string | null }[]): number {
+  return new Set(rows.map(visitorKey).filter((k): k is string => k != null)).size;
+}
