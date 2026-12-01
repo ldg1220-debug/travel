@@ -1752,8 +1752,8 @@ export function isOutsideRequestedCity(p: { address?: string }, region: string):
 
 /** 칸 이름이 장소의 성격(야경·노을·온천)을 약속하는 칸인가 → 맞는 장소 단서(이름·영문·원어명·유형). */
 const SLOT_FIT_CLUES: Record<string, RegExp> = {
-  night: /야경|전망|타워|스카이|다리|대교|항|베이|조명|일루미|밤|night|observ|tower|sky|bridge|bay|harbo|illumin|light|bar|club|夜景|展望|タワー|橋|ベイ|ライトアップ|夜/i,
-  sunset: /노을|일몰|해변|해수욕장|비치|전망|타워|다리|대교|항|강변|호수|호숫가|베이|부두|sunset|beach|observ|tower|bridge|bay|harbo|pier|river|lake|waterfront|park_beach|海|浜|展望|夕|橋|湖/i,
+  night: /야경|전망|타워|스카이|다리|대교|브리지|하버|포트|항|베이|조명|일루미|밤|night|observ|tower|sky|bridge|bay|harbo|illumin|light|bar|club|夜景|展望|タワー|橋|ベイ|ライトアップ|夜/i,
+  sunset: /노을|일몰|해변|해수욕장|비치|전망|타워|스카이|다리|대교|브리지|하버|포트|항|강변|호수|호숫가|베이|부두|sunset|beach|observ|tower|bridge|bay|harbo|pier|river|lake|waterfront|park_beach|海|浜|展望|夕|橋|湖/i,
   town: /온천|온센|족욕|스파|탕|유노|湯|温泉|足湯|onsen|hot.?spring|\bspa\b|bath|foot ?bath/i,
 };
 
@@ -1769,9 +1769,13 @@ export function placeFitsSlot(p: { name: string; nativeName?: string; category?:
   return clue.test(`${p.name} ${p.nativeName ?? ""} ${p.category ?? ""}`);
 }
 
-/** 온천 거리 산책 칸 후보 정리 — 온천·족욕 단서 없는 공원·정원 등은 뺀다(맞는 후보가 없으면 그 칸은 기존 빈 칸 처리). */
+/**
+ * 온천 거리 산책 칸 후보 정리 — 온천·족욕 단서 있는 후보가 있으면 그것만 남긴다.
+ * 하나도 없으면 칸을 비우지 않고 근처 명소 후보를 그대로 둔다(고르면 adaptSlotToPlace 가 칸 이름을 "추천 명소"로 바꾼다).
+ */
 export function filterOnsenTownCandidates(places: Place[]): Place[] {
-  return places.filter((p) => placeFitsSlot(p, "town"));
+  const fit = places.filter((p) => placeFitsSlot(p, "town"));
+  return fit.length > 0 ? fit : places;
 }
 
 export const GENERIC_SLOT_LABEL = "추천 명소";
