@@ -56,3 +56,17 @@ describe("resolveTripComCity", () => {
     expect(resolveTripComCity(undefined, undefined, "부산광역시 해운대구")).toEqual(TRIP_COM_CITY_IDS["부산"]);
   });
 });
+
+describe("2026-12-01 추가 도시 (홍콩·타이베이·하노이·경주·세부)", () => {
+  it.each([["홍콩", 58], ["타이베이", 617], ["하노이", 286], ["경주", 3675], ["세부", 1239]])("%s → %i", (name, id) => {
+    expect(resolveTripComCity(name, name)?.id).toBe(id);
+  });
+  it("세부는 일반 단어 속에서 오탐하지 않고, 별칭·정확 일치만 매칭", () => {
+    expect(resolveTripComCity("세부 일정 안내")).toBeNull();
+    expect(resolveTripComCity(undefined, undefined, "서울 세부로 12")).toEqual(TRIP_COM_CITY_IDS["서울"]);
+    expect(resolveTripComCity("세부시티")?.id).toBe(1239);
+  });
+  it("기존 도시 결과 불변", () => {
+    expect(resolveTripComCity("방콕")?.id).toBe(359);
+  });
+});
