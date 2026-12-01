@@ -1,5 +1,5 @@
 import { pool } from "./db";
-import { formatKoreanDisplay, needsKoreanName, stripNameTail } from "@/lib/placeDisplayName";
+import { formatKoreanDisplay, knownKoreanName, needsKoreanName, stripNameTail } from "@/lib/placeDisplayName";
 import { isLiveGooglePlaceId } from "./courseBrief";
 import type { CourseBriefSpot } from "./courseBrief";
 
@@ -116,8 +116,9 @@ export async function applyDisplayNamesReadOnly<T extends { spots: CourseBriefSp
  * 실시간 코스(AI 코스 만들기) 응답의 장소 이름 정리 — 작업지시서 2026-12-01 §1-5. 홈 인기 코스와 같은 규칙(꼬리 정리 + 저장된 한글 표기 병기)이되
  * 읽기만 한다: 저장분(place_display_names)이 없으면 꼬리 정리만 하고, LLM·Google 호출·저장(insert)은 없다. 바뀐 이름은 원문을 originalName 에 둔다.
  */
-export async function applyDisplayNamesToStops<T extends { name: string; placeId?: string; originalName?: string }>(stops: T[]): Promise<T[]> {
+export async function applyDisplayNamesToStops<T extends { name: string; placeId?: string; originalName?: string; nativeName?: string }>(stops: T[]): Promise<T[]> {
   const ids = [...new Set(stops.filter((s) => s.placeId && isLiveGooglePlaceId(s.placeId) && needsKoreanName(stripNameTail(s.name))).map((s) => s.placeId as string))];
   const saved = await loadSaved(ids);
-  return stops.map((s) => displaySpot(s, s.placeId ? saved.get(s.placeId) : undefined));
+  // 저장분이 없으면 이미 받은 원어명·확인된 표기 사전으로 — 둘 다 없으면 원문 유지.
+  return stops.map((s) => displaySpot(s, (s.placeId ? saved.get(s.placeId) : undefined) ?? knownKoreanName(stripNameTail(s.name), s.nativeName)));
 }

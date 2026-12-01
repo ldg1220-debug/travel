@@ -111,3 +111,17 @@ export function formatKoreanDisplay(ko: string | undefined | null, original: str
 export function needsKoreanName(name: string): boolean {
   return !hasHangul(name) && /\p{L}/u.test(name);
 }
+
+/**
+ * 이미 아는 표기로 만든 한글 이름 — 새 호출 없이, 확실한 것만.
+ *  1) 원어명(nativeName)에 한글이 있으면 그것(영문 name 일 때).
+ *  2) 확인된 표기 사전(공식 원어명이 분명한 곳만). 억지 음역은 하지 않는다 — 없으면 undefined(원문 유지).
+ */
+const KNOWN_KOREAN_NAMES: Record<string, string> = {
+  "hakata natural onsen yaoji no yu": "하카타 천연온천 야오지노유", // 博多天然温泉 やおじの湯
+};
+export function knownKoreanName(name: string, nativeName?: string): string | undefined {
+  if (!needsKoreanName(name)) return undefined;
+  if (nativeName && hasHangul(nativeName)) return nativeName.trim();
+  return KNOWN_KOREAN_NAMES[name.trim().toLowerCase()];
+}

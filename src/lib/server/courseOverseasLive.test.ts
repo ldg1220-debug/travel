@@ -255,9 +255,30 @@ describe("칸과 안 맞는 장소 · 도시 밖 장소", () => {
     expect(isOutsideRequestedCity({ address: "일본 〒111-0032 도쿄도 다이토구 아사쿠사 2-3-1" }, "도쿄")).toBe(false);
     expect(isOutsideRequestedCity({ address: undefined }, "도쿄")).toBe(false);
   });
-  it("오호리 공원은 온천 거리 칸 후보에서 빠지고 온천은 남는다", async () => {
+  it("오호리 공원은 온천 거리 칸 후보에서 빠지고 온천은 남는다(온천이 있을 때)", async () => {
     const { filterOnsenTownCandidates } = await import("./courseRecommend");
     const out = filterOnsenTownCandidates([place({ id: "a", name: "오호리 공원", category: "park" }), place({ id: "b", name: "Hakata Natural Onsen Yaoji no Yu", category: "spa" })]);
     expect(out.map((p) => p.id)).toEqual(["b"]);
+  });
+  it("온천 후보가 하나도 없으면 칸을 비우지 않고 근처 명소로 채우며 칸 이름은 추천 명소", async () => {
+    const { filterOnsenTownCandidates, adaptSlotToPlace, GENERIC_SLOT_LABEL } = await import("./courseRecommend");
+    const ohori = place({ id: "a", name: "오호리 공원", category: "park" });
+    const out = filterOnsenTownCandidates([ohori]);
+    expect(out.map((p) => p.id)).toEqual(["a"]);
+    const adapted = adaptSlotToPlace(out[0], { key: "town", label: "온천 거리 산책", keyword: "온천 거리" }, "온천 거리 산책하기 좋아요", "후쿠오카");
+    expect(adapted.label).toBe(GENERIC_SLOT_LABEL);
+    expect(adapted.reason).toBe("근처 인기 명소");
+  });
+  it("덴포산 하버 빌리지는 노을 칸에 맞는다", async () => {
+    const { placeFitsSlot } = await import("./courseRecommend");
+    expect(placeFitsSlot({ name: "덴포산 하버 빌리지", category: "tourist_attraction" }, "sunset", "오사카")).toBe(true);
+  });
+  it("영문뿐인 온천 이름은 확인된 표기로 한글 병기, 모르는 이름은 원문 유지", async () => {
+    const [a, b] = await applyDisplayNamesToStops<{ name: string; placeId: string; originalName?: string }>([
+      { name: "Hakata Natural Onsen Yaoji no Yu", placeId: "local-1" },
+      { name: "Chisou Uosa", placeId: "local-2" },
+    ]);
+    expect(a.name).toBe("하카타 천연온천 야오지노유 (Hakata Natural Onsen Yaoji no Yu)");
+    expect(b.name).toBe("Chisou Uosa");
   });
 });
