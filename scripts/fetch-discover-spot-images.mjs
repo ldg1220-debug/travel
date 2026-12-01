@@ -57,6 +57,17 @@ const SEARCH_QUERIES = {
   "o-es2": "Park Guell",
   "o-us4": "Golden Gate Bridge",
   // 제외(2026-11-24 육안 확인에서 대표성 부족): d-f7 o-f4 o-t11 o-us3 — 검색어를 구체화한 뒤 다시 추가할 것
+  // 2026-12-01 지금 뜨는 장소 사진 채우기(#562) — 거리·풍경 위주 검색어. 못 찾으면 카드가 대체 칸을 그린다.
+  // 육안 확인 후 제외(허용 라이선스 사진이 없거나 그 장소로 알아보기 어려움): d-t1 d-t5 d-t9 d-t14 d-t15 d-f7 o-t2 o-t3(목록 제외 스팟) o-t11
+  "d-t2": "Seongsu-dong Seoul",
+  "d-t3": "Haeundae Blue Line Park",
+  "d-t4": "Ikseon-dong hanok street",
+  "d-t6": "Gyeongju World amusement park",
+  "d-t7": "Anmok Beach Gangneung",
+  "d-t10": "Abai Village Sokcho",
+  "d-t16": "Jungmun Saekdal Beach",
+  "o-t4": "Canal City Hakata",
+  "o-t10": "Nakasu yatai Fukuoka",
   "o-us5": "Fisherman's Wharf San Francisco",
 };
 

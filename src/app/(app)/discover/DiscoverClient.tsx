@@ -1870,50 +1870,54 @@ export function SpotCard({
       onClick={onOpenDetail}
       className="group cursor-pointer overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-200"
     >
-      {hasPhoto ? (
-        <div className="relative h-28 bg-slate-100">
-          {/* eslint-disable-next-line @next/next/no-img-element -- 고정 정적 파일 또는 live 스팟의 redirect proxy; see LivePlaceCard */}
-          <img
-            src={photoSrc ?? undefined}
-            alt={spot.name}
-            loading="lazy"
-            onError={() => setPhotoFailed(true)}
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-          {credit && (
-            <a
-              href={credit.sourceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              title={`사진: ${credit.credit} · ${credit.license} (Wikimedia Commons)`}
-              className="absolute bottom-1 right-1 max-w-[70%] truncate rounded bg-black/40 px-1 py-px text-[8px] leading-tight text-white/90 backdrop-blur-sm"
-            >
-              {credit.credit} · {credit.license}
-            </a>
-          )}
-          <div className="absolute right-2 top-2">
-            <Badge className="border-none bg-white/85 text-[10px] font-semibold text-slate-700 backdrop-blur">
-              {spot.tag}
-            </Badge>
-          </div>
-          {rank && (
-            <span className="absolute left-2 top-2 flex h-6 w-6 items-center justify-center rounded-lg bg-black/30 text-xs font-bold text-white backdrop-blur">
-              {rank}
-            </span>
-          )}
-          <span className="absolute -bottom-4 left-3 flex h-10 w-10 items-center justify-center rounded-xl border-2 border-white bg-white text-slate-700 shadow-md">
-            <Icon size={18} />
-          </span>
-        </div>
-      ) : null}
-      <div className={hasPhoto ? "px-3 pb-3 pt-6" : "px-3 py-3"}>
-        {!hasPhoto && (
-          <div className="mb-1.5 flex items-center gap-1.5">
-            {rank && <span className="text-xs font-bold text-slate-500">{rank}</span>}
-            <Badge className="border-none bg-slate-100 text-[10px] font-semibold text-slate-700">{spot.tag}</Badge>
-          </div>
+      {/* 사진이 없어도 같은 h-28 칸을 그려 한 줄 카드 높이를 맞춘다(이미지 요청 없음, #562). */}
+      <div
+        data-testid={hasPhoto ? "spot-photo" : "spot-photo-placeholder"}
+        className={`relative h-28 ${hasPhoto ? "bg-slate-100" : "bg-slate-100/80"}`}
+      >
+        {hasPhoto && (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element -- 고정 정적 파일 또는 live 스팟의 redirect proxy; see LivePlaceCard */}
+            <img
+              src={photoSrc ?? undefined}
+              alt={spot.name}
+              loading="lazy"
+              onError={() => setPhotoFailed(true)}
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+            {credit && (
+              <a
+                href={credit.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                title={`사진: ${credit.credit} · ${credit.license} (Wikimedia Commons)`}
+                className="absolute bottom-1 right-1 max-w-[70%] truncate rounded bg-black/40 px-1 py-px text-[8px] leading-tight text-white/90 backdrop-blur-sm"
+              >
+                {credit.credit} · {credit.license}
+              </a>
+            )}
+          </>
         )}
+        <div className="absolute right-2 top-2">
+          <Badge className="border-none bg-white/85 text-[10px] font-semibold text-slate-700 backdrop-blur">
+            {spot.tag}
+          </Badge>
+        </div>
+        {rank && (
+          <span
+            className={`absolute left-2 top-2 flex h-6 w-6 items-center justify-center rounded-lg text-xs font-bold backdrop-blur ${
+              hasPhoto ? "bg-black/30 text-white" : "bg-slate-200 text-slate-600"
+            }`}
+          >
+            {rank}
+          </span>
+        )}
+        <span className="absolute -bottom-4 left-3 flex h-10 w-10 items-center justify-center rounded-xl border-2 border-white bg-white text-slate-700 shadow-md">
+          <Icon size={18} />
+        </span>
+      </div>
+      <div className="px-3 pb-3 pt-6">
         <p className="truncate text-sm font-bold text-slate-900">{spot.name}</p>
         <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
           <CordixIcon name="pin" size={11} /> {spot.region}
