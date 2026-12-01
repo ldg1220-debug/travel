@@ -254,7 +254,7 @@ const DOMESTIC: DiscoverBundle = {
       stops: [
         { time: "11:00", name: "애월 카페거리", lat: 33.4623, lng: 126.3096 },
         { time: "14:00", name: "협재해수욕장", lat: 33.3937, lng: 126.2394 },
-        { time: "18:30", name: "곽지 노을 스팟", lat: 33.4498, lng: 126.2989 },
+        { time: "18:30", name: "곽지해수욕장", lat: 33.4498, lng: 126.2989 },
       ],
     },
     {
@@ -1652,6 +1652,29 @@ function queryTokens(query: string): string[] {
  */
 export function isPlaceholderSpot(spot: DiscoverSpot): boolean {
   return spot.id.startsWith("d-gen") || spot.id.startsWith("o-gen");
+}
+
+/**
+ * 실제 가게/장소명이 아니라 설명형으로 지어진 이름 — 실존 확인이 안 돼
+ * 이름을 교체하지 않고 큐레이션 미리보기·전체보기에서만 숨긴다
+ * (검색·카테고리 결과에는 그대로 나온다).
+ */
+const GENERIC_NAME_SPOT_IDS = new Set(["d-f8", "d-f9", "o-f5", "o-f8"]);
+
+export function isGenericNameSpot(spot: DiscoverSpot): boolean {
+  return GENERIC_NAME_SPOT_IDS.has(spot.id);
+}
+
+/**
+ * "지금 뜨는 장소"/"꾸준히 사랑받는 명소" 미리보기·전체보기 후보 필터.
+ * 템플릿·설명형 이름 스팟과 `음식점` 태그를 뺀다(섹션 제목이 "명소"인데
+ * 식당이 대표로 나오던 문제). 카페거리·시장·포차거리 같은 거리/구역
+ * 스팟은 음식점 태그가 아니라 유지된다. 숙소 제외는 호출부(isLodging).
+ * keepFood: 라이브 검색 지역은 "도시 검색 결과 전체"라 음식점도 유지.
+ */
+export function isLandmarkCandidate(spot: DiscoverSpot, keepFood = false): boolean {
+  if (isPlaceholderSpot(spot) || isGenericNameSpot(spot)) return false;
+  return keepFood || spot.tag !== "음식점";
 }
 
 export function spotMatches(spot: DiscoverSpot, query: string): boolean {

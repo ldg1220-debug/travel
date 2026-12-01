@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   allSpots,
   flatRegions,
+  isGenericNameSpot,
+  isLandmarkCandidate,
   isPlaceholderSpot,
   OVERSEAS_LOCALITY_NAMES,
   parseSearchQuery,
@@ -351,5 +353,33 @@ describe("regionSelfNames — 지역 자체를 가리키는 이름들", () => {
     for (const region of RESORT_REGIONS) {
       expect(regionSelfNames(region).length, region).toBeGreaterThanOrEqual(2);
     }
+  });
+});
+
+describe("명소 미리보기 후보 (음식점·설명형 이름 제외)", () => {
+  for (const scope of ["domestic", "overseas"] as const) {
+    it(`${scope}: 후보에 음식점·설명형 스팟이 없다`, () => {
+      const candidates = allSpots(scope).filter((s) => isLandmarkCandidate(s));
+      expect(candidates.length).toBeGreaterThan(0);
+      expect(candidates.filter((s) => s.tag === "음식점")).toEqual([]);
+      expect(candidates.filter(isGenericNameSpot)).toEqual([]);
+    });
+
+    it(`${scope}: 음식점 스팟은 전체 목록(검색·칩용)에는 그대로 있다`, () => {
+      expect(allSpots(scope).some((s) => s.tag === "음식점")).toBe(true);
+    });
+  }
+
+  it("설명형 이름 4곳이 모두 숨김 대상이다", () => {
+    const ids = ["d-f8", "d-f9", "o-f5", "o-f8"];
+    const found = (["domestic", "overseas"] as const).flatMap((sc) => allSpots(sc)).filter((s) => ids.includes(s.id));
+    expect(found.map((s) => s.id).sort()).toEqual([...ids].sort());
+    expect(found.every(isGenericNameSpot)).toBe(true);
+  });
+
+  it("keepFood(라이브 지역)면 음식점은 유지하되 설명형은 계속 숨긴다", () => {
+    const spots = allSpots("domestic");
+    expect(spots.some((s) => s.tag === "음식점" && isLandmarkCandidate(s, true))).toBe(true);
+    expect(spots.filter(isGenericNameSpot).some((s) => isLandmarkCandidate(s, true))).toBe(false);
   });
 });
