@@ -148,3 +148,13 @@ describe("코스 계획 source · course_plan_view (2026-11-30)", () => {
     expect(FEATURE_EVENT_NAMES).toContain("course_plan_view");
   });
 });
+
+describe("관리자 기능 사용 표 라벨 (2026-12-01)", () => {
+  it("모든 이벤트에 한글 라벨이 있다(영어 이름이 그대로 보이지 않게)", async () => {
+    const { FEATURE_EVENT_LABELS } = await import("./featureEventLabels");
+    for (const name of FEATURE_EVENT_NAMES) {
+      expect(FEATURE_EVENT_LABELS[name], name).toBeTruthy();
+      expect(FEATURE_EVENT_LABELS[name], name).not.toBe(name);
+    }
+  });
+});

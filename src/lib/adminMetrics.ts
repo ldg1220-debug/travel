@@ -38,3 +38,15 @@ export function recentKstDays(n: number, now = new Date()): string[] {
   for (let i = n - 1; i >= 0; i--) out.push(kstDayKey(new Date(now.getTime() - i * 86400_000)));
   return out;
 }
+
+/** 지난 기간 대비 증감 % — 이전 값이 0 이면 null(계산 불가). */
+export function changePercent(current: number, previous: number): number | null {
+  if (!(previous > 0)) return null;
+  return Math.round(((current - previous) / previous) * 100);
+}
+
+/** 기록 시작일(KST 키)부터 오늘까지 기록된 날 수(오늘 포함). 기록이 없으면 0. */
+export function recordedDayCount(startKey: string | null, todayKey: string): number {
+  if (!startKey || startKey > todayKey) return 0;
+  return Math.round((Date.parse(todayKey) - Date.parse(startKey)) / 86400_000) + 1;
+}

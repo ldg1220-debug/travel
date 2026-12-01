@@ -1,7 +1,7 @@
 import { pool } from "./db";
 import { AFFILIATE_CLICK_EVENTS } from "./affiliateClickStats";
 import { formatKst, getMapsUsage, nextQuotaResetAt, ptDateString, type MapsSku } from "./mapsBudget";
-import { buildFunnel, kstDayKey, recentKstDays, type FunnelStep } from "@/lib/adminMetrics";
+import { buildFunnel, changePercent, kstDayKey, recentKstDays, recordedDayCount, type FunnelStep } from "@/lib/adminMetrics";
 import { VISIT_LANDINGS, VISIT_SOURCES } from "@/lib/visitSource";
 
 export const HUMAN_TREND_DAYS = 14;
@@ -16,7 +16,13 @@ export interface Windowed {
 
 export interface AdminCoreMetrics {
   /** 사람 방문(로봇 제외) — feature_events.site_visit. 날짜는 KST. */
-  humanVisits: { trend: { date: string; count: number }[]; totals: Windowed };
+  humanVisits: { trend: { date: string; count: number; recorded: boolean }[]; totals: Windowed };
+  /** site_visit 첫 기록일(KST, YYYY-MM-DD). 기록이 하나도 없으면 null. 이 날짜 전은 "기록 시작 전"(0이 아님). */
+  recordingStart: string | null;
+  /** 기록 시작일부터 오늘까지 기록된 날 수(오늘 포함). */
+  recordedDays: number;
+  /** 맨 위 요약 3칸 — 최근 7일 vs 그 전 7일(KST 날짜 기준). comparable=false 면 이전 기간이 기록 시작 전. */
+  summary: Record<"humanVisits" | "planSaved" | "affiliate", { last7: number; prev7: number; change: number | null; comparable: boolean }>;
   visitSources: { source: string; last7: number; last30: number }[];
   visitLandings: { landing: string; last7: number; last30: number }[];
   affiliate: {
@@ -49,12 +55,17 @@ const FUNNEL_STEPS: { key: string; where: string }[] = [
 
 /** /admin 맨 위 "핵심 지표" 데이터 — 읽기 전용(Google 호출 없음: 카운터만 읽는다). */
 export async function getAdminCoreMetrics(now = new Date()): Promise<AdminCoreMetrics> {
-  const [visitDays, sources, landings, aff, funnelRows, maps] = await Promise.all([
+  const days14 = recentKstDays(14, now);
+  const [visitDays, startRow, sources, landings, aff, funnelRows, maps, cmp] = await Promise.all([
     pool.query<{ day: string; count: number }>(
       `select to_char(${KST_DAY_SQL}, 'YYYY-MM-DD') as day, count(*)::int as count
          from feature_events
         where event = 'site_visit' and created_at >= now() - interval '31 days'
         group by 1`,
+    ),
+    pool.query<{ day: string | null }>(
+      `select to_char((min(created_at) at time zone 'Asia/Seoul')::date, 'YYYY-MM-DD') as day
+         from feature_events where event = 'site_visit'`,
     ),
     pool.query<{ source: string; last7: number; last30: number }>(
       `select coalesce(props->>'source', 'other') as source,
@@ -94,13 +105,29 @@ export async function getAdminCoreMetrics(now = new Date()): Promise<AdminCoreMe
       ).join(" union all "),
     ),
     getMapsUsage(now),
+    pool.query<{ plan7: number; planprev: number; aff7: number; affprev: number }>(
+      `select
+         count(*) filter (where event = 'plan_copy_completed' and ${KST_DAY_SQL} >= $2::date)::int as plan7,
+         count(*) filter (where event = 'plan_copy_completed' and ${KST_DAY_SQL} < $2::date)::int as planprev,
+         count(*) filter (where event = any($3) and ${KST_DAY_SQL} >= $2::date)::int as aff7,
+         count(*) filter (where event = any($3) and ${KST_DAY_SQL} < $2::date)::int as affprev
+         from feature_events
+        where (event = any($3) or event = 'plan_copy_completed')
+          and created_at >= now() - interval '16 days' and ${KST_DAY_SQL} >= $1::date`,
+      [days14[0], days14[7], [...AFFILIATE_CLICK_EVENTS]],
+    ),
   ]);
 
   const byDay = new Map(visitDays.rows.map((r) => [r.day, r.count]));
   const days = recentKstDays(31, now);
   const todayKey = kstDayKey(now);
   const sumLast = (n: number) => days.slice(-n).reduce((a, d) => a + (byDay.get(d) ?? 0), 0);
-  const trend = days.slice(-HUMAN_TREND_DAYS).map((d) => ({ date: d, count: byDay.get(d) ?? 0 }));
+  const recordingStart = startRow.rows[0]?.day ?? null;
+  const trend = days.slice(-HUMAN_TREND_DAYS).map((d) => ({ date: d, count: byDay.get(d) ?? 0, recorded: recordingStart != null && d >= recordingStart }));
+  // 이전 7일이 통째로 기록 시작 후여야 지난주와 비교할 수 있다.
+  const comparable = recordingStart != null && recordingStart <= days14[0];
+  const makeSummary = (last7: number, prev7: number) => ({ last7, prev7, comparable, change: comparable ? changePercent(last7, prev7) : null });
+  const cmpRow = cmp.rows[0];
 
   const fill = <K extends string>(keys: readonly string[], rows: Record<string, unknown>[], field: K) =>
     keys.map((k) => {
@@ -120,6 +147,13 @@ export async function getAdminCoreMetrics(now = new Date()): Promise<AdminCoreMe
 
   const stepRow = (k: string) => funnelRows.rows.find((r) => r.step === k);
   return {
+    recordingStart,
+    recordedDays: recordedDayCount(recordingStart, todayKey),
+    summary: {
+      humanVisits: makeSummary(sumLast(7), days.slice(-14, -7).reduce((a, d) => a + (byDay.get(d) ?? 0), 0)),
+      planSaved: makeSummary(cmpRow?.plan7 ?? 0, cmpRow?.planprev ?? 0),
+      affiliate: makeSummary(cmpRow?.aff7 ?? 0, cmpRow?.affprev ?? 0),
+    },
     humanVisits: { trend, totals: { today: byDay.get(todayKey) ?? 0, last7: sumLast(7), last30: sumLast(30) } },
     visitSources: fill(VISIT_SOURCES, sources.rows, "source") as AdminCoreMetrics["visitSources"],
     visitLandings: fill(VISIT_LANDINGS, landings.rows, "landing") as AdminCoreMetrics["visitLandings"],

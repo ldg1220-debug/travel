@@ -9,6 +9,9 @@ import { usageLevel, type UsageLevel } from "@/lib/adminMetrics";
 import { AdminSubNav } from "@/components/admin/AdminSubNav";
 import { AdminUsersSection } from "@/components/admin/AdminUsersSection";
 import { ANNOUNCEMENT_MAX_LENGTH } from "@/lib/announcement";
+import { CORE_METRIC_EVENTS, FEATURE_EVENT_LABELS } from "@/lib/featureEventLabels";
+
+const LABELS: Record<string, string> = FEATURE_EVENT_LABELS;
 
 
 /** 관리자/부관리자 전체 공지 발송 — 알림 벨의 "공지" 탭에 쌓인다. */
@@ -67,22 +70,6 @@ function AnnouncementForm() {
   );
 }
 
-/** feature_events.event 값 → 대시보드에 보여줄 한글 라벨. src/lib/featureEvents.ts의 FEATURE_EVENT_NAMES와 반드시 같이 맞출 것. */
-const FEATURE_EVENT_LABELS: Record<string, string> = {
-  course_generate: "AI 코스 생성",
-  course_reroll: "코스 리롤",
-  course_save: "코스 적용(저장)",
-  place_search: "장소 검색",
-  plan_save: "계획 저장",
-  plan_share: "계획 공유",
-  home_hero_cta: "홈 히어로 CTA 클릭",
-  site_visit: "사이트 방문",
-  lodging_click: "숙소 링크 클릭",
-  esim_click: "eSIM 링크 클릭",
-  ticket_click: "입장권 링크 클릭",
-  flight_click: "항공권 클릭",
-};
-
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("ko-KR", { month: "short", day: "numeric" });
 }
@@ -96,7 +83,7 @@ function StatCard({ label, value, sub }: { label: string; value: number; sub?: s
     <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
       <p className="text-[12px] font-medium text-slate-500">{label}</p>
       <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">{value.toLocaleString()}</p>
-      {sub && <p className="mt-0.5 text-[11px] text-slate-500">{sub}</p>}
+      {sub && <p className="mt-0.5 text-[12px] text-slate-500">{sub}</p>}
     </div>
   );
 }
@@ -114,11 +101,46 @@ const FUNNEL_LABELS: Record<string, string> = {
 };
 const USAGE_COLOR: Record<UsageLevel, string> = { ok: "text-slate-900 dark:text-white", warn: "text-orange-500", danger: "text-rose-600" };
 
+const HATCH_STYLE: React.CSSProperties = {
+  height: "20px",
+  backgroundImage: "repeating-linear-gradient(45deg, rgba(148,163,184,0.45) 0 2px, transparent 2px 5px)",
+};
+
+/** 7일·30일 합계가 기록 기간보다 길면 "(n일치)". */
+function spanNote(windowDays: number, recordedDays: number): string {
+  return recordedDays > 0 && recordedDays < windowDays ? ` (${recordedDays}일치)` : "";
+}
+
+function SummaryTile({ title, desc, s }: { title: string; desc: string; s: NonNullable<AdminStats["core"]>["summary"]["humanVisits"] }) {
+  let delta: React.ReactNode;
+  if (!s.comparable) delta = <span className="text-slate-500">비교 전</span>;
+  else if (s.change == null) delta = <span className="text-slate-500">지난 7일 0</span>;
+  else if (s.change === 0) delta = <span className="text-slate-500">– 변화 없음</span>;
+  else if (s.change > 0) delta = <span className="font-semibold text-success-600">▲ {s.change}%</span>;
+  else delta = <span className="font-semibold text-rose-500">▼ {Math.abs(s.change)}%</span>;
+  return (
+    <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+      <p className="text-[12px] font-medium text-slate-500">{title}</p>
+      <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">{s.last7.toLocaleString()}</p>
+      <p className="text-[12px]">{delta}</p>
+      <p className="mt-1 break-keep text-[12px] leading-snug text-slate-500">{desc}</p>
+    </div>
+  );
+}
+
+function RecordingNote({ core }: { core: NonNullable<AdminStats["core"]> }) {
+  return (
+    <p className="mt-1.5 text-[12px] text-slate-500">
+      {core.recordingStart ? `${core.recordingStart}부터 기록 · 회색 빗금은 기록 시작 전(0이 아님)` : "아직 기록된 방문이 없어요"}
+    </p>
+  );
+}
+
 function CoreCard({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
       <p className="text-[12px] font-medium text-slate-500">{title}</p>
-      {note && <p className="mt-0.5 text-[11px] text-slate-500">{note}</p>}
+      {note && <p className="mt-0.5 text-[12px] leading-snug text-slate-500">{note}</p>}
       <div className="mt-2">{children}</div>
     </div>
   );
@@ -143,17 +165,27 @@ function CoreMetricsSection({ core }: { core: NonNullable<AdminStats["core"]> })
   return (
     <section>
       <h2 className="mb-2 text-[13px] font-semibold text-slate-500">핵심 지표</h2>
+      <p className="-mt-1 mb-2 text-[12px] text-slate-500">최근 7일, 지난 7일과 비교한 숫자예요.</p>
+      <div className="mb-2.5 grid grid-cols-3 gap-2">
+        <SummaryTile title="사람 방문 (7일)" desc="트레쥴을 연 사람 수. 많을수록 좋음" s={core.summary.humanVisits} />
+        <SummaryTile title="일정 저장 (7일)" desc="코스를 내 일정으로 담아간 수" s={core.summary.planSaved} />
+        <SummaryTile title="제휴 클릭 (7일)" desc="숙소·eSIM·입장권·항공권 링크 클릭 합계" s={core.summary.affiliate} />
+      </div>
       <div className="space-y-2.5">
-        <CoreCard title="사람 방문 (로봇 제외)" note="세션당 하루 1회 · 자동 브라우저·검색 로봇 제외">
+        <CoreCard title="사람 방문 (로봇 제외)" note="트레쥴을 연 사람 수(같은 사람은 하루 1번, 로봇 제외). 커질수록 좋음">
           <div className="grid grid-cols-3 gap-2.5">
             <StatCard label="오늘" value={core.humanVisits.totals.today} />
-            <StatCard label="7일" value={core.humanVisits.totals.last7} />
-            <StatCard label="30일" value={core.humanVisits.totals.last30} />
+            <StatCard label={`7일${spanNote(7, core.recordedDays)}`} value={core.humanVisits.totals.last7} />
+            <StatCard label={`30일${spanNote(30, core.recordedDays)}`} value={core.humanVisits.totals.last30} />
           </div>
           <div className="mt-3 flex h-20 items-end gap-1">
             {core.humanVisits.trend.map((t) => (
-              <div key={t.date} className="flex-1" title={`${formatDate(t.date)} · ${t.count}`}>
-                <div className="w-full rounded-t bg-brand-600" style={{ height: `${Math.max(3, (t.count / max) * 80)}px` }} />
+              <div key={t.date} className="min-w-0 flex-1" title={t.recorded ? `${formatDate(t.date)} · ${t.count}` : `${formatDate(t.date)} · 기록 시작 전`}>
+                {t.recorded ? (
+                  <div className="w-full rounded-t bg-brand-600" style={{ height: `${Math.max(3, (t.count / max) * 80)}px` }} />
+                ) : (
+                  <div className="w-full rounded-t" style={HATCH_STYLE} />
+                )}
               </div>
             ))}
           </div>
@@ -161,19 +193,26 @@ function CoreMetricsSection({ core }: { core: NonNullable<AdminStats["core"]> })
             <span>{formatDate(core.humanVisits.trend[0].date)}</span>
             <span>{formatDate(core.humanVisits.trend[core.humanVisits.trend.length - 1].date)}</span>
           </div>
+          <RecordingNote core={core} />
         </CoreCard>
 
-        <CoreCard title="유입 경로 (사람 방문)" note="7일 · 30일">
+        <CoreCard title="유입 경로 (사람 방문)" note="어디서 들어왔나 — 검색·블로그 비중이 늘면 노출이 좋아지는 것. 왼쪽 숫자 7일 · 오른쪽 30일">
           {core.visitSources.map((r) => (
             <Row key={r.source} label={SOURCE_LABELS[r.source] ?? r.source} cols={[r.last7, r.last30]} />
           ))}
-          <p className="mt-2 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500 dark:border-slate-800">첫 화면</p>
+          <p className="mt-2 border-t border-slate-100 pt-1.5 text-[12px] text-slate-500 dark:border-slate-800">첫 화면 (처음 열린 페이지)</p>
           {core.visitLandings.map((r) => (
             <Row key={r.landing} label={LANDING_LABELS[r.landing] ?? r.landing} cols={[r.last7, r.last30]} />
           ))}
+          <RecordingNote core={core} />
+          {core.recordedDays > 0 && core.recordedDays < 30 && (
+            <p className="text-[12px] text-slate-500">
+              7일{spanNote(7, core.recordedDays)} · 30일{spanNote(30, core.recordedDays)}
+            </p>
+          )}
         </CoreCard>
 
-        <CoreCard title="제휴 클릭" note="오늘 · 7일 · 30일 — 실제 수익은 Klook·Travelpayouts 관리 화면에서 확인">
+        <CoreCard title="제휴 클릭" note="숙소·eSIM·입장권·항공권 링크를 누른 수 — 수익의 입구(실제 예약은 각 제휴사 화면). 오늘 · 7일 · 30일">
           {core.affiliate.totals.map((t) => (
             <details key={t.key} className="border-b border-slate-100 last:border-0 dark:border-slate-800">
               <summary className="cursor-pointer list-none">
@@ -193,14 +232,19 @@ function CoreMetricsSection({ core }: { core: NonNullable<AdminStats["core"]> })
         </CoreCard>
 
         {(["last7", "last30"] as const).map((w) => (
-          <CoreCard key={w} title={`코스 → 내 일정 저장 퍼널 (${w === "last7" ? "7일" : "30일"}, 세션 기준)`} note="단계별 세션 수 · 앞 단계 대비 %">
+          <CoreCard key={w} title={`코스 → 내 일정 저장 퍼널 (${w === "last7" ? "7일" : "30일"}${spanNote(w === "last7" ? 7 : 30, core.recordedDays)}, 세션 기준)`} note="코스를 보고 내 일정으로 저장하기까지 단계별로 몇 명이 남는지 — %가 낮은 단계가 고칠 곳(앞 단계 대비)">
             {core.funnel[w].map((st) => (
               <Row key={st.key} label={FUNNEL_LABELS[st.key] ?? st.key} cols={[st.sessions, st.percentOfPrev == null ? "–" : `${st.percentOfPrev}%`]} />
             ))}
+            {w === "last30" && (
+              <p className="mt-1.5 text-[12px] text-slate-500">
+                {core.recordingStart ? `첫 단계(코스 페이지 방문)는 ${core.recordingStart}부터 기록돼, 그 전 기간은 %가 실제보다 높게 보일 수 있어요.` : "첫 단계 기록이 아직 없어요."}
+              </p>
+            )}
           </CoreCard>
         ))}
 
-        <CoreCard title="Google 무료 사용량 (이번 달)" note={`다음 리셋 ${core.google.nextResetKst}`}>
+        <CoreCard title="Google 무료 사용량 (이번 달)" note={`무료 한도 대비 이번 달 사용량 — 80% 넘으면 주의. 다음 리셋 ${core.google.nextResetKst}`}>
           {core.google.items.map((g) => {
             const pct = g.count == null ? null : Math.round((g.count / g.freeLimit) * 100);
             return (
@@ -348,6 +392,7 @@ function AdminDashboardContent() {
                 활성 사용자
                 <span className="ml-1.5 font-normal text-slate-500">(대략 5분 단위로 집계돼요)</span>
               </h2>
+              <p className="mb-2 text-[12px] text-slate-500">로그인한 사람 중 최근 들어온 수예요.</p>
               <div className="grid grid-cols-3 gap-2.5">
                 <StatCard label="최근 24시간" value={stats.activeUsers.last1} />
                 <StatCard label="최근 7일" value={stats.activeUsers.last7} />
@@ -358,9 +403,12 @@ function AdminDashboardContent() {
             {/* 방문자 — 비로그인 상태로 앱을 연 횟수. 로그인 사용자는 위 활성 사용자에 이미 잡히므로 겹치지 않는다. */}
             <section>
               <h2 className="mb-2 text-[13px] font-semibold text-slate-500">
-                방문자
-                <span className="ml-1.5 font-normal text-slate-500">(비로그인, 개인 식별 정보 없이 조회 수만 집계)</span>
+                앱 열기 횟수
+                <span className="ml-1.5 font-normal text-slate-500">(비로그인·로봇 포함, 예전 방식)</span>
               </h2>
+              <p className="mb-2 text-[12px] text-slate-500">
+                로그인하지 않고 앱을 연 횟수예요(검색 로봇도 섞여요). 위 &quot;사람 방문&quot;과 다른 숫자라 서로 달라도 정상이에요.
+              </p>
               <div className="grid grid-cols-3 gap-2.5">
                 <StatCard label="오늘" value={stats.anonymousVisits.today} />
                 <StatCard label="최근 7일" value={stats.anonymousVisits.last7} />
@@ -386,20 +434,22 @@ function AdminDashboardContent() {
                 기능 사용
                 <span className="ml-1.5 font-normal text-slate-500">(비로그인 포함 세션 기준, 최근 90일까지만 보관)</span>
               </h2>
+              <p className="mb-2 text-[12px] text-slate-500">기능별로 몇 번 눌렸는지, 서로 다른 세션(사람·기기)이 몇 개인지 보여줘요.</p>
               <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
                 {stats.featureEvents.map((f) => (
-                  <div key={f.event} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                    <p className="min-w-0 flex-1 truncate text-[13px] font-medium text-slate-800 dark:text-slate-100">
-                      {FEATURE_EVENT_LABELS[f.event] ?? f.event}
-                    </p>
+                  <div key={f.event} className={`flex items-center justify-between gap-3 px-4 py-2.5 ${CORE_METRIC_EVENTS.has(f.event) ? "opacity-60" : ""}`}>
+                    <div className="min-w-0 flex-1">
+                      <p className="break-keep text-[13px] font-medium text-slate-800 dark:text-slate-100">{LABELS[f.event] ?? "기타 기능"}</p>
+                      {CORE_METRIC_EVENTS.has(f.event) && <p className="text-[12px] text-slate-500">(위 핵심 지표에 있음)</p>}
+                    </div>
                     <div className="flex shrink-0 gap-4 text-right">
                       <div>
                         <p className="text-[13px] font-semibold tabular-nums text-slate-900 dark:text-white">{f.last7.toLocaleString()}</p>
-                        <p className="text-[10px] text-slate-500">7일 · 세션 {f.uniqueSessions7.toLocaleString()}</p>
+                        <p className="text-[12px] text-slate-500">7일 · 세션 {f.uniqueSessions7.toLocaleString()}</p>
                       </div>
                       <div>
                         <p className="text-[13px] font-semibold tabular-nums text-slate-900 dark:text-white">{f.last30.toLocaleString()}</p>
-                        <p className="text-[10px] text-slate-500">30일 · 세션 {f.uniqueSessions30.toLocaleString()}</p>
+                        <p className="text-[12px] text-slate-500">30일 · 세션 {f.uniqueSessions30.toLocaleString()}</p>
                       </div>
                     </div>
                   </div>
