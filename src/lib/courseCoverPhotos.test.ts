@@ -5,7 +5,7 @@ import { ALLOWED_COVER_LICENSES, COURSE_COVER_PHOTOS, courseCoverPhoto } from ".
 import { courseCoverSrc } from "./illustrations";
 
 const CITIES = ["도쿄", "오사카", "후쿠오카", "방콕", "다낭", "하노이", "세부", "홍콩", "타이베이", "부산", "제주", "경주"];
-const NOT_FOUND = ["세부", "홍콩"]; // 허용 라이선스 + 기준에 맞는 사진을 못 구한 도시 — 표지 없음
+const NOT_FOUND: string[] = []; // 사진을 못 구한 도시 — 홈 카드가 같은 높이 대체 칸을 그린다(PopularCoursesSection)
 
 describe("courseCoverPhoto", () => {
   it.each(CITIES.filter((c) => !NOT_FOUND.includes(c)))("%s → 사진 경로·출처 모두 있음", (city) => {
@@ -23,6 +23,9 @@ describe("courseCoverPhoto", () => {
   it.each(NOT_FOUND)("%s 는 표지 없음(null)", (city) => {
     expect(courseCoverPhoto(city)).toBeNull();
     expect(courseCoverSrc(city)).toBeNull();
+  });
+  it("12개 색인 도시는 모두 사진이 있거나(없으면 대체 칸) — 현재는 전부 사진", () => {
+    for (const c of CITIES) expect(courseCoverPhoto(c) !== null || NOT_FOUND.includes(c)).toBe(true);
   });
   it("라이선스는 허용 목록 안(NC·ND 없음)", () => {
     for (const p of Object.values(COURSE_COVER_PHOTOS)) expect(p.license).toMatch(ALLOWED_COVER_LICENSES);

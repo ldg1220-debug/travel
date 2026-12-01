@@ -17,6 +17,9 @@ const OUT_DIR = path.join(ROOT, "public/course-covers/photos");
 const TMP = "/tmp/cover-candidates";
 const UA = "travel-course-cover-fetch/1.0 (static curated images; contact via repo issues)";
 const MAX_BYTES = 120 * 1024;
+/** 후보 기준 — 기본 가로 ≥1600 · 비율 ≥1.4. 사진이 안 나오는 도시만 MIN_W=1200 MIN_RATIO=1.3 까지 완화(라이선스 조건은 그대로). */
+const MIN_W = Number(process.env.MIN_W ?? 1600);
+const MIN_RATIO = Number(process.env.MIN_RATIO ?? 1.4);
 
 /** 파일명(en) → 도시 slug, 검색어 목록(앞에서부터). */
 const CITIES = {
@@ -26,8 +29,8 @@ const CITIES = {
   방콕: ["bangkok", ["Wat Arun Bangkok", "Wat Arun Chao Phraya"]],
   다낭: ["danang", ["Dragon Bridge Da Nang", "My Khe Beach Da Nang"]],
   하노이: ["hanoi", ["Hoan Kiem Lake Turtle Tower", "Hoan Kiem Lake Hanoi"]],
-  세부: ["cebu", ["Basilica del Santo Nino Cebu", "Magellan's Cross Cebu"]],
-  홍콩: ["hongkong", ["Victoria Harbour skyline Hong Kong", "Hong Kong skyline Victoria Peak"]],
+  세부: ["cebu", ["Basilica del Santo Nino Cebu", "Magellan's Cross Cebu", "Cebu City", "Basilica Minore del Santo Niño", "Cebu skyline", "Kawasan Falls", "Moalboal", "Oslob"]],
+  홍콩: ["hongkong", ["Victoria Harbour skyline Hong Kong", "Hong Kong skyline Victoria Peak", "Hong Kong skyline", "Victoria Harbour", "Hong Kong Island night", "Tsim Sha Tsui"]],
   타이베이: ["taipei", ["Taipei 101 skyline", "Taipei 101"]],
   부산: ["busan", ["Gwangan Bridge Busan", "Haeundae Beach Busan"]],
   제주: ["jeju", ["Seongsan Ilchulbong", "Seongsan Ilchulbong Jeju"]],
@@ -77,7 +80,7 @@ async function search(query, limit) {
   const out = [];
   for (const p of pages) {
     const ii = p.imageinfo?.[0];
-    if (!ii || ii.mime !== "image/jpeg" || ii.width < 1600 || ii.width / ii.height < 1.4) continue;
+    if (!ii || ii.mime !== "image/jpeg" || ii.width < MIN_W || ii.width / ii.height < MIN_RATIO) continue;
     const md = ii.extmetadata ?? {};
     const license = normalizeLicense(md.LicenseShortName?.value);
     if (!license) continue;
@@ -96,10 +99,10 @@ async function candidates(only) {
     const [slug, queries] = CITIES[city];
     const list = [];
     for (const q of queries) {
-      for (const c of await search(q, 3)) if (!list.some((x) => x.sourceUrl === c.sourceUrl)) list.push(c);
+      for (const c of await search(q, Number(process.env.MAX_CANDS ?? 3))) if (!list.some((x) => x.sourceUrl === c.sourceUrl)) list.push(c);
       await new Promise((r) => setTimeout(r, 1200));
     }
-    all[city] = list.slice(0, 3);
+    all[city] = list.slice(0, Number(process.env.MAX_CANDS ?? 3));
     for (const [i, c] of all[city].entries()) {
       const res = await politeFetch(c.thumb);
       const buf = Buffer.from(await res.arrayBuffer());
