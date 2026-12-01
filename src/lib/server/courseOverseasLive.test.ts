@@ -231,3 +231,33 @@ describe("applyDisplayNamesToStops — 이름 정리(읽기 전용)", () => {
     expect(s.originalName).toBe("Awakening Cafe Tokyo - Shibuya");
   });
 });
+
+// 작업지시서 2026-12-01 "AI 코스 칸과 안 맞는 장소" — 폴백 정리·도시 밖 제외
+describe("칸과 안 맞는 장소 · 도시 밖 장소", () => {
+  it("센소지는 야경 칸에 맞지 않고 칸 이름이 일반 이름으로 바뀐다", async () => {
+    const { placeFitsSlot, adaptSlotToPlace, GENERIC_SLOT_LABEL } = await import("./courseRecommend");
+    const sensoji = { name: "센소지", nativeName: "浅草寺", category: "buddhist_temple" };
+    expect(placeFitsSlot(sensoji, "night", "도쿄")).toBe(false);
+    const adapted = adaptSlotToPlace(sensoji, { key: "night", label: "야경 명소", keyword: "야경 명소" }, "야경 명소로 최적", "도쿄");
+    expect(adapted.label).toBe(GENERIC_SLOT_LABEL);
+    expect(adapted.reason).not.toContain("야경");
+    expect(placeFitsSlot({ name: "도쿄 스카이트리", category: "observation_deck" }, "night", "도쿄")).toBe(true);
+  });
+  it("도톤보리는 노을 칸에 맞지 않지만 야경 칸에는 맞는다", async () => {
+    const { placeFitsSlot } = await import("./courseRecommend");
+    const d = { name: "도톤보리", category: "tourist_attraction" };
+    expect(placeFitsSlot(d, "sunset", "오사카")).toBe(false);
+    expect(placeFitsSlot(d, "night", "오사카")).toBe(true);
+  });
+  it("요코하마 주소는 도쿄 요청에서 제외되고 도쿄 주소는 유지된다", async () => {
+    const { isOutsideRequestedCity } = await import("./courseRecommend");
+    expect(isOutsideRequestedCity({ address: "일본 〒220-8136 가나가와현 요코하마시 니시구 미나토미라이 2-2-1" }, "도쿄")).toBe(true);
+    expect(isOutsideRequestedCity({ address: "일본 〒111-0032 도쿄도 다이토구 아사쿠사 2-3-1" }, "도쿄")).toBe(false);
+    expect(isOutsideRequestedCity({ address: undefined }, "도쿄")).toBe(false);
+  });
+  it("오호리 공원은 온천 거리 칸 후보에서 빠지고 온천은 남는다", async () => {
+    const { filterOnsenTownCandidates } = await import("./courseRecommend");
+    const out = filterOnsenTownCandidates([place({ id: "a", name: "오호리 공원", category: "park" }), place({ id: "b", name: "Hakata Natural Onsen Yaoji no Yu", category: "spa" })]);
+    expect(out.map((p) => p.id)).toEqual(["b"]);
+  });
+});
