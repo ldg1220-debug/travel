@@ -26,12 +26,13 @@ import {
   type RecommendedStop,
   type RecommendedDayCourse,
   type EmptyStopSlot,
+  type FixedStopSlot,
   type CourseTheme,
   type CourseTravelRadius,
   type CourseTravelMode,
   type CourseAnchor,
 } from "@/lib/api";
-import { bookingProviders, hasAffiliateLink } from "@/lib/affiliates";
+import { bookingProviders, hasAffiliateLink, type BookingProvider } from "@/lib/affiliates";
 import { esimAffiliateLinks } from "@/lib/travelpayoutsEsim";
 import { trackFeatureEvent } from "@/lib/trackFeatureEvent";
 import { useUserLocation } from "@/lib/useUserLocation";
@@ -40,6 +41,11 @@ import { COURSE_SLOTS, courseNodesAtPath, courseRegionTree, searchableDepth, typ
 import { todayISODate, pad2, formatDateLabel, shiftISODate } from "@/lib/timeline";
 import { LIVE_SORTS, sortPlaces, type LiveSortKey } from "@/lib/placeSort";
 import type { DiscoverScope } from "@/lib/discoverData";
+import { visibleAiThemes, AI_THEMES } from "@/lib/courseThemeChips";
+import { HOCANCE_NO_ANCHOR_NOTICE } from "@/lib/courseThemeNotices";
+import { LodgingAffiliateLinks } from "@/components/LodgingAffiliateLinks";
+import { TicketLink } from "@/components/TicketLink";
+import { ticketLinkUrl } from "@/lib/ticketAffiliate";
 import type { Place, Region } from "@/lib/types";
 
 // server(courseRecommendV2.ts)의 START_ANCHOR_KEY/END_ANCHOR_KEY와 반드시 같은
@@ -60,14 +66,6 @@ type Step = "scope" | "drill" | "build";
 
 // AI 추천 동선의 테마 — 고르면 하루 골격(슬롯 구성·검색 키워드)이 바뀐다.
 // key는 서버 /api/course/recommend의 THEME_SLOTS와 일치해야 한다.
-const AI_THEMES: { key: CourseTheme; emoji: string; label: string }[] = [
-  { key: "balanced", emoji: "🧭", label: "밸런스" },
-  { key: "foodie", emoji: "🍽️", label: "미식" },
-  { key: "healing", emoji: "🌿", label: "힐링·감성" },
-  { key: "culture", emoji: "🏛️", label: "역사·문화" },
-  { key: "active", emoji: "🎢", label: "액티비티" },
-];
-
 // AI 추천 동선의 스톱 간 이동 시간 상한 — 시골/특정 해외지역은 명소 간
 // 거리가 자연히 멀 수 있어 고정값 대신 선택지로 둔다. server의
 // TRAVEL_RADIUS_OPTIONS와 값이 일치해야 한다.
@@ -159,6 +157,9 @@ export function CourseBuilderPage() {
   // 실측에서 "12시 점심 다음 바로 16시 카페"처럼 이유 없이 몇 시간이
   // 비어 보인다는 피드백 반영).
   const [aiEmptySlots, setAiEmptySlots] = useState<EmptyStopSlot[]>([]);
+  // 고정 칸(파크 안 점심·체크인 휴식)과 "테마파크 없음" 등 안내 문구.
+  const [aiFixedSlots, setAiFixedSlots] = useState<FixedStopSlot[]>([]);
+  const [aiNotice, setAiNotice] = useState<string | null>(null);
   // v2 파이프라인(COURSE_PIPELINE=v2)일 때만 서버가 내려주는 값 — 리롤이
   // 이 코스의 서버 쪽 상태(쇼트리스트·원본 후보 풀·이미 보여준 곳 목록)를
   // 다시 찾는 열쇠. v1일 땐 계속 null이고, 리롤은 그때그때 클라이언트가
@@ -166,7 +167,7 @@ export function CourseBuilderPage() {
   // 참고.
   const [aiCourseId, setAiCourseId] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
-  const [aiTheme, setAiTheme] = useState<CourseTheme>("balanced");
+  const [aiThemeChoice, setAiTheme] = useState<CourseTheme>("balanced");
   const [aiRadius, setAiRadius] = useState<CourseTravelRadius>(60);
   // slotKey of the stop currently being rerolled — null when none in flight.
   const [rerollingSlot, setRerollingSlot] = useState<string | null>(null);
@@ -239,6 +240,9 @@ export function CourseBuilderPage() {
   // 쓰므로, 틀리면 승인 후 해외 계획에 국내 전용 제공사가 뜨는 등 표면화된다.
   const region: Region = scope === "overseas" ? "international" : "domestic";
   const lodgingProviders = useMemo(() => (aiCity ? bookingProviders(aiCity, region) : []), [aiCity, region]);
+  const themeChips = useMemo(() => visibleAiThemes(aiCity ?? ""), [aiCity]);
+  // 도시를 바꿔 고른 테마 칩이 사라지면(휴양 → 비휴양) 밸런스로 본다.
+  const aiTheme: CourseTheme = themeChips.some((t) => t.key === aiThemeChoice) ? aiThemeChoice : "balanced";
 
   const showToast = (m: string) => {
     setToast(m);
@@ -376,20 +380,25 @@ export function CourseBuilderPage() {
       setAiLoading(false);
       setAiMultiProgress(null);
       setActiveDayTab(0);
+      setAiNotice(days[0]?.notice ?? null);
       setAiMultiCourse(days);
       trackFeatureEvent("course_generate", "course", { scope, days: aiDays, theme: aiTheme });
       return;
     }
     setAiLoading(true);
     const effectiveEndAnchor = endSameAsStart ? aiStartAnchor : aiEndAnchor;
-    const { stops, courseId, emptySlots } = await fetchRecommendedCourse(scope, aiCity, aiTheme, aiRadius, {
+    // 호캉스 — 숙소 기준점을 넣었으면 그 지점을 시작·종료(기준)로 쓴다. 직접 정한 시작·종료가 있으면 그쪽이 우선.
+    const hocanceLodging = aiTheme === "hocance" ? aiLodgingAnchor : null;
+    const { stops, courseId, emptySlots, fixedSlots, notice } = await fetchRecommendedCourse(scope, aiCity, aiTheme, aiRadius, {
       mode: aiMode,
       startTime: aiStartTime || undefined,
       endTime: aiEndTime || undefined,
-      startAnchor: aiStartAnchor ?? undefined,
-      endAnchor: effectiveEndAnchor ?? undefined,
+      startAnchor: aiStartAnchor ?? hocanceLodging ?? undefined,
+      endAnchor: effectiveEndAnchor ?? hocanceLodging ?? undefined,
     });
     setAiLoading(false);
+    setAiFixedSlots(fixedSlots);
+    setAiNotice(notice ?? null);
     setAiCourse(stops);
     setAiCourseId(courseId);
     setAiEmptySlots(emptySlots);
@@ -665,7 +674,7 @@ export function CourseBuilderPage() {
           <div>
             {/* AI 자동 추천 — 테마를 고르고 한 번에 동선 받기 */}
             <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {AI_THEMES.map((t) => {
+              {themeChips.map((t) => {
                 const active = aiTheme === t.key;
                 return (
                   <button
@@ -867,6 +876,14 @@ export function CourseBuilderPage() {
                       />
                     </div>
                   </>
+                )}
+
+                {aiTheme === "hocance" && aiDays === 1 && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold text-slate-500">숙소 기준점 (선택)</p>
+                    <AnchorRow label="숙소" anchor={aiLodgingAnchor} onPick={() => setAnchorPickerOpen("lodging")} onClear={() => setAiLodgingAnchor(null)} />
+                    <p className="text-[10.5px] text-slate-500">호캉스는 정해둔 숙소 근처로 코스를 짜요.</p>
+                  </div>
                 )}
 
                 {/* 승인된 제휴 프로그램이 없으면(lodgingProviders 빈 배열,
@@ -1077,7 +1094,7 @@ export function CourseBuilderPage() {
             {aiCourse.length === 0 ? (
               <div className="px-5 py-12 text-center">
                 <p className="text-[13px] text-slate-500">
-                  동선이 비어 있어요. (실제 추천은 배포 환경에서 동작합니다)
+                  {aiNotice ?? "동선이 비어 있어요. (실제 추천은 배포 환경에서 동작합니다)"}
                 </p>
                 <Button onClick={runAiRecommend} disabled={aiLoading} variant="outline" className="mt-4 h-10 rounded-xl border-slate-300 text-sm font-semibold">
                   다시 추천
@@ -1086,9 +1103,12 @@ export function CourseBuilderPage() {
             ) : (
               <>
                 <div className="flex-1 overflow-y-auto px-5 py-2">
+                  {aiTheme === "hocance" && <HocanceTop city={aiCity ?? ""} providers={lodgingProviders} hasAnchor={Boolean(aiLodgingAnchor)} />}
                   <CourseTimelineList
                     stops={aiCourse}
                     emptySlots={aiEmptySlots}
+                    fixedSlots={aiFixedSlots}
+                    ticketRegion={aiTheme === "themepark" ? aiCity ?? undefined : undefined}
                     isRerolling={(slotKey) => rerollingSlot === slotKey}
                     onReroll={rerollAiStop}
                     onRemove={removeAiStop}
@@ -1141,7 +1161,7 @@ export function CourseBuilderPage() {
 
             {aiMultiCourse.every((d) => d.stops.length === 0) ? (
               <div className="px-5 py-12 text-center">
-                <p className="text-[13px] text-slate-500">동선이 비어 있어요. (실제 추천은 배포 환경에서 동작합니다)</p>
+                <p className="text-[13px] text-slate-500">{aiNotice ?? "동선이 비어 있어요. (실제 추천은 배포 환경에서 동작합니다)"}</p>
                 <Button onClick={runAiRecommend} disabled={aiLoading} variant="outline" className="mt-4 h-10 rounded-xl border-slate-300 text-sm font-semibold">
                   다시 추천
                 </Button>
@@ -1149,9 +1169,12 @@ export function CourseBuilderPage() {
             ) : (
               <>
                 <div className="flex-1 overflow-y-auto px-5 py-2">
+                  {aiTheme === "hocance" && <HocanceTop city={aiCity ?? ""} providers={lodgingProviders} hasAnchor={Boolean(aiLodgingAnchor)} />}
                   <CourseTimelineList
                     stops={aiMultiCourse[activeDayTab]?.stops ?? []}
                     emptySlots={aiMultiCourse[activeDayTab]?.emptySlots ?? []}
+                    fixedSlots={aiMultiCourse[activeDayTab]?.fixedSlots ?? []}
+                    ticketRegion={aiTheme === "themepark" && activeDayTab === 0 ? aiCity ?? undefined : undefined}
                     isRerolling={(slotKey) => multiRerolling?.day === activeDayTab + 1 && multiRerolling.slotKey === slotKey}
                     onReroll={(slotKey) => rerollMultiDayStop(activeDayTab + 1, slotKey)}
                     onRemove={(slotKey) => removeMultiDayStop(activeDayTab + 1, slotKey)}
@@ -1509,11 +1532,26 @@ function CourseSpotCard({
 // 활성 Day 탭 양쪽에서 그대로 재사용한다(내용은 완전히 같고, 리롤/빼기
 // 콜백과 "지금 리롤 중인 슬롯인지" 판정만 호출부마다 다르다). ──
 // stop과 emptySlot을 hour 순으로 합쳐 렌더링할 수 있게 태그를 붙인 공용 항목.
-type TimelineItem = { kind: "stop"; hour: number; stop: RecommendedStop } | { kind: "empty"; hour: number; slot: EmptyStopSlot };
+type TimelineItem =
+  | { kind: "stop"; hour: number; stop: RecommendedStop }
+  | { kind: "empty"; hour: number; slot: EmptyStopSlot }
+  | { kind: "fixed"; hour: number; slot: FixedStopSlot };
+
+/** 호캉스 코스 맨 위 — 숙소 목록 링크("이 지역 숙소 보기", 검색·목록 페이지로만 · lodging_click 에 theme 기록)와 숙소 기준점 안내. */
+function HocanceTop({ city, providers, hasAnchor }: { city: string; providers: BookingProvider[]; hasAnchor: boolean }) {
+  return (
+    <div className="mb-2">
+      {!hasAnchor && <p className="mb-1 text-[12px] text-slate-500">{HOCANCE_NO_ANCHOR_NOTICE}</p>}
+      <LodgingAffiliateLinks region={city} providers={providers} title="이 지역 숙소 보기" theme="hocance" className="mb-2" />
+    </div>
+  );
+}
 
 function CourseTimelineList({
   stops,
   emptySlots = [],
+  fixedSlots = [],
+  ticketRegion,
   isRerolling,
   onReroll,
   onRemove,
@@ -1521,6 +1559,10 @@ function CourseTimelineList({
   stops: RecommendedStop[];
   /** 조건에 맞는 곳을 못 찾아 빈 채로 남은 시간대 — "이 시간대엔 조건에 맞는 곳을 못 찾았어요" 안내 행으로 stops 사이에 시간순으로 끼워 넣는다. */
   emptySlots?: EmptyStopSlot[];
+  /** 고정 칸(검색 없음) — 시간순으로 끼워 넣는 안내 행. */
+  fixedSlots?: FixedStopSlot[];
+  /** 값이 있으면(테마파크 테마) 테마파크 칸에 "입장권 확인" 링크를 붙인다 — 값은 도시 이름. */
+  ticketRegion?: string;
   isRerolling: (slotKey: string) => boolean;
   onReroll: (slotKey: string) => void;
   onRemove: (slotKey: string) => void;
@@ -1528,6 +1570,7 @@ function CourseTimelineList({
   const items: TimelineItem[] = [
     ...stops.map((stop): TimelineItem => ({ kind: "stop", hour: stop.hour, stop })),
     ...emptySlots.map((slot): TimelineItem => ({ kind: "empty", hour: slot.hour, slot })),
+    ...fixedSlots.map((slot): TimelineItem => ({ kind: "fixed", hour: slot.hour, slot })),
   ].sort((a, b) => a.hour - b.hour);
 
   return (
@@ -1546,8 +1589,21 @@ function CourseTimelineList({
             </div>
           );
         }
+        if (item.kind === "fixed") {
+          return (
+            <div key={`fixed-${item.slot.slotKey}`} className="relative flex items-center gap-3 py-2">
+              <span className="absolute -left-4 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-amber-300" />
+              <span className="w-11 shrink-0 text-[12px] font-semibold tabular-nums text-slate-500">{pad2(item.slot.hour)}:00</span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[13.5px] font-semibold text-slate-800">{item.slot.note}</p>
+                <p className="text-[12px] text-slate-500">{item.slot.slotLabel}</p>
+              </div>
+            </div>
+          );
+        }
         const stop = item.stop;
         const rerolling = isRerolling(stop.slotKey);
+        const ticketUrl = ticketRegion && stop.slotKey === "park" ? ticketLinkUrl({ name: stop.name }, ticketRegion) : null;
         // 사용자가 "세부 설정"에서 직접 고정한 시작·종료 위치 — 서버에
         // 리롤 가능한 슬롯 상태가 없으므로(courseRecommendV2.ts의
         // START_ANCHOR_KEY/END_ANCHOR_KEY 주석 참고) 다른 스톱과 달리
@@ -1567,6 +1623,7 @@ function CourseTimelineList({
                 {stop.rating != null && ` · ⭐ ${stop.rating.toFixed(1)}`}
               </p>
               {stop.reason && !rerolling && <p className="mt-0.5 truncate text-[11px] text-brand-600">💬 {stop.reason}</p>}
+              {ticketUrl && ticketRegion && !rerolling && <TicketLink url={ticketUrl} region={ticketRegion} spot={stop.name} />}
             </div>
             {isAnchor ? (
               <span className="flex shrink-0 items-center gap-1 rounded-full bg-slate-100 px-2 py-1 text-[10.5px] font-semibold text-slate-500">
