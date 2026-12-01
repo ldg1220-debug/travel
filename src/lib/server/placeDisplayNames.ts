@@ -111,3 +111,13 @@ export async function applyDisplayNamesReadOnly<T extends { spots: CourseBriefSp
   const saved = await loadSaved(ids);
   return { ...brief, spots: brief.spots.map((s) => displaySpot(s, s.placeId ? saved.get(s.placeId) : undefined)) };
 }
+
+/**
+ * 실시간 코스(AI 코스 만들기) 응답의 장소 이름 정리 — 작업지시서 2026-12-01 §1-5. 홈 인기 코스와 같은 규칙(꼬리 정리 + 저장된 한글 표기 병기)이되
+ * 읽기만 한다: 저장분(place_display_names)이 없으면 꼬리 정리만 하고, LLM·Google 호출·저장(insert)은 없다. 바뀐 이름은 원문을 originalName 에 둔다.
+ */
+export async function applyDisplayNamesToStops<T extends { name: string; placeId?: string; originalName?: string }>(stops: T[]): Promise<T[]> {
+  const ids = [...new Set(stops.filter((s) => s.placeId && isLiveGooglePlaceId(s.placeId) && needsKoreanName(stripNameTail(s.name))).map((s) => s.placeId as string))];
+  const saved = await loadSaved(ids);
+  return stops.map((s) => displaySpot(s, s.placeId ? saved.get(s.placeId) : undefined));
+}

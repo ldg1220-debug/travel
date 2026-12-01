@@ -6,6 +6,7 @@ import { colorForId } from "@/lib/placeStyle";
 import { pool } from "@/lib/server/db";
 import { REQUIRED_LANDMARK_NAMES, matchesLandmarkName } from "@/lib/requiredLandmarkNames";
 import type { Place } from "@/lib/types";
+import type { RouteCandidate } from "./courseRoute";
 
 /**
  * Shared building blocks for "AI 추천 동선" — the day-slot definitions,
@@ -312,6 +313,72 @@ const THEME_SLOT_TEMPLATES: Record<CourseTheme, SlotTemplate[]> = {
   ],
 };
 
+// ── 해외 실시간 코스(AI 코스 만들기) 전용 슬롯 — 작업지시서 2026-12-01 "AI 코스 해외 테마 정비" §1-1 ──
+// THEME_SLOTS/THEME_SLOT_TEMPLATES 는 국내 기준 키워드("고궁 유적"·"근대거리 한옥마을"·"술집 포차" …)라 해외에서 사원 0곳·한국 술집·"한옥거리" 칸 이름이
+// 나왔다. 아래 해외판은 recommend 라우트가 liveOverseasThemes 옵션을 켠 해외 요청에서만 쓴다(색인 코스 courseBrief.ts 는 옵션을 안 켜 기존 THEME_SLOTS 그대로).
+// 슬롯 수는 기존과 같은 7개(검색 횟수 불변). balanced·resort 는 색인 코스가 쓰는 테마라 여기 없다.
+export const OVERSEAS_THEME_SLOTS: Partial<Record<CourseTheme, RecommendSlot[]>> = {
+  foodie: [
+    { key: "brunch", label: "브런치", keyword: "브런치 카페", hour: 10, category: "restaurant", meal: true },
+    { key: "market", label: "먹거리 시장", keyword: "시장 야시장 먹거리", hour: 11, category: "attraction" },
+    { key: "lunch", label: "점심 맛집", keyword: "맛집", hour: 13, category: "restaurant", meal: true },
+    { key: "dessert", label: "디저트 카페", keyword: "디저트 카페", hour: 15, category: "cafe" },
+    { key: "pm-sight", label: "오후 명소", keyword: "가볼만한곳", hour: 16, category: "attraction" },
+    { key: "dinner", label: "저녁 맛집", keyword: "현지 음식 저녁", hour: 19, category: "restaurant", meal: true },
+    { key: "bar", label: "야식·술집", keyword: "현지 술집 바", hour: 21, category: "restaurant" },
+  ],
+  healing: [
+    { key: "cafe-am", label: "감성 카페", keyword: "감성 카페", hour: 10, category: "cafe" },
+    { key: "park", label: "공원 산책", keyword: "공원 산책", hour: 11, category: "attraction" },
+    { key: "lunch", label: "점심", keyword: "현지 음식 점심 식당", hour: 13, category: "restaurant", meal: true },
+    { key: "view", label: "전망 명소", keyword: "전망 좋은 곳", hour: 15, category: "attraction" },
+    { key: "cafe-pm", label: "분위기 카페", keyword: "분위기 좋은 카페", hour: 16, category: "cafe" },
+    { key: "sunset", label: "노을 명소", keyword: "해변 강변 노을", hour: 18, category: "attraction" },
+    { key: "dinner", label: "저녁", keyword: "조용한 맛집", hour: 19, category: "restaurant", meal: true },
+  ],
+  culture: [
+    { key: "temple", label: "사원·신사·성당", keyword: "사원 사찰 신사 성당", hour: 10, category: "attraction" },
+    { key: "palace", label: "성·궁전", keyword: "성 궁전 요새", hour: 11, category: "attraction" },
+    { key: "lunch", label: "점심", keyword: "현지 음식 점심 식당", hour: 13, category: "restaurant", meal: true },
+    { key: "museum", label: "박물관·미술관", keyword: "박물관 미술관", hour: 14, category: "attraction" },
+    { key: "oldtown", label: "구시가지·옛 거리", keyword: "구시가지 옛 거리", hour: 16, category: "attraction" },
+    { key: "night", label: "야경 명소", keyword: "야경 명소", hour: 19, category: "attraction" },
+    { key: "dinner", label: "저녁", keyword: "현지 음식 저녁", hour: 20, category: "restaurant", meal: true },
+  ],
+  active: [
+    { key: "activity", label: "액티비티", keyword: "액티비티 체험", hour: 10, category: "attraction" },
+    { key: "landmark", label: "랜드마크·전망대", keyword: "랜드마크 전망대", hour: 11, category: "attraction" },
+    { key: "lunch", label: "점심", keyword: "맛집", hour: 13, category: "restaurant", meal: true },
+    { key: "outdoor", label: "야외 액티비티", keyword: "야외 액티비티", hour: 15, category: "attraction" },
+    { key: "market", label: "번화가·쇼핑", keyword: "번화가 쇼핑 거리", hour: 17, category: "attraction" },
+    { key: "night", label: "야경 명소", keyword: "야경 명소", hour: 19, category: "attraction" },
+    { key: "dinner", label: "저녁", keyword: "저녁 맛집", hour: 20, category: "restaurant", meal: true },
+  ],
+};
+
+// OVERSEAS_THEME_SLOTS 와 같은 키/라벨/키워드/카테고리 — hour 대신 durationMinutes, meal 대신 mealWindow(THEME_SLOT_TEMPLATES 와 같은 규칙).
+const OVERSEAS_THEME_SLOT_TEMPLATES: Partial<Record<CourseTheme, SlotTemplate[]>> = Object.fromEntries(
+  (Object.entries(OVERSEAS_THEME_SLOTS) as [CourseTheme, RecommendSlot[]][]).map(([theme, slots]) => [
+    theme,
+    slots.map((s): SlotTemplate => {
+      const base = THEME_SLOT_TEMPLATES[theme].find((t) => t.key === s.key);
+      return {
+        key: s.key,
+        label: s.label,
+        keyword: s.keyword,
+        category: s.category,
+        ...(s.meal ? { mealWindow: (s.hour >= 17 ? "dinner" : "lunch") as "lunch" | "dinner" } : {}),
+        durationMinutes: base?.durationMinutes ?? 75,
+      };
+    }),
+  ]),
+);
+
+/** 이 요청이 해외 실시간 코스 전용 슬롯(OVERSEAS_THEME_SLOTS)을 쓰는가. */
+export function usesOverseasThemeSlots(scope: "overseas" | "domestic", theme: CourseTheme, liveOverseasThemes: boolean | undefined): boolean {
+  return Boolean(liveOverseasThemes) && scope === "overseas" && OVERSEAS_THEME_SLOTS[theme] != null;
+}
+
 /**
  * 시작·종료 시각(분 단위, 자정 기준) 예산에 맞춰 그 테마의 슬롯을 편성한다.
  * 각 템플릿의 durationMinutes 비율대로 예산을 나눠 배정 시각을 정하고,
@@ -322,10 +389,10 @@ const THEME_SLOT_TEMPLATES: Record<CourseTheme, SlotTemplate[]> = {
  * 안 남으면 빈 배열을 돌려주고, 호출부(courseRecommendV2.ts)가 기존
  * THEME_SLOTS로 폴백한다.
  */
-export function buildDynamicSlots(theme: CourseTheme, startMinutes: number, endMinutes: number): RecommendSlot[] {
+export function buildDynamicSlots(theme: CourseTheme, startMinutes: number, endMinutes: number, overseasLive = false): RecommendSlot[] {
   if (endMinutes <= startMinutes) return [];
   const budget: [number, number] = [startMinutes, endMinutes];
-  const templates = THEME_SLOT_TEMPLATES[theme].filter((t) => !t.mealWindow || overlaps(MEAL_WINDOWS[t.mealWindow], budget));
+  const templates = ((overseasLive ? OVERSEAS_THEME_SLOT_TEMPLATES[theme] : undefined) ?? THEME_SLOT_TEMPLATES[theme]).filter((t) => !t.mealWindow || overlaps(MEAL_WINDOWS[t.mealWindow], budget));
   if (templates.length === 0) return [];
 
   const totalDuration = templates.reduce((sum, t) => sum + t.durationMinutes, 0);
@@ -1494,4 +1561,75 @@ export function pickDeterministic(
     .sort((a, b) => proximityScore(b.rating, b.reviewCount, b.lat, b.lng, anchor, b.searchRank) - proximityScore(a.rating, a.reviewCount, a.lat, a.lng, anchor, a.searchRank))
     .slice(0, 3);
   return pool[Math.floor(Math.random() * pool.length)];
+}
+
+// ── 해외 실시간 코스 후보 정리 — 작업지시서 2026-12-01 "AI 코스 해외 테마 정비" §1-2·§1-3 ──
+
+/** 카페·디저트류 Google primaryType — 식당 슬롯(점심·저녁)에 섞이면 빼는 데 쓴다(Google 의 restaurant 타입 제한은 카페도 통과시킨다). */
+const CAFE_LIKE_TYPES: ReadonlySet<string> = new Set(["cafe", "coffee_shop", "bakery", "dessert_shop", "dessert_restaurant", "ice_cream_shop", "tea_house", "juice_shop", "candy_store"]);
+export function isCafeLikePlace(p: { category?: string }): boolean {
+  return CAFE_LIKE_TYPES.has(p.category?.toLowerCase() ?? "");
+}
+
+/**
+ * 해외 실시간 코스(liveOverseasThemes) 후보 정리 — 먹고 마시는 슬롯(restaurant · cafe)에서 한식당·한국 술집(isKoreanRestaurant — 이름의 korean/한국/韓国 등, bar 유형 포함)을 뺀다.
+ * 명소 슬롯은 건드리지 않는다("한국 문화원" 같은 명소 오탐 방지). 식사(meal) 슬롯은 카페류도 뺀다(브런치 카페 슬롯 — 키워드에 "카페" — 은 제외).
+ * 후보가 모자라면 그대로 빈 풀이 되고 그 칸은 기존 빈 칸 처리를 탄다.
+ */
+export function filterLiveOverseasCandidates(places: Place[], slot: RecommendSlot): Place[] {
+  if (slot.category !== "restaurant" && slot.category !== "cafe") return places;
+  const dropCafe = Boolean(slot.meal) && !slot.keyword.includes("카페");
+  return places.filter((p) => !isKoreanRestaurant(p) && !(dropCafe && isCafeLikePlace(p)));
+}
+
+/** 같은 유형 중복 판정에서 뺄 범용 유형 — 이 유형끼리는 "같은 세부 유형"이라 보기 어렵다. */
+const GENERIC_PLACE_TYPES: ReadonlySet<string> = new Set(["tourist_attraction", "point_of_interest", "establishment", "place", "attraction"]);
+
+/**
+ * 한 코스(하루)에 같은 세부 유형(observation_deck · art_museum 등)이 2번 이상 나오면 두 번째부터는 같은 슬롯의 다른 후보로 바꾼다(후보가 없으면 그대로).
+ * 먹고 마시는 유형(식당·카페·바)과 범용 유형(tourist_attraction 등)은 반복돼도 자연스러워 대상이 아니다. 대체 후보는 이미 쓴 장소·같은 브랜드·이미 쓴 유형을 피하고,
+ * 앞 스톱이 있으면 withinReach(후보, 앞 스톱)가 참인 것만 쓴다(반경 밖으로 튀지 않게). 호출 순서(order)가 곧 시간순.
+ */
+export function dedupeSameTypePicks(
+  order: string[],
+  picked: Map<string, RouteCandidate>,
+  categoryOf: (slotKey: string, id: string) => string | undefined,
+  alternativesFor: (slotKey: string) => RouteCandidate[],
+  sameShopFn: (a: string, b: string) => boolean,
+  withinReach: (cand: RouteCandidate, prev: RouteCandidate) => boolean = () => true,
+): Map<string, RouteCandidate> {
+  const resolved = new Map(picked);
+  const seenTypes = new Set<string>();
+  const usedIds = new Set<string>([...picked.values()].map((c) => c.id));
+  const usedNames: string[] = [];
+  let prev: RouteCandidate | undefined;
+
+  const typeOf = (slotKey: string, id: string): string | undefined => {
+    const t = categoryOf(slotKey, id)?.toLowerCase();
+    return t && !GENERIC_PLACE_TYPES.has(t) && !isEatingPlaceType(t) ? t : undefined;
+  };
+
+  for (const slotKey of order) {
+    let cand = resolved.get(slotKey);
+    if (!cand) continue;
+    const type = typeOf(slotKey, cand.id);
+    if (type && seenTypes.has(type)) {
+      const alt = alternativesFor(slotKey).find((c) => {
+        if (usedIds.has(c.id) || usedNames.some((n) => sameShopFn(n, c.name)) || sameShopFn(cand!.name, c.name)) return false;
+        const t = typeOf(slotKey, c.id);
+        if (t && seenTypes.has(t)) return false;
+        return !prev || withinReach(c, prev);
+      });
+      if (alt) {
+        usedIds.add(alt.id);
+        resolved.set(slotKey, alt);
+        cand = alt;
+      }
+    }
+    const finalType = typeOf(slotKey, cand.id);
+    if (finalType) seenTypes.add(finalType);
+    usedNames.push(cand.name);
+    prev = cand;
+  }
+  return resolved;
 }
