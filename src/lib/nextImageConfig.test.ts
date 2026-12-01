@@ -7,6 +7,6 @@ describe("next.config images", () => {
     expect(nextConfig.images?.minimumCacheTTL).toBe(2592000);
   });
   it("코스 지도 · 도시 커버(webp)만 최적화 허용", () => {
-    expect(nextConfig.images?.localPatterns).toEqual([{ pathname: "/api/content/course-map" }, { pathname: "/course-covers/photos/*.webp" }]);
+    expect(nextConfig.images?.localPatterns).toEqual([{ pathname: "/api/content/course-map" }, { pathname: "/course-covers/photos/*.webp" }, { pathname: "/course-covers/strips/*.webp" }]);
   });
 });
