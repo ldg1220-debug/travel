@@ -10,6 +10,23 @@ export const FLIGHT_USE_TRIPCOM_DIRECT = true;
  */
 export const TRIP_FLIGHT_SEARCH_URL = "https://kr.trip.com/flights/";
 
+/**
+ * Trip.com 왕복/편도 전달 값 — 화면별로 쓰는 쿼리 이름이 달라 둘 다 보낸다(`triptype`, `flighttype`).
+ * 동근님 실기 결과에 따라 Cowork 가 이 상수만 바꿀 수 있다.
+ */
+export const TRIP_TRIPTYPE_PARAMS = ["triptype", "flighttype"] as const;
+export const TRIP_ROUNDTRIP_VALUE = "rt";
+export const TRIP_ONEWAY_VALUE = "ow";
+
+/** Trip.com `dcity` 는 공항 코드가 아닌 도시 코드를 기대한다 — 서울 공항(ICN·GMP) → sel. 그 밖은 코드 그대로. */
+const TRIP_ORIGIN_CITY: Readonly<Record<string, string>> = { ICN: "sel", GMP: "sel" };
+export function tripOriginCity(code: string): string {
+  return TRIP_ORIGIN_CITY[code.toUpperCase()] ?? code.toLowerCase();
+}
+
+function setTripType(q: URLSearchParams, roundTrip: boolean) {
+  for (const k of TRIP_TRIPTYPE_PARAMS) q.set(k, roundTrip ? TRIP_ROUNDTRIP_VALUE : TRIP_ONEWAY_VALUE);
+}
 
 /**
  * 항공권 검색 버튼 링크 — Trip.com 항공 검색 결과(출발·도착·날짜 채움)를 기존 tp.media 형식으로 감싼다.
@@ -31,10 +48,10 @@ export interface FlightLinkInput {
 export function buildFlightLink(i: FlightLinkInput, env: TpEnv = readTpEnv()): { url: string; provider: "trip" | "aviasales" } {
   if (FLIGHT_USE_TRIPCOM_DIRECT && !i.forceAviasales) {
     const sub1 = `${i.subId.replace(/^tradule_/, "").replace(/_[^_]*$/, "")}_${i.destCode}`;
-    const q = new URLSearchParams({ dcity: i.originCode.toLowerCase(), acity: i.destCode.toLowerCase() });
+    const q = new URLSearchParams({ dcity: tripOriginCity(i.originCode), acity: i.destCode.toLowerCase() });
     if (i.departDate) {
       q.set("ddate", i.departDate);
-      q.set("triptype", i.returnDate ? "rt" : "ow");
+      setTripType(q, !!i.returnDate);
       q.set("class", "y");
       q.set("quantity", "1");
       q.set("locale", "ko-KR");
@@ -45,15 +62,15 @@ export function buildFlightLink(i: FlightLinkInput, env: TpEnv = readTpEnv()): {
   }
   if (env.campaign.trip && !i.forceAviasales) {
     const q = new URLSearchParams({
-      dcity: i.originCode.toLowerCase(),
+      dcity: tripOriginCity(i.originCode),
       acity: i.destCode.toLowerCase(),
       ddate: i.departDate,
-      triptype: i.returnDate ? "rt" : "ow",
       class: "y",
       quantity: "1",
       locale: "ko-KR",
       curr: "KRW",
     });
+    setTripType(q, !!i.returnDate);
     if (i.returnDate) q.set("rdate", i.returnDate);
     const target = `${TRIP_FLIGHT_SEARCH_URL}?${q.toString()}`;
     const p = new URLSearchParams({ marker: env.marker, trs: env.trs, campaign_id: env.campaign.trip });
