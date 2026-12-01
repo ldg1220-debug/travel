@@ -4,8 +4,7 @@ import { pool } from "@/lib/server/db";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
 import { sendPushToUser } from "@/lib/server/push";
 import { checkRateLimit } from "@/lib/server/rateLimit";
-
-const MAX_MESSAGE_LENGTH = 300;
+import { ANNOUNCEMENT_MAX_LENGTH as MAX_MESSAGE_LENGTH, announcementPushBody } from "@/lib/announcement";
 
 /**
  * 관리자 전체 공지 발송 — 신고 처리·정지와 같은 급의 일반 관리자 권한이라
@@ -42,8 +41,9 @@ export const POST = withApiErrorHandling(async (request: NextRequest) => {
 
   // 실패해도 응답을 막을 이유는 없다 — 알림은 이미 DB에 쌓였고, 설치앱
   // 푸시는 부가 채널일 뿐이다.
+  const pushBody = announcementPushBody(message);
   void Promise.all(
-    recipients.rows.map((r) => sendPushToUser(r.id, { title: "트레쥴 공지", body: message, url: "/" })),
+    recipients.rows.map((r) => sendPushToUser(r.id, { title: "트레쥴 공지", body: pushBody, url: "/" })),
   );
 
   return NextResponse.json({ ok: true, count: recipients.rows.length });

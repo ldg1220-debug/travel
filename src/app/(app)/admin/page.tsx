@@ -8,8 +8,8 @@ import { isRootAdmin } from "@/lib/server/rootAdmin";
 import { usageLevel, type UsageLevel } from "@/lib/adminMetrics";
 import { AdminSubNav } from "@/components/admin/AdminSubNav";
 import { AdminUsersSection } from "@/components/admin/AdminUsersSection";
+import { ANNOUNCEMENT_MAX_LENGTH } from "@/lib/announcement";
 
-const ANNOUNCEMENT_MAX_LENGTH = 300;
 
 /** 관리자/부관리자 전체 공지 발송 — 알림 벨의 "공지" 탭에 쌓인다. */
 function AnnouncementForm() {
@@ -45,8 +45,8 @@ function AnnouncementForm() {
           value={message}
           onChange={(e) => setMessage(e.target.value.slice(0, ANNOUNCEMENT_MAX_LENGTH))}
           placeholder="전체 사용자의 알림 벨에 보낼 공지 내용을 입력하세요"
-          rows={3}
-          className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+          rows={6}
+          className="w-full resize-y rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
         />
         <div className="mt-2 flex items-center justify-between">
           <span className="text-[11px] text-slate-500">

@@ -176,7 +176,7 @@ export function NotificationBell() {
                   </span>
                 )}
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[12.5px] leading-snug text-slate-700 dark:text-slate-200">
+                  <span className="block whitespace-pre-line break-words text-[12.5px] leading-snug text-slate-700 dark:text-slate-200">
                     {n.type === "announcement" ? (
                       <>
                         <span className="font-semibold text-amber-600 dark:text-amber-400">[공지] </span>
