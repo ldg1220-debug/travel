@@ -56,7 +56,25 @@ export const TRIP_COM_CITY_IDS: Record<string, TripComCity> = {
   후쿠오카: { id: 248, slug: "fukuoka", label: "후쿠오카" },
   광저우: { id: 32, slug: "guangzhou", label: "광저우" },
   심천: { id: 30, slug: "shenzhen", label: "심천" }, // ⚠️ 트리 노드 없음
+  // 2026-12-01 추가(작업지시서 tripcom-city-ids) — trip.com 공개 도시 목록 페이지 URL 의
+  // `-hotels-list-(\d+)` 로 확인. 홍콩 www/ph/in/sg/au, 하노이 us/ph/sg, 경주 us/sg/in/au/ph 는 같은 ID.
+  // 홍콩: https://www.trip.com/hotels/hong-kong-hotels-list-58/
+  홍콩: { id: 58, slug: "hong-kong", label: "홍콩" },
+  // 타이베이: https://us.trip.com/hotels/taipei-hotels-list-617/
+  타이베이: { id: 617, slug: "taipei", label: "타이베이" },
+  // 하노이: https://us.trip.com/hotels/hanoi-hotels-list-286/
+  하노이: { id: 286, slug: "hanoi", label: "하노이" },
+  // 경주: https://us.trip.com/hotels/gyeongju-hotels-list-3675/
+  경주: { id: 3675, slug: "gyeongju", label: "경주" },
+  // 세부: https://kr.trip.com/hotels/cebu-hotels-list-1239/ — 직접 열어 "필리핀 세부" 페이지(세부시티·막탄·모알보알 포함) 확인(2026-12-01).
+  // ⚠️ "세부"는 일반 단어("세부 일정")와 겹쳐 부분 문자열 매칭에서 제외 — EXACT_ONLY_NAMES 참고.
+  세부: { id: 1239, slug: "cebu", label: "세부" },
 };
+
+/** 부분 문자열 매칭을 쓰면 일반 단어와 오탐할 수 있는 이름 — 힌트 조각이 이 이름과 정확히 같을 때만 매칭한다. */
+const EXACT_ONLY_NAMES = new Set(["세부"]);
+/** 세부의 추가 별칭(부분 문자열 매칭 안전한 표기). */
+const ALIASES: Record<string, string> = { 세부시티: "세부", 세부섬: "세부", 막탄: "세부" };
 
 /**
  * 주어진 텍스트 조각들(장소명·도시 라벨·주소 등, 있는 만큼만) 안에
@@ -75,12 +93,18 @@ export const TRIP_COM_CITY_IDS: Record<string, TripComCity> = {
  * 더 구체적인 도시가 있어도 그 상위 지역으로 조용히 잘못 매칭된다.
  */
 export function resolveTripComCity(...hints: (string | undefined)[]): TripComCity | null {
-  const joined = hints.filter(Boolean).join(" ");
+  const parts = hints.filter((h): h is string => !!h);
+  const joined = parts.join(" ");
   let best: { name: string; city: TripComCity } | null = null;
   for (const [name, city] of Object.entries(TRIP_COM_CITY_IDS)) {
-    if (joined.includes(name) && (!best || name.length > best.name.length)) {
+    const hit = EXACT_ONLY_NAMES.has(name) ? parts.some((p) => p.trim() === name) : joined.includes(name);
+    if (hit && (!best || name.length > best.name.length)) {
       best = { name, city };
     }
   }
-  return best?.city ?? null;
+  if (best) return best.city;
+  for (const [alias, name] of Object.entries(ALIASES)) {
+    if (joined.includes(alias)) return TRIP_COM_CITY_IDS[name];
+  }
+  return null;
 }

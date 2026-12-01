@@ -156,3 +156,13 @@ describe("mergeLodgingProviders · stayDatesFromItems", () => {
     expect(stayDatesFromItems([])).toEqual({});
   });
 });
+
+describe("Trip.com 숙소 링크 — 2026-12-01 추가 5개 도시", () => {
+  it.each([["홍콩", "58", "international"], ["타이베이", "617", "international"], ["하노이", "286", "international"], ["세부", "1239", "international"], ["경주", "3675", "domestic"], ["방콕", "359", "international"]] as const)("%s → city=%s", (city, id, region) => {
+    const t = lodgingAffiliateProviders({ city, region }, env()).find((p) => p.key === "trip");
+    expect(t).toBeDefined();
+    const u = new URL(t!.url);
+    expect(u.origin + u.pathname).toBe("https://kr.trip.com/hotels/list");
+    expect(Object.fromEntries(u.searchParams)).toMatchObject({ city: id, Allianceid: "9116976", SID: "323041300" });
+  });
+});
