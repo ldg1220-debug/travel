@@ -85,3 +85,18 @@ describe("KST 날짜·이벤트 등록", () => {
     expect(FEATURE_EVENT_NAMES).toContain("site_visit");
   });
 });
+
+describe("읽기 쉬운 대시보드 도우미 (2026-12-01)", () => {
+  it("changePercent: 이전 0 이면 null, 아니면 반올림 %", async () => {
+    const { changePercent } = await import("./adminMetrics");
+    expect(changePercent(5, 0)).toBeNull();
+    expect(changePercent(15, 10)).toBe(50);
+    expect(changePercent(5, 10)).toBe(-50);
+  });
+  it("recordedDayCount: 시작일~오늘(포함), 없으면 0", async () => {
+    const { recordedDayCount } = await import("./adminMetrics");
+    expect(recordedDayCount(null, "2026-12-01")).toBe(0);
+    expect(recordedDayCount("2026-12-01", "2026-12-01")).toBe(1);
+    expect(recordedDayCount("2026-11-28", "2026-12-01")).toBe(4);
+  });
+});
