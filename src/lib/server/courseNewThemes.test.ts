@@ -155,3 +155,26 @@ describe("테마 칩 노출", () => {
     for (const t of AI_THEMES) expect(Object.keys(THEME_SLOTS)).toContain(t.key);
   });
 });
+
+describe("C단계 골프 (숨김·측정용)", () => {
+  it("parseTheme·라벨·서버/클라 키 일치", () => {
+    expect(parseTheme("golf")).toBe("golf");
+    expect(THEME_LABELS.golf).toBeTruthy();
+  });
+
+  it("검색 칸 4개 ≤ balanced, 첫 칸은 golf_course 유형(5시간 체류 템플릿)", () => {
+    for (const overseas of [false, true]) {
+      const s = searched("golf", overseas);
+      expect(s.length).toBe(4);
+      expect(s.length).toBeLessThanOrEqual(THEME_SLOTS.balanced.length);
+      expect(s[0].category).toBe("golf");
+    }
+  });
+
+  it("화면 칩이 없다(어느 도시에서도)", () => {
+    expect(AI_THEMES.some((t) => t.key === "golf")).toBe(false);
+    for (const city of ["후쿠오카", "다낭", "세부", "제주", "방콕", "도쿄"]) {
+      expect(visibleAiThemes(city).some((t) => t.key === "golf")).toBe(false);
+    }
+  });
+});

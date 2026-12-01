@@ -30,6 +30,8 @@ export interface AdminStats {
   featureEvents: { event: string; last7: number; last30: number; uniqueSessions7: number; uniqueSessions30: number }[];
   /** place_search 중 결과 0건이었던 검색어 상위 10 (최근 30일) — 검색 데이터/카테고리 보강 우선순위 파악용. */
   emptySearchQueries: { query: string; count: number }[];
+  /** AI 코스 생성(course_generate)의 테마별 생성 수 — props.theme 기준, 최근 7·30일. theme 가 없던 옛 이벤트는 "unknown". */
+  courseThemes: { theme: string; last7: number; last30: number }[];
 }
 
 /** 관리자 대시보드 — 가입 추이·활성 사용자·서비스 이용량 요약. 관리자만. */
@@ -39,7 +41,7 @@ export const GET = withApiErrorHandling(async () => {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const [totalsResult, trendResult, engagementResult, recentResult, visitsResult, featureEventsResult, emptySearchResult] = await Promise.all([
+  const [totalsResult, trendResult, engagementResult, recentResult, visitsResult, featureEventsResult, emptySearchResult, courseThemeResult] = await Promise.all([
     pool.query<{
       total: number;
       today: number;
@@ -115,6 +117,16 @@ export const GET = withApiErrorHandling(async () => {
        order by count(*) desc
        limit 10`,
     ),
+    pool.query<{ theme: string; last7: number; last30: number }>(
+      `select coalesce(nullif(props->>'theme', ''), 'unknown') as theme,
+              count(*) filter (where created_at >= now() - interval '7 days')::int as last7,
+              count(*)::int as last30
+       from feature_events
+       where event = 'course_generate'
+         and created_at >= now() - interval '30 days'
+       group by 1
+       order by count(*) desc`,
+    ),
   ]);
 
   const totals = totalsResult.rows[0];
@@ -177,6 +189,7 @@ export const GET = withApiErrorHandling(async () => {
     })),
     featureEvents,
     emptySearchQueries: emptySearchResult.rows,
+    courseThemes: courseThemeResult.rows,
   };
 
   return NextResponse.json(stats);

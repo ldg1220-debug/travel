@@ -22,7 +22,7 @@ export interface RecommendSlot {
   label: string;
   keyword: string;
   hour: number;
-  category?: "attraction" | "restaurant" | "lodging" | "cafe";
+  category?: "attraction" | "restaurant" | "lodging" | "cafe" | "golf";
   /** Meal slots get a "점심"/"저녁" style marker in the course. */
   meal?: boolean;
   /** 고정 칸 — 장소를 검색하지 않고(Google/Kakao 호출 0회) 이 안내 문구만 보여준다(테마파크 "파크 안에서 점심"·호캉스 "체크인·숙소에서 휴식"). 후보·DP·리롤 대상이 아니다. */
@@ -39,7 +39,7 @@ export interface RecommendSlot {
 // THEME_SLOTS.resort 참고.
 // 2026-12-01 "AI 코스 새 테마" B단계 — landmark(관광지 투어)·shopping(쇼핑)·onsen(온천, 칩은 일본 지역에서만)도 같은 방식. golf 는 C단계.
 // 2026-12-01 "AI 코스 새 테마" A단계 — themepark(테마파크)·hocance(호캉스)는 사용자가 직접 고르는 값이다(화면 칩 있음). resort 칩도 휴양 지역에서만 보인다.
-export type CourseTheme = "balanced" | "foodie" | "healing" | "culture" | "active" | "resort" | "themepark" | "hocance" | "landmark" | "shopping" | "onsen";
+export type CourseTheme = "balanced" | "foodie" | "healing" | "culture" | "active" | "resort" | "themepark" | "hocance" | "landmark" | "shopping" | "onsen" | "golf";
 
 /**
  * User-selectable cap on travel between consecutive stops, in minutes.
@@ -125,6 +125,7 @@ export const THEME_LABELS: Record<CourseTheme, string> = {
   landmark: "관광지 투어 (대표 명소·랜드마크·전망대·박물관·사원·야경을 많이)",
   shopping: "쇼핑 (쇼핑몰·번화가 쇼핑 거리·드럭스토어·아울렛·야시장)",
   onsen: "온천 (온천 마을 산책·당일 온천·현지 음식 — 숙소 말고 당일 온천)",
+  golf: "골프 (오전 골프장 라운드 + 근처 점심·온천 스파·저녁 — 측정용, 화면 칩 없음)",
 };
 
 export { THEMEPARK_LUNCH_NOTE, HOCANCE_REST_NOTE, THEMEPARK_NONE_NOTICE, HOCANCE_NO_ANCHOR_NOTICE };
@@ -272,6 +273,13 @@ export const THEME_SLOTS: Record<CourseTheme, RecommendSlot[]> = {
     { key: "cafe", label: "카페·디저트", keyword: "카페 디저트", hour: 16, category: "cafe" },
     { key: "dinner", label: "저녁", keyword: "저녁 맛집", hour: 18, category: "restaurant", meal: true },
   ],
+  // C단계 골프(측정용 — 화면 칩 없음, API theme=golf 로만). 골프장은 Google 유형 golf_course 로 제한하고 5시간(07:30~12:30) 체류로 잡는다(hour 는 정수라 7시). 검색 4회. 예약 제휴 링크 없음.
+  golf: [
+    { key: "course", label: "골프장", keyword: "골프장", hour: 7, category: "golf" },
+    { key: "lunch", label: "점심", keyword: "맛집", hour: 13, category: "restaurant", meal: true },
+    { key: "spa", label: "온천·스파", keyword: "온천 스파", hour: 16 },
+    { key: "dinner", label: "저녁", keyword: "저녁 맛집", hour: 19, category: "restaurant", meal: true },
+  ],
 };
 
 export function parseTheme(raw: string | null): CourseTheme {
@@ -404,6 +412,12 @@ const THEME_SLOT_TEMPLATES: Record<CourseTheme, SlotTemplate[]> = {
     { key: "cafe", label: "카페·디저트", keyword: "카페 디저트", category: "cafe", durationMinutes: 60 },
     { key: "dinner", label: "저녁", keyword: "저녁 맛집", category: "restaurant", mealWindow: "dinner", durationMinutes: 90 },
   ],
+  golf: [
+    { key: "course", label: "골프장", keyword: "골프장", category: "golf", durationMinutes: 300 },
+    { key: "lunch", label: "점심", keyword: "맛집", category: "restaurant", mealWindow: "lunch", durationMinutes: 75 },
+    { key: "spa", label: "온천·스파", keyword: "온천 스파", durationMinutes: 90 },
+    { key: "dinner", label: "저녁", keyword: "저녁 맛집", category: "restaurant", mealWindow: "dinner", durationMinutes: 90 },
+  ],
 };
 
 // ── 해외 실시간 코스(AI 코스 만들기) 전용 슬롯 — 작업지시서 2026-12-01 "AI 코스 해외 테마 정비" §1-1 ──
@@ -486,6 +500,12 @@ export const OVERSEAS_THEME_SLOTS: Partial<Record<CourseTheme, RecommendSlot[]>>
     { key: "cafe", label: "카페·디저트", keyword: "카페 디저트", hour: 16, category: "cafe" },
     { key: "dinner", label: "저녁", keyword: "현지 음식 저녁", hour: 18, category: "restaurant", meal: true },
   ],
+  golf: [
+    { key: "course", label: "골프장", keyword: "골프장", hour: 7, category: "golf" },
+    { key: "lunch", label: "점심", keyword: "현지 음식 점심 식당", hour: 13, category: "restaurant", meal: true },
+    { key: "spa", label: "온천·스파", keyword: "온천 스파", hour: 16 },
+    { key: "dinner", label: "저녁", keyword: "현지 음식 저녁", hour: 19, category: "restaurant", meal: true },
+  ],
 };
 
 // OVERSEAS_THEME_SLOTS 와 같은 키/라벨/키워드/카테고리 — hour 대신 durationMinutes, meal 대신 mealWindow(THEME_SLOT_TEMPLATES 와 같은 규칙).
@@ -564,8 +584,9 @@ const CATEGORY_TYPE: Record<string, string> = {
   restaurant: "restaurant",
   lodging: "lodging",
   cafe: "cafe",
+  golf: "golf_course",
 };
-const CATEGORY_LABEL: Record<string, string> = { attraction: "관광명소", restaurant: "맛집", lodging: "숙소", cafe: "카페" };
+const CATEGORY_LABEL: Record<string, string> = { attraction: "관광명소", restaurant: "맛집", lodging: "숙소", cafe: "카페", golf: "" };
 
 // 다일정(멀티데이) 4차 실측에서 확인된 원인: 슬롯별 raw 후보 풀은
 // candidateCacheKey(scope+city+slot)로 캐시되는데, 같은 도시를 여러 날
