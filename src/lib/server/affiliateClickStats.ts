@@ -1,7 +1,7 @@
 import { pool } from "./db";
 
 /** 제휴 링크 클릭으로 세는 feature_events 이벤트 이름 — 수익 판단 지표(DIRECTION.md). */
-export const AFFILIATE_CLICK_EVENTS = ["lodging_click", "esim_click", "ticket_click"] as const;
+export const AFFILIATE_CLICK_EVENTS = ["lodging_click", "esim_click", "ticket_click", "flight_click"] as const;
 
 export interface AffiliateClickRow {
   event: string;

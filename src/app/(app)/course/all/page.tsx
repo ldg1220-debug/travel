@@ -3,6 +3,8 @@ import Link from "next/link";
 import { splitTypicalPages } from "@/lib/regionTypicalDays";
 import { fetchConfirmedCoursePages, groupConfirmedForHub } from "@/lib/server/coursePageIndex";
 import { buildCourseHubDescription, buildCourseHubJsonLd, buildCourseHubTitle, COURSE_HUB_PATH, courseCanonicalPath, courseRegionHubPath, dayDisplayLabel } from "@/lib/coursePages";
+import { getSpecialOffers } from "@/lib/server/flightPrices";
+import { FlightSpecialSection } from "@/components/FlightSpecialSection";
 import { TravelpayoutsDriveScript } from "@/components/TravelpayoutsDriveScript";
 
 /**
@@ -30,6 +32,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function CourseHubPage() {
   const confirmed = await fetchConfirmedCoursePages();
   const groups = groupConfirmedForHub(confirmed);
+  const flightOffers = await getSpecialOffers().catch(() => []);
   const regionCount = groups.reduce((n, g) => n + g.regions.length, 0);
 
   return (
@@ -46,6 +49,8 @@ export default async function CourseHubPage() {
       <p className="mt-2 text-[12.5px]">
         <Link href="/course" className="font-semibold text-brand-700 hover:underline dark:text-brand-400">직접 코스 만들기 →</Link>
       </p>
+
+      <FlightSpecialSection offers={flightOffers} />
 
       {groups.map((group) => (
         <section key={`${group.scope}-${group.parent}`} aria-labelledby={`g-${group.scope}-${group.parent}`} className="mt-8">

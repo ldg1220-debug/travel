@@ -80,6 +80,7 @@ const FEATURE_EVENT_LABELS: Record<string, string> = {
   lodging_click: "숙소 링크 클릭",
   esim_click: "eSIM 링크 클릭",
   ticket_click: "입장권 링크 클릭",
+  flight_click: "항공권 클릭",
 };
 
 function formatDate(iso: string): string {
@@ -103,7 +104,7 @@ function StatCard({ label, value, sub }: { label: string; value: number; sub?: s
 
 const SOURCE_LABELS: Record<string, string> = { blog: "블로그", search: "검색", social: "SNS", direct: "직접", other: "기타" };
 const LANDING_LABELS: Record<string, string> = { home: "홈", course: "코스", discover: "발견", planner: "플래너", other: "기타" };
-const AFFILIATE_LABELS: Record<string, string> = { lodging_click: "숙소", esim_click: "eSIM", ticket_click: "입장권" };
+const AFFILIATE_LABELS: Record<string, string> = { lodging_click: "숙소", esim_click: "eSIM", ticket_click: "입장권", flight_click: "항공권" };
 const FUNNEL_LABELS: Record<string, string> = {
   course_visit: "코스 페이지 방문",
   course_page_cta_click: "내 일정 만들기 클릭",
