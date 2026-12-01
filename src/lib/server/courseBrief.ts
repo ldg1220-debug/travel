@@ -1860,12 +1860,29 @@ const BRAND_PREFIX_RE = /^(원조|정통|명물|본가)\s*/u;
  * 된다. 여기는 "코스 전체 브랜드 하나만" 판정 전용이라 별도로 둬도
  * 됨(stripBranchSuffix만 재사용).
  */
+// 작업지시서 2026-12-02 "same-chain-branches": 지점 번호·약호 토큰
+// ("101", "2호", "B1") — 이름 "끝"에 붙었을 때만 지점으로 본다.
+// 이름 중간의 "타이베이101 전망대" 같은 명소 이름은 건드리지 않는다.
+const BRANCH_NUMBER_WORD_RE = /^[a-z]?\d+(호|호점)?$/iu;
+// 끝이 "점"/"店"으로 끝나면 마지막 어절은 지점명일 수 있다.
+const BRANCH_MARK_RE = /(점|店)$/u;
+
 function courseWideBrandKey(name: string): string {
-  const withoutPrefix = name.trim().replace(BRAND_PREFIX_RE, "");
-  const words = stripBranchSuffix(withoutPrefix)
+  const trimmed = name.trim().replace(BRAND_PREFIX_RE, "");
+  const hadBranchMark = BRANCH_MARK_RE.test(trimmed);
+  let words = stripBranchSuffix(trimmed.replace(/店$/u, ""))
     .toLowerCase()
     .split(/\s+/)
     .filter(Boolean);
+  // "딘타이펑 101점"·"Taipei 101 branch" → 끝의 지점 번호 어절 제거
+  while (words.length > 1 && BRANCH_NUMBER_WORD_RE.test(words[words.length - 1])) {
+    words = words.slice(0, -1);
+  }
+  // "딘타이펑 신셩점"·"鼎泰豐 信義店" — 두 어절이고 끝이 "점"이면 뒤는 지점명,
+  // 앞 한 어절이 브랜드(너무 짧은 한두 글자 어절은 오탐 위험이라 제외)
+  if (hadBranchMark && words.length === 2 && words[0].length >= 3) {
+    words = words.slice(0, 1);
+  }
   return words.slice(0, 2).sort().join("");
 }
 
