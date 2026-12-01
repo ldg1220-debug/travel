@@ -53,6 +53,8 @@ export interface DiscoverSpot {
   rating?: number;
   /** Review count backing rating, shown as "⭐4.7 · 1.2k" on SpotCard (same fmt() as LivePlaceCard). */
   reviewCount?: number;
+  /** 라이브 스팟만 — 서버가 서명(sig)해 내려주는 spot-photo URL. 없으면 클라이언트는 아이콘 타일(작업지시서 2026-12-01). */
+  photoSrc?: string;
 }
 
 export interface DiscoverRouteStop {

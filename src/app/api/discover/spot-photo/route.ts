@@ -2,6 +2,8 @@ import { chooseGuardedMask, hasMapsHeadroom, photoScreenFromReferer, releaseMaps
 import { NextRequest, NextResponse } from "next/server";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
 import { checkRateLimit } from "@/lib/server/rateLimit";
+import { pool } from "@/lib/server/db";
+import { normalizeSpotPhotoQ, spotPhotoPidKey, verifySpotPhotoSig } from "@/lib/server/spotPhotoSig";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +46,35 @@ function rememberPhotoUri(q: string, uri: string): void {
     if (oldestKey !== undefined) photoUriMemo.delete(oldestKey);
   }
   photoUriMemo.set(q, { uri, at: Date.now() });
+}
+
+// 작업지시서 2026-12-01 §1⑤ — q → place_id 는 place_candidate_cache(`spot-photo-pid:<q 해시>`)에 30일 보관한다(place_id 만 — 사진 이름·photoUri 는 DB 에 두지 않는다).
+const PID_TTL_DAYS = 30;
+
+async function readPlaceId(q: string): Promise<string | null> {
+  try {
+    const r = await pool.query<{ pid: string | null }>(
+      `select payload->>'placeId' as pid from place_candidate_cache where cache_key = $1 and created_at > now() - ($2 || ' days')::interval`,
+      [spotPhotoPidKey(q), String(PID_TTL_DAYS)],
+    );
+    return r.rows[0]?.pid ?? null;
+  } catch {
+    return null; // DB 장애면 예전처럼 searchText 로
+  }
+}
+
+async function writePlaceId(q: string, placeId: string): Promise<void> {
+  await pool
+    .query(
+      `insert into place_candidate_cache (cache_key, payload) values ($1, $2)
+       on conflict (cache_key) do update set payload = excluded.payload, created_at = now()`,
+      [spotPhotoPidKey(q), JSON.stringify({ placeId })],
+    )
+    .catch(() => undefined);
+}
+
+async function forgetPlaceId(q: string): Promise<void> {
+  await pool.query(`delete from place_candidate_cache where cache_key = $1`, [spotPhotoPidKey(q)]).catch(() => undefined);
 }
 
 // 작업지시서 2026-11-22 §1② — 열린 엔드포인트 잠금. 거절은 "사진 없음"(404)으로 응답해 클라이언트가 플레이스홀더로 떨어지게 하되, 같은 URL 의 정상 응답을 CDN 이 404 로 오염시키지 않도록 no-store.
@@ -93,10 +124,15 @@ export const GET = withApiErrorHandling((request: NextRequest) =>
 // 작업지시서 2026-11-22 §1② — 화면별 호출 수는 Referer 경로로 센다(health maps.photosByScreenToday). ?from= 쿼리는 CDN 캐시 키를 화면별로 갈라 같은 장소를 화면 수만큼 다시 과금하므로 붙이지 않는다(★).
 
 async function handleSpotPhoto(request: NextRequest): Promise<NextResponse> {
-  const q = (request.nextUrl.searchParams.get("q") ?? "").trim().slice(0, 80);
+  const q = normalizeSpotPhotoQ(request.nextUrl.searchParams.get("q") ?? "");
   if (!q) return NextResponse.json({ error: "missing q" }, { status: 400 });
 
   if (BOT_UA.test(request.headers.get("user-agent") ?? "") || !isOwnPageRequest(request)) {
+    return NextResponse.json({ error: "not allowed" }, { status: 404, headers: DENY_HEADERS });
+  }
+
+  // 작업지시서 2026-12-01 §1② — 서버가 서명해 준 q 만 받는다(AUTH_SECRET 이 없는 로컬은 검사 생략). 틀리면 Google 호출 없이 404.
+  if (!verifySpotPhotoSig(q, request.nextUrl.searchParams.get("sig"))) {
     return NextResponse.json({ error: "not allowed" }, { status: 404, headers: DENY_HEADERS });
   }
 
@@ -119,25 +155,51 @@ async function handleSpotPhoto(request: NextRequest): Promise<NextResponse> {
   if (photoName === undefined) {
     // 작업지시서 2026-11-24 #388 — 검색(text-pro)을 쓰기 전에 사진(photos) 오늘·월 한도부터 본다. 사진을 못 받을 거면 검색만 헛되이 쓰이기 때문.
     if (!(await hasMapsHeadroom("photos"))) return NextResponse.json({ error: "photo budget exhausted" }, { status: 404, headers: BUDGET_SKIP });
-    const guarded = await chooseGuardedMask("text", "places.photos");
-    if (!guarded) return NextResponse.json({ error: "photo budget exhausted" }, { status: 404, headers: BUDGET_SKIP });
-    const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
-      method: "POST",
-      cache: "no-store",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Goog-Api-Key": apiKey,
-        "X-Goog-FieldMask": guarded.mask,
-      },
-      body: JSON.stringify({ textQuery: q, maxResultCount: 1, languageCode: "ko" }),
-    });
-    await settleGuarded(guarded, res.status);
-    if (!res.ok) {
-      return NextResponse.json({ error: "lookup failed" }, { status: 404, headers: CACHE_HEADERS });
+
+    // 작업지시서 2026-12-01 §1⑤ — 저장된 place_id 가 있으면 searchText 대신 Place Details(photos 만, details-pro)로 사진 이름을 받는다.
+    const storedPid = await readPlaceId(q);
+    if (storedPid) {
+      const guardedD = await chooseGuardedMask("details", "photos");
+      if (!guardedD) return NextResponse.json({ error: "photo budget exhausted" }, { status: 404, headers: BUDGET_SKIP });
+      const dres = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(storedPid)}`, {
+        cache: "no-store",
+        headers: { "X-Goog-Api-Key": apiKey, "X-Goog-FieldMask": guardedD.mask },
+      });
+      await settleGuarded(guardedD, dres.status);
+      if (dres.ok) {
+        const d = (await dres.json()) as { photos?: { name: string }[] };
+        photoName = d.photos?.[0]?.name ?? null;
+        rememberPhotoName(q, photoName);
+      } else if (dres.status === 404) {
+        await forgetPlaceId(q); // 폐업·ID 변경 — 아래에서 searchText 로 다시 찾는다
+      } else {
+        return NextResponse.json({ error: "lookup failed" }, { status: 404, headers: CACHE_HEADERS });
+      }
     }
-    const data = (await res.json()) as { places?: { photos?: { name: string }[] }[] };
-    photoName = data.places?.[0]?.photos?.[0]?.name ?? null;
-    rememberPhotoName(q, photoName);
+
+    if (photoName === undefined) {
+      const guarded = await chooseGuardedMask("text", "places.id,places.photos");
+      if (!guarded) return NextResponse.json({ error: "photo budget exhausted" }, { status: 404, headers: BUDGET_SKIP });
+      const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
+        method: "POST",
+        cache: "no-store",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Goog-Api-Key": apiKey,
+          "X-Goog-FieldMask": guarded.mask,
+        },
+        body: JSON.stringify({ textQuery: q, maxResultCount: 1, languageCode: "ko" }),
+      });
+      await settleGuarded(guarded, res.status);
+      if (!res.ok) {
+        return NextResponse.json({ error: "lookup failed" }, { status: 404, headers: CACHE_HEADERS });
+      }
+      const data = (await res.json()) as { places?: { id?: string; photos?: { name: string }[] }[] };
+      const first = data.places?.[0];
+      photoName = first?.photos?.[0]?.name ?? null;
+      rememberPhotoName(q, photoName);
+      if (first?.id) await writePlaceId(q, first.id);
+    }
   }
   if (!photoName) return NextResponse.json({ error: "no photo" }, { status: 404, headers: CACHE_HEADERS });
 

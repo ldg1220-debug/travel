@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { reserve, rate, headroom } = vi.hoisted(() => ({
+const { reserve, rate, headroom, dbQuery } = vi.hoisted(() => ({
+  dbQuery: vi.fn(async (..._args: unknown[]) => ({ rows: [] as { pid: string | null }[] })), // eslint-disable-line @typescript-eslint/no-unused-vars
   headroom: vi.fn(async () => true),
   reserve: vi.fn(async () => ({ allowed: true, count: 1, limit: 100 })),
   rate: vi.fn(async () => true),
 }));
 vi.mock("@/lib/server/mapsBudget", () => ({
-  chooseGuardedMask: vi.fn(async () => ({ mask: "places.photos" })),
+  chooseGuardedMask: vi.fn(async (_k: string, mask: string) => ({ mask })),
   photoScreenFromReferer: () => "other",
   hasMapsHeadroom: headroom,
   reserveMapsOp: reserve,
@@ -15,22 +16,26 @@ vi.mock("@/lib/server/mapsBudget", () => ({
   runWithPhotoScreen: (_s: string, fn: () => Promise<unknown>) => fn(),
   settleGuarded: vi.fn(async () => {}),
 }));
+vi.mock("@/lib/server/db", () => ({ pool: { query: dbQuery } }));
 vi.mock("@/lib/server/rateLimit", () => ({ checkRateLimit: rate }));
 
 import { NextRequest } from "next/server";
 import { GET } from "./route";
+import { signSpotPhotoQ } from "@/lib/server/spotPhotoSig";
 
 const fetchMock = vi.fn();
 
-function req(q: string, headers: Record<string, string> = {}) {
-  return new NextRequest(`https://example.test/api/discover/spot-photo?q=${encodeURIComponent(q)}`, { headers });
+function req(q: string, headers: Record<string, string> = {}, sig?: string) {
+  return new NextRequest(`https://example.test/api/discover/spot-photo?q=${encodeURIComponent(q)}${sig ? `&sig=${sig}` : ""}`, { headers });
 }
 const own = { referer: "https://example.test/discover", "user-agent": "Mozilla/5.0" };
 
 function googleOk(q: string) {
   fetchMock.mockImplementation(async (url: string) =>
     String(url).includes("searchText")
-      ? new Response(JSON.stringify({ places: [{ photos: [{ name: `places/x/photos/${q}` }] }] }), { status: 200 })
+      ? new Response(JSON.stringify({ places: [{ id: `pid-${q}`, photos: [{ name: `places/x/photos/${q}` }] }] }), { status: 200 })
+      : String(url).includes("places/pid-") && !String(url).includes("/media")
+        ? new Response(JSON.stringify({ photos: [{ name: `places/x/photos/${q}` }] }), { status: 200 })
       : String(url).includes("lh3.example")
         ? new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "content-type": "image/jpeg" } })
         : new Response(JSON.stringify({ photoUri: "https://lh3.example/p.jpg" }), { status: 200 }),
@@ -41,7 +46,11 @@ describe("/api/discover/spot-photo", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", fetchMock);
     vi.stubEnv("GOOGLE_PLACES_API_KEY", "k");
+    vi.stubEnv("AUTH_SECRET", "");
+    vi.stubEnv("NEXTAUTH_SECRET", "");
     fetchMock.mockReset();
+    dbQuery.mockReset();
+    dbQuery.mockResolvedValue({ rows: [] });
     reserve.mockClear();
     headroom.mockReset();
     headroom.mockResolvedValue(true);
@@ -88,5 +97,48 @@ describe("/api/discover/spot-photo", () => {
     headroom.mockResolvedValue(true);
     expect((await GET(req("capped-q", own))).status).toBe(200);
     expect(headroom).toHaveBeenCalledWith("photos");
+  });
+
+  it("비밀값이 있으면 sig 없는/틀린 q 는 Google 호출 0·404(no-store), 맞는 sig 는 통과", async () => {
+    vi.stubEnv("AUTH_SECRET", "test-secret");
+    googleOk("signed-q");
+    for (const sig of [undefined, "0000000000000000", "short"]) {
+      const res = await GET(req("signed-q", own, sig));
+      expect(res.status).toBe(404);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(dbQuery).not.toHaveBeenCalled();
+    const sig = signSpotPhotoQ("signed-q")!;
+    expect(sig).toHaveLength(16);
+    expect(signSpotPhotoQ("signed-q")).toBe(sig); // 결정적
+    expect((await GET(req("signed-q", own, sig))).status).toBe(200);
+  });
+
+  it("비밀값이 없으면 서명 검사를 건너뛴다", async () => {
+    googleOk("nosecret-q");
+    expect((await GET(req("nosecret-q", own))).status).toBe(200);
+  });
+
+  it("저장된 place_id 가 있으면 searchText 0회, Place Details(photos)로 조회", async () => {
+    googleOk("stored-q");
+    dbQuery.mockResolvedValue({ rows: [{ pid: "pid-stored-q" }] });
+    const res = await GET(req("stored-q", own));
+    expect(res.status).toBe(200);
+    const urls = fetchMock.mock.calls.map(([u]) => String(u));
+    expect(urls.some((u) => u.includes("searchText"))).toBe(false);
+    const details = fetchMock.mock.calls.find(([u]) => String(u).endsWith("/places/pid-stored-q"));
+    expect(details).toBeTruthy();
+    expect((details![1] as { headers: Record<string, string> }).headers["X-Goog-FieldMask"]).toBe("photos");
+  });
+
+  it("처음 보는 q 는 searchText 후 place_id 를 DB 에 저장한다(사진 이름은 저장 안 함)", async () => {
+    googleOk("fresh-q");
+    expect((await GET(req("fresh-q", own))).status).toBe(200);
+    const insert = dbQuery.mock.calls.find(([sql]) => String(sql).includes("insert into place_candidate_cache"));
+    expect(insert).toBeTruthy();
+    const params = insert![1] as string[];
+    expect(params[0]).toMatch(/^spot-photo-pid:[0-9a-f]{32}$/);
+    expect(JSON.parse(params[1])).toEqual({ placeId: "pid-fresh-q" });
   });
 });
