@@ -4,6 +4,9 @@ import { checkRateLimit } from "@/lib/server/rateLimit";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
 import { logFeatureEvent } from "@/lib/server/featureEvents";
 import { shouldSkipTrackingRequest } from "@/lib/server/trackSource";
+import { isRobotVisit } from "@/lib/robotVisit";
+import { classifyVisit } from "@/lib/botUserAgent";
+import { isVisitLanding, isVisitSource } from "@/lib/visitSource";
 import { FEATURE_EVENT_NAMES, FEATURE_EVENT_SURFACES } from "@/lib/featureEvents";
 
 // 임의 문자열이 그대로 컬럼에 들어가므로(event/surface는 자유 텍스트가
@@ -42,6 +45,19 @@ export const POST = withApiErrorHandling(async (request: NextRequest) => {
   // 로봇·Cowork 점검(internal)은 저장하지 않는다 — 클라이언트에는 정상 응답.
   if (shouldSkipTrackingRequest(request)) return NextResponse.json({ ok: true });
 
+  // site_visit — 사람 방문만: 로봇 판정(단일 함수) + 브라우저 UA·Accept-Language 가 있는 요청만. props 는 분류값만 남긴다(자유 입력 저장 금지).
+  let props: Record<string, unknown> = body.props ?? {};
+  if (body.event === "site_visit") {
+    const ua = request.headers.get("user-agent");
+    if (isRobotVisit(ua) || classifyVisit(ua, request.headers.get("accept-language"), "page") !== "human") {
+      return NextResponse.json({ ok: true });
+    }
+    props = {
+      source: isVisitSource(props.source) ? props.source : "other",
+      landing: isVisitLanding(props.landing) ? props.landing : "other",
+    };
+  }
+
   const session = await auth();
   const userId = session?.user?.id != null ? Number(session.user.id) : null;
 
@@ -56,7 +72,7 @@ export const POST = withApiErrorHandling(async (request: NextRequest) => {
     sessionId: body.sessionId.slice(0, 64),
     event: body.event,
     surface: body.surface ?? null,
-    props: body.props ?? {},
+    props,
   });
   return NextResponse.json({ ok: true });
 });

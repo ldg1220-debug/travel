@@ -4,6 +4,7 @@ import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SessionProvider } from "next-auth/react";
 import { VisitorPing } from "@/components/VisitorPing";
+import { SiteVisitPing } from "@/components/SiteVisitPing";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -22,6 +23,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <SessionProvider>
       <QueryClientProvider client={queryClient}>
         <VisitorPing />
+        <SiteVisitPing />
         {children}
       </QueryClientProvider>
     </SessionProvider>

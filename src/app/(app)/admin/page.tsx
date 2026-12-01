@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { fetchAdminStats, sendAnnouncement, type AdminStats } from "@/lib/api";
 import { isRootAdmin } from "@/lib/server/rootAdmin";
+import { usageLevel, type UsageLevel } from "@/lib/adminMetrics";
 import { AdminSubNav } from "@/components/admin/AdminSubNav";
 import { AdminUsersSection } from "@/components/admin/AdminUsersSection";
 
@@ -75,6 +76,7 @@ const FEATURE_EVENT_LABELS: Record<string, string> = {
   plan_save: "계획 저장",
   plan_share: "계획 공유",
   home_hero_cta: "홈 히어로 CTA 클릭",
+  site_visit: "사이트 방문",
   lodging_click: "숙소 링크 클릭",
   esim_click: "eSIM 링크 클릭",
   ticket_click: "입장권 링크 클릭",
@@ -95,6 +97,123 @@ function StatCard({ label, value, sub }: { label: string; value: number; sub?: s
       <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">{value.toLocaleString()}</p>
       {sub && <p className="mt-0.5 text-[11px] text-slate-500">{sub}</p>}
     </div>
+  );
+}
+
+
+const SOURCE_LABELS: Record<string, string> = { blog: "블로그", search: "검색", social: "SNS", direct: "직접", other: "기타" };
+const LANDING_LABELS: Record<string, string> = { home: "홈", course: "코스", discover: "발견", planner: "플래너", other: "기타" };
+const AFFILIATE_LABELS: Record<string, string> = { lodging_click: "숙소", esim_click: "eSIM", ticket_click: "입장권" };
+const FUNNEL_LABELS: Record<string, string> = {
+  course_visit: "코스 페이지 방문",
+  course_page_cta_click: "내 일정 만들기 클릭",
+  course_plan_view: "일정 보기",
+  plan_copy_click: "담아가기 클릭",
+  plan_copy_completed: "담아가기 완료",
+};
+const USAGE_COLOR: Record<UsageLevel, string> = { ok: "text-slate-900 dark:text-white", warn: "text-orange-500", danger: "text-rose-600" };
+
+function CoreCard({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+      <p className="text-[12px] font-medium text-slate-500">{title}</p>
+      {note && <p className="mt-0.5 text-[11px] text-slate-500">{note}</p>}
+      <div className="mt-2">{children}</div>
+    </div>
+  );
+}
+
+function Row({ label, cols }: { label: string; cols: (string | number)[] }) {
+  return (
+    <div className="flex items-center justify-between gap-2 py-1 text-[12.5px]">
+      <span className="min-w-0 flex-1 truncate text-slate-700 dark:text-slate-200">{label}</span>
+      {cols.map((c, i) => (
+        <span key={i} className="w-14 shrink-0 text-right tabular-nums font-semibold text-slate-900 dark:text-white">
+          {typeof c === "number" ? c.toLocaleString() : c}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** 핵심 지표 — 사람 방문(로봇 제외)·유입 경로·제휴 클릭·저장 퍼널·Google 무료 사용량. */
+function CoreMetricsSection({ core }: { core: NonNullable<AdminStats["core"]> }) {
+  const max = Math.max(1, ...core.humanVisits.trend.map((t) => t.count));
+  return (
+    <section>
+      <h2 className="mb-2 text-[13px] font-semibold text-slate-500">핵심 지표</h2>
+      <div className="space-y-2.5">
+        <CoreCard title="사람 방문 (로봇 제외)" note="세션당 하루 1회 · 자동 브라우저·검색 로봇 제외">
+          <div className="grid grid-cols-3 gap-2.5">
+            <StatCard label="오늘" value={core.humanVisits.totals.today} />
+            <StatCard label="7일" value={core.humanVisits.totals.last7} />
+            <StatCard label="30일" value={core.humanVisits.totals.last30} />
+          </div>
+          <div className="mt-3 flex h-20 items-end gap-1">
+            {core.humanVisits.trend.map((t) => (
+              <div key={t.date} className="flex-1" title={`${formatDate(t.date)} · ${t.count}`}>
+                <div className="w-full rounded-t bg-brand-600" style={{ height: `${Math.max(3, (t.count / max) * 80)}px` }} />
+              </div>
+            ))}
+          </div>
+          <div className="mt-1 flex justify-between text-[10px] text-slate-500">
+            <span>{formatDate(core.humanVisits.trend[0].date)}</span>
+            <span>{formatDate(core.humanVisits.trend[core.humanVisits.trend.length - 1].date)}</span>
+          </div>
+        </CoreCard>
+
+        <CoreCard title="유입 경로 (사람 방문)" note="7일 · 30일">
+          {core.visitSources.map((r) => (
+            <Row key={r.source} label={SOURCE_LABELS[r.source] ?? r.source} cols={[r.last7, r.last30]} />
+          ))}
+          <p className="mt-2 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500 dark:border-slate-800">첫 화면</p>
+          {core.visitLandings.map((r) => (
+            <Row key={r.landing} label={LANDING_LABELS[r.landing] ?? r.landing} cols={[r.last7, r.last30]} />
+          ))}
+        </CoreCard>
+
+        <CoreCard title="제휴 클릭" note="오늘 · 7일 · 30일 — 실제 수익은 Klook·Travelpayouts 관리 화면에서 확인">
+          {core.affiliate.totals.map((t) => (
+            <details key={t.key} className="border-b border-slate-100 last:border-0 dark:border-slate-800">
+              <summary className="cursor-pointer list-none">
+                <Row label={`${AFFILIATE_LABELS[t.key] ?? t.key} ▾`} cols={[t.today, t.last7, t.last30]} />
+              </summary>
+              <div className="pb-1 pl-3">
+                {core.affiliate.providers.filter((p) => p.key === t.key).length === 0 ? (
+                  <p className="py-1 text-[11px] text-slate-500">클릭 없음</p>
+                ) : (
+                  core.affiliate.providers
+                    .filter((p) => p.key === t.key)
+                    .map((p) => <Row key={p.provider} label={p.provider} cols={[p.today, p.last7, p.last30]} />)
+                )}
+              </div>
+            </details>
+          ))}
+        </CoreCard>
+
+        {(["last7", "last30"] as const).map((w) => (
+          <CoreCard key={w} title={`코스 → 내 일정 저장 퍼널 (${w === "last7" ? "7일" : "30일"}, 세션 기준)`} note="단계별 세션 수 · 앞 단계 대비 %">
+            {core.funnel[w].map((st) => (
+              <Row key={st.key} label={FUNNEL_LABELS[st.key] ?? st.key} cols={[st.sessions, st.percentOfPrev == null ? "–" : `${st.percentOfPrev}%`]} />
+            ))}
+          </CoreCard>
+        ))}
+
+        <CoreCard title="Google 무료 사용량 (이번 달)" note={`다음 리셋 ${core.google.nextResetKst}`}>
+          {core.google.items.map((g) => {
+            const pct = g.count == null ? null : Math.round((g.count / g.freeLimit) * 100);
+            return (
+              <div key={g.sku} className="flex items-center justify-between gap-2 py-1 text-[12.5px]">
+                <span className="min-w-0 flex-1 truncate text-slate-700 dark:text-slate-200">{g.sku}</span>
+                <span className={`shrink-0 tabular-nums font-semibold ${USAGE_COLOR[usageLevel(g.count, g.freeLimit)]}`}>
+                  {g.count == null ? "–" : g.count.toLocaleString()} / {g.freeLimit.toLocaleString()} ({pct == null ? "–" : `${pct}%`})
+                </span>
+              </div>
+            );
+          })}
+        </CoreCard>
+      </div>
+    </section>
   );
 }
 
@@ -202,6 +321,8 @@ function AdminDashboardContent() {
           <p className="mt-10 text-center text-[13px] text-slate-500">불러오는 중…</p>
         ) : (
           <div className="mt-5 space-y-5">
+            {stats.core && <CoreMetricsSection core={stats.core} />}
+
             <AnnouncementForm />
 
             {/* 유입 — 가입자 수 */}
