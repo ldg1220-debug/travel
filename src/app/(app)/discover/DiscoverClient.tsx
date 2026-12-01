@@ -54,7 +54,7 @@ import { fetchDiscoverBundle, fetchDiscoverSearch, fetchLivePlaceSearch, logLodg
 import { useUserLocation } from "@/lib/useUserLocation";
 import { LIVE_SORTS, sortPlaces, type LiveSortKey } from "@/lib/placeSort";
 import { formatDateLabelShort, hourFromTime, pad2, todayISODate, TIMELINE_HOURS } from "@/lib/timeline";
-import { SEASON_LABEL, isPlaceholderSpot } from "@/lib/discoverData";
+import { SEASON_LABEL, isLandmarkCandidate } from "@/lib/discoverData";
 import { getDiscoverSpotImage, spotCardPhotoSrc } from "@/lib/discoverSpotImages";
 import { colorForId } from "@/lib/placeStyle";
 import { useRecentSearches } from "@/lib/useRecentSearches";
@@ -662,13 +662,16 @@ export function DiscoverPage() {
   // trending/favoritesReal은 필터링된 "진짜" 전체 목록 — 컴팩트 미리보기
   // 뿐 아니라 섹션 노출 여부/"전체보기" 활성화 조건도 이걸로 판단해야,
   // 템플릿만 있는 지역(#164)에서 카드 없는 빈 섹션 헤더만 뜨는 걸 막는다.
+  // 음식점 태그·설명형 이름 스팟도 제외(isLandmarkCandidate) — 라이브 검색
+  // 지역은 도시 검색 결과 전체를 보여주는 곳이라 음식점을 유지한다.
+  const isLiveRegion = browseData?.notice === "live";
   const trendingReal = useMemo(
-    () => (bundle ? bundle.trending.filter((s) => !isLodging(s.tag) && !isPlaceholderSpot(s)) : []),
-    [bundle],
+    () => (bundle ? bundle.trending.filter((s) => !isLodging(s.tag) && isLandmarkCandidate(s, isLiveRegion)) : []),
+    [bundle, isLiveRegion],
   );
   const favoritesReal = useMemo(
-    () => (bundle ? bundle.favorites.filter((s) => !isLodging(s.tag) && !isPlaceholderSpot(s)) : []),
-    [bundle],
+    () => (bundle ? bundle.favorites.filter((s) => !isLodging(s.tag) && isLandmarkCandidate(s, isLiveRegion)) : []),
+    [bundle, isLiveRegion],
   );
   // 라이브 검색으로 채워진 지역(#164, notice==="live")은 "지금 뜨는
   // 장소"의 4장 랜덤 미리보기 파이프라인을 안 탄다 — 그건 큐레이션
@@ -680,7 +683,6 @@ export function DiscoverPage() {
   // reviewCount(실제 리뷰 수, 있으면)로 정렬한다. Kakao 국내 결과는
   // 애초에 평점/리뷰 수를 안 줘서 reviewCount가 없는 항목도 있는데,
   // 그런 항목은 뒤로 밀되(0 취급) 순서 자체가 사라지진 않는다.
-  const isLiveRegion = browseData?.notice === "live";
   const trendingCompact = useMemo(
     () =>
       isLiveRegion
@@ -907,6 +909,7 @@ export function DiscoverPage() {
         {expandedSection && bundle ? (
           <ExpandedSection
             kind={expandedSection}
+            keepFood={isLiveRegion}
             bundle={{ ...bundle, lodging: lodgingRanked }}
             regionPath={regionPath}
             regionOptions={regionOptions}
@@ -1242,6 +1245,7 @@ function ExpandedSection({
   bundle,
   regionPath,
   regionOptions,
+  keepFood = false,
   onSetRegionPath,
   onBack,
   onAddSpot,
@@ -1249,6 +1253,7 @@ function ExpandedSection({
   onPreviewRoute,
 }: {
   kind: SectionKind;
+  keepFood?: boolean;
   bundle: { trending: DiscoverSpot[]; favorites: DiscoverSpot[]; lodging: DiscoverSpot[]; routes: DiscoverRoute[] };
   regionPath: string[];
   regionOptions: RegionNode[];
@@ -1266,9 +1271,9 @@ function ExpandedSection({
   // 존재하지 않는 스팟이 그대로 쏟아진다.
   const spots =
     kind === "trending"
-      ? bundle.trending.filter((s) => !isLodging(s.tag) && !isPlaceholderSpot(s))
+      ? bundle.trending.filter((s) => !isLodging(s.tag) && isLandmarkCandidate(s, keepFood))
       : kind === "favorites"
-        ? bundle.favorites.filter((s) => !isLodging(s.tag) && !isPlaceholderSpot(s))
+        ? bundle.favorites.filter((s) => !isLodging(s.tag) && isLandmarkCandidate(s, keepFood))
         : bundle.lodging;
   return (
     <div>
