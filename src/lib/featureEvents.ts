@@ -52,6 +52,8 @@ export const FEATURE_EVENT_NAMES = [
   "login_provider_click",
   // 작업지시서 2026-11-29 — 코스 페이지 차량 폴백 구간의 "대중교통 경로 보기" 링크 클릭 { region, days }.
   "transit_link_click",
+  // 작업지시서 2026-12-01 — 사람 방문(로봇 제외) 세션당 하루 1회 { source, landing } (분류 결과만).
+  "site_visit",
 ] as const;
 export type FeatureEventName = (typeof FEATURE_EVENT_NAMES)[number];
 

@@ -1504,6 +1504,7 @@ export async function setUserBanned(userId: number, isBanned: boolean): Promise<
 }
 
 export interface AdminStats {
+  core: import("@/lib/server/adminCoreMetrics").AdminCoreMetrics | null;
   totalUsers: number;
   newUsers: { today: number; last7: number; last30: number };
   activeUsers: { last1: number; last7: number; last30: number };
