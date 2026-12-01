@@ -15,6 +15,12 @@ describe("CourseCover", () => {
     expect(html).toContain("srcSet=");
     expect(html).not.toContain('loading="lazy"');
     expect(html).toContain("CC BY-SA 3.0");
+    // 띠 비율 사진 · quality 60 (next/image URL 은 인코딩되어 있다)
+    expect(html).toContain("strips%2Ftokyo.webp");
+    expect(html).not.toContain("photos%2Ftokyo.webp");
+    expect(html).toContain("q=60");
+    expect(html).toContain('width="1600"');
+    expect(html).toContain('height="480"');
     expect(html).toContain("commons.wikimedia.org");
   });
 });
