@@ -853,12 +853,23 @@ async function kakaoTop(query: string, apiKey: string, categoryGroupCode?: strin
   return data.documents ?? [];
 }
 
+/**
+ * 유명 식당은 primaryType 이 tourist_attraction/point_of_interest 로 오지만 보조 types 에 restaurant 류가 남아 있다
+ * (이미 요청하는 필드 — 새 호출 아님). 이때는 식당 type 을 category 로 쓴다. 시장·쇼핑몰 type 이 함께 있으면 건드리지 않는다.
+ */
+const GENERIC_PRIMARY = new Set(["tourist_attraction", "point_of_interest", "establishment"]);
+export function restaurantCategoryFromTypes(primaryType: string | undefined, types: readonly string[] | undefined): string | undefined {
+  if (!primaryType || !GENERIC_PRIMARY.has(primaryType) || !types) return undefined;
+  if (types.some((t) => t === "market" || t === "shopping_mall" || t === "night_market")) return undefined;
+  return types.find((t) => t === "restaurant" || t.endsWith("_restaurant") || t === "meal_takeaway");
+}
+
 function googleToPlace(p: GooglePlace, fallbackCategory: string): Place {
   return {
     id: p.id,
     placeId: p.id,
     name: p.displayName?.text ?? "이름 미확인",
-    category: p.primaryType ?? fallbackCategory,
+    category: restaurantCategoryFromTypes(p.primaryType, p.types) ?? p.primaryType ?? fallbackCategory,
     color: colorForId(p.id),
     lat: p.location?.latitude ?? 0,
     lng: p.location?.longitude ?? 0,

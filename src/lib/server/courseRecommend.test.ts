@@ -866,3 +866,15 @@ describe("googleTop — Pro 필드 · 영업 상태 · 순위", () => {
     expect(result.map((p) => [p.id, p.searchRank])).toEqual([["a", 0], ["nostatus", 3]]);
   });
 });
+
+describe("restaurantCategoryFromTypes (2026-12-02)", () => {
+  it("일반 primaryType + 식당 보조 type → 식당 type", async () => {
+    const { restaurantCategoryFromTypes: f } = await import("./courseRecommend");
+    expect(f("tourist_attraction", ["tourist_attraction", "thai_restaurant", "food"])).toBe("thai_restaurant");
+    expect(f("point_of_interest", ["restaurant", "food"])).toBe("restaurant");
+    expect(f("tourist_attraction", ["market", "restaurant"])).toBeUndefined();
+    expect(f("tourist_attraction", ["tourist_attraction", "food"])).toBeUndefined();
+    expect(f("park", ["restaurant"])).toBeUndefined();
+    expect(f(undefined, ["restaurant"])).toBeUndefined();
+  });
+});
