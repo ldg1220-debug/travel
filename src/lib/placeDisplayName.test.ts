@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatKoreanDisplay, hasHangul, needsKoreanName, stripNameTail } from "./placeDisplayName";
+import { formatKoreanDisplay, hasHangul, needsKoreanName, stripNameTail, stripForeignParen } from "./placeDisplayName";
 import { pickRepresentativeSpots } from "./coursePages";
 import type { CourseBriefSpot } from "./server/courseBrief";
 
@@ -17,7 +17,7 @@ describe("표시 이름 (작업지시서 2026-11-22)", () => {
     expect(stripNameTail("Awakening Cafe Tokyo - Shibuya")).toBe("Awakening Cafe Tokyo");
     expect(stripNameTail("Coca-Cola Store")).toBe("Coca-Cola Store");
     expect(stripNameTail("A - Long Tail")).toBe("A - Long Tail");
-    expect(stripNameTail("다낭 맛집 한식당ㅣ독도(dokdo)")).toBe("독도(dokdo)");
+    expect(stripNameTail("다낭 맛집 한식당ㅣ독도(dokdo)")).toBe("독도");
     expect(stripNameTail("국제시장 다낭 맛집ㅣKOREAN BBQㅣNhà hàng Chợ Hàn Quốc")).toBe("국제시장");
     expect(stripNameTail("Blue Wave | Best Restaurant")).toBe("Blue Wave");
     expect(stripNameTail("OO 치킨")).toBe("OO 치킨");
@@ -71,13 +71,42 @@ describe("한글 이름 뒤 괄호 없는 라틴 꼬리 (작업지시서 2026-11
     expect(stripNameTail("용궁리 김치마을( 세부.막탄)YONGGUNGRI CHICKEN MAUEL")).toBe("용궁리 김치마을");
     expect(stripNameTail("굽고 GUPGO Korea BBQ Restaurant")).toBe("굽고");
   });
-  it("유지 7건", () => {
-    expect(stripNameTail("카가와 잇푸쿠 칸다 (Kagawa Ippuku Kanda)")).toBe("카가와 잇푸쿠 칸다 (Kagawa Ippuku Kanda)");
-    expect(stripNameTail("하노이 기찻길(Nguyễn Thái Học)")).toBe("하노이 기찻길(Nguyễn Thái Học)");
+  it("유지 5건 + 원어 괄호는 이제 뗀다(2026-12-02)", () => {
+    expect(stripNameTail("카가와 잇푸쿠 칸다 (Kagawa Ippuku Kanda)")).toBe("카가와 잇푸쿠 칸다");
+    expect(stripNameTail("하노이 기찻길(Nguyễn Thái Học)")).toBe("하노이 기찻길");
     expect(stripNameTail("HanCook 한국식당")).toBe("HanCook 한국식당");
     expect(stripNameTail("SKY100 홍콩 전망대")).toBe("SKY100 홍콩 전망대");
     expect(stripNameTail("카페 Onion")).toBe("카페 Onion");
     expect(stripNameTail("타이베이101 전망대")).toBe("타이베이101 전망대");
     expect(stripNameTail("36거리(구시가지)")).toBe("36거리(구시가지)");
+  });
+});
+
+describe("stripForeignParen — 원어 괄호 병기 (작업지시서 2026-12-02)", () => {
+  it.each([
+    ["퍼 삭 하노이 (Phố Sách Hà Nội)", "퍼 삭 하노이"],
+    ["홍 호아이스 레스토랑 (Hong Hoai's Restaurant)", "홍 호아이스 레스토랑"],
+    ["하노이 기찻길(Nguyễn Thái Học)", "하노이 기찻길"],
+    ["루포스 커피 (RUFOUS COFFEE)", "루포스 커피"],
+    ["인성원 (鄰聖苑)", "인성원"],
+    ["문문 푸드 다안공원점 (Moon Moon Food Da’an Park Shop)", "문문 푸드 다안공원점"],
+    ["세부 힐링 수 스파/마사지 (Cebu Healing Soo Spa/Massage)", "세부 힐링 수 스파/마사지"],
+    ["디 패밀리 파크 (D' Family Park)", "디 패밀리 파크"],
+    ["훙68 (Hung68)", "훙68"],
+    ["독도(dokdo)", "독도"],
+    ["올리브 키친 (Olive Kitchen)", "올리브 키친"],
+  ])("%s → %s", (input, out) => {
+    expect(stripForeignParen(input)).toBe(out);
+    expect(stripNameTail(input)).toBe(out);
+  });
+  it("3D 아트 인 파래다이스 뮤지엄 - 다낭 (3D Art in Paradise Museum)", () => {
+    expect(stripNameTail("3D 아트 인 파래다이스 뮤지엄 - 다낭 (3D Art in Paradise Museum)")).toBe("3D 아트 인 파래다이스 뮤지엄");
+  });
+  it("한글 괄호·한글 없는 이름·짧은 이름은 그대로", () => {
+    expect(stripNameTail("아룬 사원(왓 아룬)")).toBe("아룬 사원(왓 아룬)");
+    expect(stripNameTail("36거리(구시가지)")).toBe("36거리(구시가지)");
+    expect(stripNameTail("못꼿 사원(일주사)")).toBe("못꼿 사원(일주사)");
+    expect(stripForeignParen("Blue Cafe (Hanoi)")).toBe("Blue Cafe (Hanoi)");
+    expect(stripForeignParen("가 (Ga)")).toBe("가 (Ga)");
   });
 });
