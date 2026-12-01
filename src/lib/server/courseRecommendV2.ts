@@ -30,6 +30,8 @@ import {
   filterLiveOverseasCandidates,
   dedupeSameTypePicks,
   isLargeFacility,
+  filterHocanceCandidates,
+  THEMEPARK_NONE_NOTICE,
   cuisineKeyword,
   type CourseTheme,
   type TravelRadius,
@@ -301,6 +303,8 @@ export interface GenerateResultV2 {
    * 여기 안 들어간다 — 그건 "못 찾음"이 아니라 "처음부터 대상이 아님".
    */
   emptySlots: { slotKey: string; slotLabel: string; hour: number }[];
+  /** 고정 칸(검색 없는 안내 칸 — 파크 안 점심·체크인 휴식) — 시간순 타임라인에 끼워 보여준다. 없는 테마는 빈 배열. */
+  fixedSlots: { slotKey: string; slotLabel: string; hour: number; note: string }[];
 }
 
 export interface GenerateCourseAnchor {
@@ -421,7 +425,7 @@ export async function generateCourseV2(
   theme: CourseTheme,
   requestedRadius: TravelRadius,
   options: GenerateCourseOptions = {},
-): Promise<GenerateResultV2 | { course: []; source: "mock"; theme: CourseTheme }> {
+): Promise<GenerateResultV2 | { course: []; source: "mock"; theme: CourseTheme; /** 테마파크 테마에 하루 코스로 갈 테마파크가 없을 때만 — 클라이언트가 안내로 보여준다. */ notice?: string }> {
   const mode: TravelMode = options.mode ?? "car";
   const radiusStepsKm = radiusStepsKmFor(mode);
 
@@ -432,7 +436,12 @@ export async function generateCourseV2(
   const liveOverseas = Boolean(options.liveOverseasThemes) && scope === "overseas";
   const dynamicSlots =
     options.startMinutes != null && options.endMinutes != null ? buildDynamicSlots(theme, options.startMinutes, options.endMinutes, overseasThemeSlots) : null;
-  const slots = dynamicSlots && dynamicSlots.length > 0 ? dynamicSlots : (overseasThemeSlots ? OVERSEAS_THEME_SLOTS[theme] : undefined) ?? THEME_SLOTS[theme];
+  const allSlots = dynamicSlots && dynamicSlots.length > 0 ? dynamicSlots : (overseasThemeSlots ? OVERSEAS_THEME_SLOTS[theme] : undefined) ?? THEME_SLOTS[theme];
+  // 고정 칸(fixedNote)은 검색·후보·DP 어디에도 안 들어간다 — 응답에 안내 칸으로만 붙는다.
+  const slots = allSlots.filter((s) => s.fixedNote == null);
+  const fixedSlots: GenerateResultV2["fixedSlots"] = allSlots
+    .filter((s) => s.fixedNote != null)
+    .map((s) => ({ slotKey: s.key, slotLabel: s.label, hour: s.hour, note: s.fixedNote as string }));
 
   // 1. 후보 수집 — v1과 동일한 fetchSlotCandidates(POOL_SIZE=20까지, 뒷날짜는
   // extraQuery로 더 큼). excludeIds(다일정에서 이전 날짜가 이미 쓴 정확히
@@ -451,9 +460,16 @@ export async function generateCourseV2(
       if (options.excludeLargeFacilities) raw = raw.filter((p) => !isLargeFacility(p));
       // 해외 실시간 코스 — 한식당·한국 술집(·식사 슬롯의 카페)을 후보 단계에서 뺀다. 풀이 비면 그 칸은 아래 기존 빈 칸 처리.
       if (liveOverseas) raw = filterLiveOverseasCandidates(raw, slot);
+      // 테마파크 칸은 종일시설 판정(이름 사전 OR 테마파크 유형+리뷰 기준)을 통과한 곳만 — 수족관·동물원은 isLargeFacility 가 이미 제외한다.
+      if (theme === "themepark" && slot.key === "park") raw = raw.filter((p) => isLargeFacility(p));
+      // 호캉스 — 특정 호텔·리조트 이름은 코스 칸에 넣지 않는다.
+      if (theme === "hocance") raw = filterHocanceCandidates(raw);
       return { slot, raw };
     }),
   );
+  if (theme === "themepark" && rawPools.find((p) => p.slot.key === "park")?.raw.length === 0) {
+    return { course: [], source: "mock", theme, notice: THEMEPARK_NONE_NOTICE };
+  }
   if (rawPools.every((p) => p.raw.length === 0)) {
     return { course: [], source: "mock", theme };
   }
@@ -622,6 +638,7 @@ export async function generateCourseV2(
     theme,
     radiusExpanded: result.usedStep > (requestedStepIndex === -1 ? 0 : requestedStepIndex),
     emptySlots,
+    fixedSlots,
   };
 }
 

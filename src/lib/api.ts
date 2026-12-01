@@ -187,7 +187,7 @@ export interface RecommendedStop extends Place {
 }
 
 /** 코스 테마 — 하루 골격/키워드를 바꾼다. server의 THEME_SLOTS와 키가 일치해야 함. */
-export type CourseTheme = "balanced" | "foodie" | "healing" | "culture" | "active";
+export type CourseTheme = "balanced" | "foodie" | "healing" | "culture" | "active" | "resort" | "themepark" | "hocance";
 
 /** 스톱 간 이동 시간 상한(분). 0 = 제한없음. server의 TravelRadius와 값이 일치해야 함. */
 export type CourseTravelRadius = 0 | 15 | 30 | 60 | 120;
@@ -232,8 +232,20 @@ export interface EmptyStopSlot {
   hour: number;
 }
 
+/** 고정 칸(장소 검색 없음) — 테마파크 "파크 안 점심"·호캉스 "체크인·숙소에서 휴식". 타임라인에 안내 행으로 끼워 보여준다. */
+export interface FixedStopSlot {
+  slotKey: string;
+  slotLabel: string;
+  hour: number;
+  note: string;
+}
+
 export interface RecommendedCourseResult {
   stops: RecommendedStop[];
+  /** 고정 칸(없는 테마는 빈 배열). */
+  fixedSlots: FixedStopSlot[];
+  /** 테마파크 테마에 하루 코스로 갈 테마파크가 없을 때 등 — 코스가 비어 있는 이유 안내. */
+  notice?: string;
   /**
    * Present only when the server used the v2 pipeline
    * (COURSE_PIPELINE=v2 — see courseRecommendV2.ts). v1 has no server-side
@@ -254,7 +266,7 @@ export async function fetchRecommendedCourse(
   radius: CourseTravelRadius = 60,
   options: RecommendedCourseOptions = {},
 ): Promise<RecommendedCourseResult> {
-  const empty: RecommendedCourseResult = { stops: [], courseId: null, emptySlots: [] };
+  const empty: RecommendedCourseResult = { stops: [], fixedSlots: [], courseId: null, emptySlots: [] };
   if (!city.trim()) return empty;
   try {
     const params = new URLSearchParams({ scope, city, theme, radius: String(radius) });
@@ -284,13 +296,14 @@ export async function fetchRecommendedCourse(
     if (options.avoidCuisines && options.avoidCuisines.length > 0) params.set("avoidCuisines", options.avoidCuisines.map((n) => encodeURIComponent(n)).join(","));
     const res = await fetch(`/api/course/recommend?${params.toString()}`);
     if (!res.ok) return empty;
-    const data = (await res.json()) as { course?: RecommendedStop[]; source?: string; courseId?: string; emptySlots?: EmptyStopSlot[] };
+    const data = (await res.json()) as { course?: RecommendedStop[]; source?: string; courseId?: string; emptySlots?: EmptyStopSlot[]; fixedSlots?: FixedStopSlot[]; notice?: string };
+    if (data.notice) return { ...empty, notice: data.notice };
     // "llm"/"google"/"kakao" = v1 (Claude-curated or deterministic ranker).
     // "llm-v2"/"deterministic-v2" = v2 (COURSE_PIPELINE=v2). All are real
     // live results either way. "mock" = no API key configured.
     const REAL_SOURCES = new Set(["google", "kakao", "llm", "llm-v2", "deterministic-v2"]);
     if (!data.source || !REAL_SOURCES.has(data.source)) return empty;
-    return { stops: data.course ?? [], courseId: data.courseId ?? null, emptySlots: data.emptySlots ?? [] };
+    return { stops: data.course ?? [], fixedSlots: data.fixedSlots ?? [], courseId: data.courseId ?? null, emptySlots: data.emptySlots ?? [] };
   } catch {
     return empty;
   }
@@ -302,6 +315,8 @@ export interface RecommendedDayCourse {
   stops: RecommendedStop[];
   courseId: string | null;
   emptySlots: EmptyStopSlot[];
+  fixedSlots?: FixedStopSlot[];
+  notice?: string;
 }
 
 /** 다일정(멀티데이) "세부 설정"에서 입력하는 공통 지점들 — 전부 선택 사항. */
@@ -414,7 +429,9 @@ export async function fetchMultiDayCourse(
       startTime = startTime ?? DEFAULT_DAY_START_TIME;
     }
 
-    const { stops, courseId, emptySlots } = await fetchRecommendedCourse(scope, city, theme, radius, {
+    // 테마파크는 하루만 — 첫날만 테마파크 골격, 나머지 날은 balanced. 호캉스·그 외 테마는 날마다 같은 테마.
+    const dayTheme: CourseTheme = theme === "themepark" && day > 1 ? "balanced" : theme;
+    const { stops, courseId, emptySlots, fixedSlots, notice } = await fetchRecommendedCourse(scope, city, dayTheme, radius, {
       mode,
       startTime,
       endTime,
@@ -440,7 +457,9 @@ export async function fetchMultiDayCourse(
         centroidCount++;
       }
     });
-    result.push({ day, stops, courseId, emptySlots });
+    // 테마파크가 없는 지역 — 다른 장소로 채우지 않고 안내만 돌려준다(다른 테마 추천).
+    if (notice && stops.length === 0) return [{ day, stops: [], courseId: null, emptySlots: [], fixedSlots: [], notice }];
+    result.push({ day, stops, courseId, emptySlots, fixedSlots });
   }
   return result;
 }

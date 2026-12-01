@@ -23,8 +23,8 @@ function cand(id: string, name = id, lat = 35.0, lng = 135.0): RouteCandidate {
 const sameName = (a: string, b: string) => a === b;
 
 describe("해외 실시간 슬롯 (OVERSEAS_THEME_SLOTS)", () => {
-  it("대상은 culture·foodie·healing·active 뿐 — balanced·resort 는 없다(색인 코스가 쓰는 테마)", () => {
-    expect(Object.keys(OVERSEAS_THEME_SLOTS).sort()).toEqual(["active", "culture", "foodie", "healing"]);
+  it("대상은 culture·foodie·healing·active + 새 테마(themepark·hocance) 뿐 — balanced·resort 는 없다(색인 코스가 쓰는 테마)", () => {
+    expect(Object.keys(OVERSEAS_THEME_SLOTS).sort()).toEqual(["active", "culture", "foodie", "healing", "hocance", "themepark"]);
   });
 
   it("culture 에 사원 칸이 있고 첫 칸이다", () => {
@@ -96,7 +96,11 @@ describe("동적 슬롯(시간 예산) — 해외판은 옵션이 켜질 때만"
 
 describe("국내 슬롯 · balanced · resort 는 기존과 동일(스냅샷)", () => {
   it("THEME_SLOTS 전체", () => {
-    expect(THEME_SLOTS).toMatchSnapshot();
+    // 새 테마(themepark·hocance)는 courseNewThemes.test.ts 가 따로 고정 — 기존 6개 테마만 스냅샷.
+    const { themepark: _tp, hocance: _hc, ...existing } = THEME_SLOTS;
+    void _tp;
+    void _hc;
+    expect(existing).toMatchSnapshot();
   });
 });
 

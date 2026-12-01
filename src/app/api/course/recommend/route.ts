@@ -120,6 +120,7 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
   // ── 1. Gather a candidate pool per slot from live search. ──
   const pools: { slot: RecommendSlot; candidates: Place[] }[] = [];
   for (const slot of slots) {
+    if (slot.fixedNote) continue; // 고정 칸(검색 없음)은 v2 전용 — v1 은 건너뛴다.
     pools.push({ slot, candidates: await fetchSlotCandidates(scope, city, slot) });
   }
   if (pools.every((p) => p.candidates.length === 0)) {

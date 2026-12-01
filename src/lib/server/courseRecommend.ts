@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { chooseGuardedMask, settleGuarded } from "./mapsBudget";
 import { PLACES_CONTENT_TTL_MS } from "./placesRetention";
+import { THEMEPARK_LUNCH_NOTE, HOCANCE_REST_NOTE, THEMEPARK_NONE_NOTICE, HOCANCE_NO_ANCHOR_NOTICE } from "@/lib/courseThemeNotices";
 import { regionSelfNames } from "@/lib/discoverData";
 import { colorForId } from "@/lib/placeStyle";
 import { pool } from "@/lib/server/db";
@@ -24,6 +25,8 @@ export interface RecommendSlot {
   category?: "attraction" | "restaurant" | "lodging" | "cafe";
   /** Meal slots get a "점심"/"저녁" style marker in the course. */
   meal?: boolean;
+  /** 고정 칸 — 장소를 검색하지 않고(Google/Kakao 호출 0회) 이 안내 문구만 보여준다(테마파크 "파크 안에서 점심"·호캉스 "체크인·숙소에서 휴식"). 후보·DP·리롤 대상이 아니다. */
+  fixedNote?: string;
 }
 
 // "resort" — 작업지시서 2026-09-23 "자동 코스 일수 확장(도시형 5일·휴양형
@@ -34,7 +37,8 @@ export interface RecommendSlot {
 // 7슬롯(관광지 순회)을 가정하지만, 리조트 여행은 "한 곳에 머물며 하루
 // 1~2개 일정 + 휴식"이 실제 패턴이라 슬롯 자체를 3개로 줄인다 — 아래
 // THEME_SLOTS.resort 참고.
-export type CourseTheme = "balanced" | "foodie" | "healing" | "culture" | "active" | "resort";
+// 2026-12-01 "AI 코스 새 테마" A단계 — themepark(테마파크)·hocance(호캉스)는 사용자가 직접 고르는 값이다(화면 칩 있음). resort 칩도 휴양 지역에서만 보인다.
+export type CourseTheme = "balanced" | "foodie" | "healing" | "culture" | "active" | "resort" | "themepark" | "hocance";
 
 /**
  * User-selectable cap on travel between consecutive stops, in minutes.
@@ -115,7 +119,11 @@ export const THEME_LABELS: Record<CourseTheme, string> = {
   culture: "역사·문화",
   active: "액티비티",
   resort: "휴양 (리조트에서 쉬며 하루 1~2개 일정)",
+  themepark: "테마파크 (하루 종일 테마파크 한 곳 + 근처 저녁)",
+  hocance: "호캉스 (숙소에서 쉬는 시간 중심 — 근처 점심·스파·산책·저녁)",
 };
+
+export { THEMEPARK_LUNCH_NOTE, HOCANCE_REST_NOTE, THEMEPARK_NONE_NOTICE, HOCANCE_NO_ANCHOR_NOTICE };
 
 // 테마별 하루 골격. 슬롯 키워드가 도시명 뒤에 붙어 라이브 검색어가 된다
 // ("강릉 감성 카페"). 어느 테마든 점심·저녁 식사 슬롯은 유지해 실용성을 지킴.
@@ -218,6 +226,20 @@ export const THEME_SLOTS: Record<CourseTheme, RecommendSlot[]> = {
     { key: "relax", label: "휴식·스파", keyword: "스파 마사지", hour: 15 },
     { key: "dinner", label: "저녁·야시장", keyword: "야시장 맛집", hour: 19, category: "restaurant", meal: true },
   ],
+  // 2026-12-01 테마파크 — 종일시설 1곳(isLargeFacility 통과분만)+점심 고정 칸+근처 저녁. 검색 2회(balanced 7회 이하). category 를 비운 이유는 resort 와 같다(tourist_attraction 타입 제한이 놀이공원을 배제할 수 있음).
+  themepark: [
+    { key: "park", label: "테마파크", keyword: "테마파크 놀이공원", hour: 9 },
+    { key: "lunch", label: "파크 안 점심", keyword: "", hour: 12, meal: true, fixedNote: THEMEPARK_LUNCH_NOTE },
+    { key: "dinner", label: "저녁", keyword: "저녁 맛집", hour: 19, category: "restaurant", meal: true },
+  ],
+  // 2026-12-01 호캉스 — 점심 → 체크인·휴식(고정) → 스파 또는 산책 → 저녁 → 야경(선택). 검색 4회. 호텔·리조트 이름 후보는 generateCourseV2 에서 제외한다.
+  hocance: [
+    { key: "lunch", label: "점심", keyword: "맛집", hour: 12, category: "restaurant", meal: true },
+    { key: "rest", label: "체크인·휴식", keyword: "", hour: 15, fixedNote: HOCANCE_REST_NOTE },
+    { key: "relax", label: "스파·산책", keyword: "스파 마사지", hour: 17 },
+    { key: "dinner", label: "저녁", keyword: "저녁 맛집", hour: 19, category: "restaurant", meal: true },
+    { key: "night", label: "야경", keyword: "야경 명소", hour: 21, category: "attraction" },
+  ],
 };
 
 export function parseTheme(raw: string | null): CourseTheme {
@@ -243,6 +265,8 @@ interface SlotTemplate {
   mealWindow?: "lunch" | "dinner";
   /** 이 슬롯에 배정할 대략적인 체류 시간(분) — 슬롯들을 예산 안에 비례 배분하는 가중치로도 쓰인다. */
   durationMinutes: number;
+  /** 고정 칸(검색 없음) 안내 문구 — RecommendSlot.fixedNote 와 같다. */
+  fixedNote?: string;
 }
 
 const MEAL_WINDOWS: Record<"lunch" | "dinner", [number, number]> = {
@@ -311,6 +335,18 @@ const THEME_SLOT_TEMPLATES: Record<CourseTheme, SlotTemplate[]> = {
     { key: "relax", label: "휴식·스파", keyword: "스파 마사지", durationMinutes: 90 },
     { key: "dinner", label: "저녁·야시장", keyword: "야시장 맛집", category: "restaurant", mealWindow: "dinner", durationMinutes: 90 },
   ],
+  themepark: [
+    { key: "park", label: "테마파크", keyword: "테마파크 놀이공원", durationMinutes: 420 },
+    { key: "lunch", label: "파크 안 점심", keyword: "", mealWindow: "lunch", durationMinutes: 60, fixedNote: THEMEPARK_LUNCH_NOTE },
+    { key: "dinner", label: "저녁", keyword: "저녁 맛집", category: "restaurant", mealWindow: "dinner", durationMinutes: 90 },
+  ],
+  hocance: [
+    { key: "lunch", label: "점심", keyword: "맛집", category: "restaurant", mealWindow: "lunch", durationMinutes: 75 },
+    { key: "rest", label: "체크인·휴식", keyword: "", durationMinutes: 120, fixedNote: HOCANCE_REST_NOTE },
+    { key: "relax", label: "스파·산책", keyword: "스파 마사지", durationMinutes: 90 },
+    { key: "dinner", label: "저녁", keyword: "저녁 맛집", category: "restaurant", mealWindow: "dinner", durationMinutes: 90 },
+    { key: "night", label: "야경", keyword: "야경 명소", category: "attraction", durationMinutes: 60 },
+  ],
 };
 
 // ── 해외 실시간 코스(AI 코스 만들기) 전용 슬롯 — 작업지시서 2026-12-01 "AI 코스 해외 테마 정비" §1-1 ──
@@ -354,6 +390,19 @@ export const OVERSEAS_THEME_SLOTS: Partial<Record<CourseTheme, RecommendSlot[]>>
     { key: "night", label: "야경 명소", keyword: "야경 명소", hour: 19, category: "attraction" },
     { key: "dinner", label: "저녁", keyword: "저녁 맛집", hour: 20, category: "restaurant", meal: true },
   ],
+  // 새 테마(2026-12-01) 해외판 — 현지 음식·산책(공원·해변). 고정 칸·검색 횟수는 국내판과 같다.
+  themepark: [
+    { key: "park", label: "테마파크", keyword: "테마파크 놀이공원", hour: 9 },
+    { key: "lunch", label: "파크 안 점심", keyword: "", hour: 12, meal: true, fixedNote: THEMEPARK_LUNCH_NOTE },
+    { key: "dinner", label: "저녁", keyword: "현지 음식 저녁", hour: 19, category: "restaurant", meal: true },
+  ],
+  hocance: [
+    { key: "lunch", label: "점심", keyword: "현지 음식 점심 식당", hour: 12, category: "restaurant", meal: true },
+    { key: "rest", label: "체크인·휴식", keyword: "", hour: 15, fixedNote: HOCANCE_REST_NOTE },
+    { key: "relax", label: "스파·산책", keyword: "스파 마사지 공원 해변 산책", hour: 17 },
+    { key: "dinner", label: "저녁", keyword: "현지 음식 저녁", hour: 19, category: "restaurant", meal: true },
+    { key: "night", label: "야경", keyword: "야경 명소", hour: 21, category: "attraction" },
+  ],
 };
 
 // OVERSEAS_THEME_SLOTS 와 같은 키/라벨/키워드/카테고리 — hour 대신 durationMinutes, meal 대신 mealWindow(THEME_SLOT_TEMPLATES 와 같은 규칙).
@@ -367,6 +416,7 @@ const OVERSEAS_THEME_SLOT_TEMPLATES: Partial<Record<CourseTheme, SlotTemplate[]>
         label: s.label,
         keyword: s.keyword,
         category: s.category,
+        ...(s.fixedNote ? { fixedNote: s.fixedNote } : {}),
         ...(s.meal ? { mealWindow: (s.hour >= 17 ? "dinner" : "lunch") as "lunch" | "dinner" } : {}),
         durationMinutes: base?.durationMinutes ?? 75,
       };
@@ -413,6 +463,7 @@ export function buildDynamicSlots(theme: CourseTheme, startMinutes: number, endM
       keyword: t.keyword,
       category: t.category,
       meal: Boolean(t.mealWindow),
+      ...(t.fixedNote ? { fixedNote: t.fixedNote } : {}),
       // hour는 정수 표시 라벨("14:00")로만 쓰이고 DP 레이어 순서엔 관여하지
       // 않는다(courseRecommendV2.ts가 배열 순서 그대로 슬롯을 조립) —
       // 반올림으로 여러 슬롯이 같은 시(hour)에 몰려도 동작엔 영향 없다.
@@ -1580,6 +1631,12 @@ export function filterLiveOverseasCandidates(places: Place[], slot: RecommendSlo
   if (slot.category !== "restaurant" && slot.category !== "cafe") return places;
   const dropCafe = Boolean(slot.meal) && !slot.keyword.includes("카페");
   return places.filter((p) => !isKoreanRestaurant(p) && !(dropCafe && isCafeLikePlace(p)));
+}
+
+/** 호캉스 — 특정 호텔·리조트·료칸을 코스 칸에 넣지 않는다(숙소는 검색·목록 링크로만). 호텔 안 스파·식당처럼 이름에 숙소 표지가 있는 후보를 뺀다. */
+const HOCANCE_LODGING_NAME = /호텔|리조트|료칸|旅館|旅馆|ホテル|\bhotel\b|\bresort\b|\bryokan\b|\binn\b|\bvilla\b|\bhostel\b/i;
+export function filterHocanceCandidates(places: Place[]): Place[] {
+  return places.filter((p) => !isLodging(p) && !HOCANCE_LODGING_NAME.test(p.name));
 }
 
 /** 같은 유형 중복 판정에서 뺄 범용 유형 — 이 유형끼리는 "같은 세부 유형"이라 보기 어렵다. */
