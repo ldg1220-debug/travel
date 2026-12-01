@@ -24,7 +24,7 @@ import { formatDateLabel, todayISODate } from "@/lib/timeline";
 import { planHeaderDateLabel } from "@/lib/planDay";
 import { PlannerHeaderText } from "@/components/PlannerHeaderText";
 import { suppressStaleActiveDateCorrection } from "@/lib/plannerSession";
-import { NAV_TABS } from "@/lib/navTabs";
+import { tabsForUser } from "@/lib/navTabs";
 import type { SavedPlan } from "@/lib/types";
 
 const PAGE_TITLES: Record<string, string> = {
@@ -57,7 +57,8 @@ const PAGE_TITLES: Record<string, string> = {
 export function AppBar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { data: session, update: updateSession } = useSession();
+  const { data: session, status: sessionStatus, update: updateSession } = useSession();
+  const navTabs = tabsForUser(sessionStatus, session?.user?.isAdmin);
   const [loginReason, setLoginReason] = useState<string | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -304,7 +305,7 @@ export function AppBar() {
               스페이서만 둔다. 데스크톱: 인라인 텍스트 메뉴. */}
           <div className="h-11 w-11 md:hidden" aria-hidden />
           <nav aria-label="주요 메뉴" className="hidden items-center gap-1 md:flex">
-            {NAV_TABS.map((tab) => {
+            {navTabs.map((tab) => {
               const active = tab.isActive(pathname ?? "/");
               return (
                 <Link

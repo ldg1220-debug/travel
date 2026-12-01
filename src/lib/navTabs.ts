@@ -62,7 +62,25 @@ export const NAV_TABS: NavTab[] = [
     icon: "user",
     // 보관함 2종(여행/장소)과 메시지는 MY 페이지에서 진입하는 하위 화면이라
     // 그리로 갔을 때도 MY가 활성 상태를 유지해야 "지금 어디 있는지" 감이
-    // 안 끊긴다. /admin·/terms·/privacy도 MY의 링크에서만 들어오므로 같이 묶는다.
-    isActive: (p) => startsWithAny(p, ["/my", "/scrapbook", "/saved-places", "/messages", "/admin", "/terms", "/privacy"]),
+    // 안 끊긴다. /terms·/privacy도 MY의 링크에서만 들어오므로 같이 묶는다.
+    isActive: (p) => startsWithAny(p, ["/my", "/scrapbook", "/saved-places", "/messages", "/terms", "/privacy"]),
   },
 ];
+
+/**
+ * 관리자 전용 탭 — `NAV_TABS`(5개)에는 넣지 않고, 쓰는 쪽에서 로그인한
+ * 관리자일 때만 뒤에 붙인다(`tabsForUser`). /admin 하위(신고 관리·관리자
+ * 지정 포함)에서 활성. 보이기만 바꾸며 권한 검사는 기존 서버 쪽 몫이다.
+ */
+export const ADMIN_NAV_TAB: NavTab = {
+  key: "admin",
+  label: "관리자",
+  href: "/admin",
+  icon: "lock",
+  isActive: (p) => startsWithAny(p, ["/admin"]),
+};
+
+/** 인증 완료 + 관리자일 때만 관리자 탭을 붙인다(세션 로딩 중·비로그인은 5탭 그대로). */
+export function tabsForUser(status: string, isAdmin: boolean | undefined): NavTab[] {
+  return status === "authenticated" && isAdmin ? [...NAV_TABS, ADMIN_NAV_TAB] : NAV_TABS;
+}
