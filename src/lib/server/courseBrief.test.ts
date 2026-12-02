@@ -45,6 +45,7 @@ import {
   makeLandmarkTrace,
   ensureMinLandmarks,
   ensureDayMeals,
+  zeroMealDayIndexes,
   markNightViewStops,
   isFerryIsland,
   daySpreadLimitKm,
@@ -4021,5 +4022,54 @@ describe("moveFacilityDayOffLast · 별칭 중복 (작업지시서 2026-12-02 in
   it("오행산과 멀리(1km 초과) 떨어진 같은 이름 계열이 아닌 장소는 유지", () => {
     const r = dedupeStopsAcrossDays([[sp("m", "마블마운틴", 16.0034, 108.2637)], [sp("x", "미케 해변", 16.05, 108.25)]], "다낭");
     expect(r.flat()).toHaveLength(2);
+  });
+
+  const plain = (id: string, name: string, lat: number, lng: number, extra: Partial<FinalStop> = {}) => stop(id, lat, lng, { name, category: "tourist_attraction", ...extra });
+
+  it("ensureDayMeals: 부산형(코스 전체 식당 0) — 한글 분류('음식점') 후보도 식당으로 받아 모든 날을 채운다", async () => {
+    const days = [
+      [plain("a", "광안리해수욕장", 35.1532, 129.1187), plain("b", "해운대해수욕장", 35.1587, 129.1604), plain("c", "해동용궁사", 35.1883, 129.2233)],
+      [plain("d", "감천문화마을", 35.0975, 129.0106), plain("e", "자갈치시장", 35.0967, 129.0306), plain("f", "태종대유원지", 35.0517, 129.087)],
+    ];
+    const out = await ensureDayMeals(days, "부산", 8, async (center) => [
+      place(`r${center.lat.toFixed(1)}`, { name: center.lat > 35.12 ? "기장 꼼장어" : "남포 돼지국밥", lat: center.lat, lng: center.lng, category: "음식점", searchRank: 0 }),
+    ]);
+    expect(out[0].some((x) => x.meal)).toBe(true);
+    expect(out[1].some((x) => x.meal)).toBe(true);
+  });
+
+  it("ensureDayMeals: 하노이형(앞 이틀 0식) — 이름 음식 신호('분보')가 있는 '기타' 후보도 식당으로 채운다", async () => {
+    const days = [
+      [plain("a", "탕롱황성", 21.0367, 105.8404), plain("b", "호찌민 묘소", 21.0368, 105.8346)],
+      [plain("c", "투레공원", 21.0158, 105.8446), plain("d", "하노이 기찻길", 21.0245, 105.8412)],
+    ];
+    const out = await ensureDayMeals(days, "하노이", 8, async (center) => [
+      place(`p${center.lat.toFixed(2)}`, { name: "분보남보 박프엉", lat: center.lat, lng: center.lng, category: "기타", searchRank: 0 }),
+      place(`q${center.lat.toFixed(2)}`, { name: "퍼 삭 하노이", lat: center.lat + 0.001, lng: center.lng, category: "기타", searchRank: 1 }),
+    ]);
+    expect(out[0].filter((x) => x.meal)).toHaveLength(1);
+    expect(out[1].filter((x) => x.meal)).toHaveLength(1);
+  });
+
+  it("ensureDayMeals: 출발일 0식 — 후보 목록이 비어도 식사 2곳인 날의 식당을 가까운 순으로 옮긴다", async () => {
+    const meal = (id: string, name: string, lat: number, lng: number) => stop(id, lat, lng, { name, category: "restaurant", meal: true });
+    const days = [
+      [plain("a", "왓 아룬", 13.7437, 100.4888), meal("m1", "팟타이 집", 13.745, 100.49), meal("m2", "카오소이 집", 13.746, 100.491)],
+      [plain("b", "아시아티크", 13.7048, 100.5035), plain("c", "딸랏 너이", 13.7335, 100.5115)],
+    ];
+    const out = await ensureDayMeals(days, "방콕", 8, async () => []);
+    expect(out[1].some((x) => x.meal)).toBe(true);
+    expect(out[0].filter((x) => x.meal)).toHaveLength(1);
+  });
+
+  it("ensureDayMeals: 종일시설 날은 근처 식당이 없으면 0식 그대로 둔다(허용)", async () => {
+    const fac = [stop("park", 15.995, 107.99, { name: "바나 힐", category: "amusement_park", reviewCount: 90000 })];
+    const out = await ensureDayMeals([fac], "다낭", 8, async () => [place("far", { name: "먼 식당", lat: 16.06, lng: 108.22, category: "restaurant", searchRank: 0 })]);
+    expect(out[0]).toHaveLength(1);
+  });
+
+  it("zeroMealDayIndexes: 종일시설 아닌 날의 0식만 센다", () => {
+    expect(zeroMealDayIndexes([1, 0, 0, 2], [false, false, true, false])).toEqual([1]);
+    expect(zeroMealDayIndexes([1, 1], [false, false])).toEqual([]);
   });
 });

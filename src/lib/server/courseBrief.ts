@@ -1197,7 +1197,15 @@ function permutations<T>(items: T[]): T[][] {
 
 /** 식당(식사 슬롯이거나 음식점 분류)인가 — 카페는 아니다. */
 function isRestaurantStop(s: FinalStop): boolean {
-  return s.meal === true || (!isCafeStop(s) && liveCategoryBucket(s.category ?? "") === "음식점");
+  if (s.meal === true) return true;
+  if (isCafeStop(s)) return false;
+  // 작업지시서 2026-12-02 — 종류가 "기타"로 와도 이름에 음식 신호(분보·쌀국수·국수·식당 …)가 있으면 식사로 센다(하노이 '분보남보 박프엉'). health 표시 종류(courseSpotCategory)와 같은 기준.
+  return liveCategoryBucket(s.category ?? "") === "음식점" || courseSpotCategory({ category: s.category ?? "", name: s.name ?? "" }) === "음식점";
+}
+
+/** 종일시설 날이 아닌데 식당이 0 인 날의 0-기반 인덱스 — health `lastAnchorReport.mealsPerDay`·`facilityDays` 와 같은 기준. */
+export function zeroMealDayIndexes(mealsPerDay: readonly number[], facilityDays: readonly boolean[]): number[] {
+  return mealsPerDay.flatMap((n, i) => (n === 0 && !facilityDays[i] ? [i] : []));
 }
 
 /**
@@ -3628,7 +3636,10 @@ export async function ensureDayMeals(
     const center = facility ? { lat: facility.lat, lng: facility.lng } : centroidOf(day);
     const all = days.flat();
     const list = await fetchArea(center, "restaurant").catch(() => []);
-    const eligible = list.filter((p) => isEatingPlaceType((p.category ?? "").toLowerCase()) && !isCafePlace(p) && !isAlreadyInCourse(p, all) && !all.some((o) => isDuplicateStop(o, p as FinalStop, region)));
+    // 영문 primaryType 뿐 아니라 한글 분류("음식점")·이름 음식 신호도 식당 후보로 본다(분류가 비어 후보가 전부 탈락해 코스 전체가 식당 0곳이 되는 것을 막는다).
+    const isFoodPlace = (p: Place) =>
+      isEatingPlaceType((p.category ?? "").toLowerCase()) || liveCategoryBucket(p.category ?? "") === "음식점" || courseSpotCategory({ category: p.category ?? "", name: p.name ?? "" }) === "음식점";
+    const eligible = list.filter((p) => isFoodPlace(p) && !isCafePlace(p) && !isAlreadyInCourse(p, all) && !all.some((o) => isDuplicateStop(o, p as FinalStop, region)));
     let pick = eligible
       .filter((p) => day.every((o) => haversineKm(o, p) <= radiusKm))
       .sort((a, b) => haversineKm(a, center) - haversineKm(b, center) || popularityOf(b) - popularityOf(a))[0];
@@ -3638,6 +3649,26 @@ export async function ensureDayMeals(
     if (!pick && !facility) {
       pick = eligible.filter((p) => nearestKm(p) <= radiusKm).sort((a, b) => nearestKm(a) - nearestKm(b) || popularityOf(b) - popularityOf(a))[0];
       relaxed = !!pick;
+      // 그래도 없으면 식사 분산과 같은 한도(MEAL_SPREAD_MAX_KM)까지 — 이미 받은 후보 목록 안에서만(새 검색 없음).
+      if (!pick) {
+        pick = eligible.filter((p) => nearestKm(p) <= MEAL_SPREAD_MAX_KM).sort((a, b) => nearestKm(a) - nearestKm(b) || popularityOf(b) - popularityOf(a))[0];
+        relaxed = !!pick;
+      }
+    }
+    if (!pick && !facility && day.length < CITY_DAY_MAX) {
+      // 후보 풀에서도 못 찾았다 — 식사가 2곳 이상인 다른 날의 식당(이미 코스에 있는 후보)을 가까운 순으로 하나 옮긴다. 코스 전체 식당이 0이면 옮길 곳이 없다.
+      const nearestToDay = (m: FinalStop) => Math.min(...day.map((o) => haversineKm(o, m)));
+      const donor = days
+        .filter((d) => d !== day && d.filter(isRestaurantStop).length >= 2)
+        .flatMap((d) => d.filter((m) => isRestaurantStop(m) && !isLodging(m)).map((m) => ({ d, m, km: nearestToDay(m) })))
+        .filter((x) => x.km <= MEAL_SPREAD_MAX_KM)
+        .sort((a, b) => a.km - b.km)[0];
+      if (donor) {
+        donor.d.splice(donor.d.indexOf(donor.m), 1);
+        day.push({ ...donor.m, slotKey: "lunch", slotLabel: "점심", hour: 12, meal: true });
+        console.log(`[day-meals] region=${region} day=${dayIdx + 1} action=borrowed name=${donor.m.name} (candidate pool empty)`);
+        continue;
+      }
     }
     if (!pick) {
       console.log(`[day-meals] region=${region} day=${dayIdx + 1} action=none reason=no-candidate candidates=${list.length} eligible=${eligible.length} (식당 후보 없음 또는 한도·검색 실패)`);
@@ -3824,6 +3855,8 @@ export interface AnchorReport {
   mealsPerDay?: number[];
   /** 날별 종일시설 포함 여부 — mealsPerDay 0 이 시설 날(정상)인지 식당 후보 부족인지 구분용. */
   facilityDays?: boolean[];
+  /** 종일시설 날이 아닌데 식당이 0 인 날(1-기반) — 없으면 필드 자체가 없다. */
+  zeroMealDays?: number[];
 }
 
 const compactLandmark = (s: string) => s.replace(/\s+/g, "").toLowerCase();
@@ -5024,7 +5057,10 @@ export async function buildBrief(
     const mealsPerDay = routedDays.map((d) => d.stops.filter(isRestaurantStop).length);
     console.log(`[day-meals] region=${region} final mealsPerDay=[${mealsPerDay.join(",")}]`);
     const facilityDays = routedDays.map((d) => d.stops.some(isDayFacility));
-    void recordAnchorReport({ ...landmarkTrace.finish(allSpots.map((x) => x.name)), mealsPerDay, facilityDays }); // health courseBuild.lastAnchorReport
+    // 작업지시서 2026-12-02 — 종일시설 날이 아닌데 식당 0 인 날은 경고로 남긴다(health lastAnchorReport.zeroMealDays 에도 실린다).
+    const zeroMealDays = zeroMealDayIndexes(mealsPerDay, facilityDays).map((i) => i + 1);
+    if (zeroMealDays.length > 0) console.warn(`[day-meals] WARN region=${region} 종일시설 아닌 날 식사 0: day=[${zeroMealDays.join(",")}] mealsPerDay=[${mealsPerDay.join(",")}]`);
+    void recordAnchorReport({ ...landmarkTrace.finish(allSpots.map((x) => x.name)), mealsPerDay, facilityDays, ...(zeroMealDays.length > 0 ? { zeroMealDays } : {}) }); // health courseBuild.lastAnchorReport
   }
   console.log(`[courseBrief] path=assembled ${scope}/${region} dayCounts=[${dayTotals.map((d) => d.spotCount).join(",")}] spots=${allSpots.length} km=${round1(totalDistanceKm)} cacheable=${isCacheableBrief(allSpots, style, days)}`);
   if (isCacheableBrief(allSpots, style, days)) {
