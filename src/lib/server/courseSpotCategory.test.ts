@@ -187,3 +187,17 @@ describe("courseSpotCategory — 다리·대교·Bridge·Bashi 는 관광지(기
     expect(c("point_of_interest", "다리미 박물관")).not.toBe("관광지");
   });
 });
+
+// 작업지시서 2026-12-02 "유명 식당이 명소로 표시"
+describe("courseSpotCategory — 유명 식당 이름 사전 (2026-12-02)", () => {
+  it.each(["팁사마이", "Thipsamai", "퍼 삭 하노이", "Pho Thin", "분짜 흐엉리엔", "Bun Cha Huong Lien", "반미 25", "Banh Mi Phuong", "딤섬 하우스", "Din Tai Fung Dim Sum", "Pad Thai Fai Ta Lu"])("tourist_attraction %s → 음식점", (name) => {
+    expect(c("tourist_attraction", name)).toBe("음식점");
+    expect(c("point_of_interest", name)).toBe("음식점");
+  });
+  it("기존 동작 유지 — 퍼시픽·시장·야시장·36거리", () => {
+    expect(c("tourist_attraction", "퍼시픽 플레이스")).toBe("관광지");
+    expect(c("tourist_attraction", "동쑤언 시장")).toBe("관광지");
+    expect(c("tourist_attraction", "하노이 야시장")).toBe("관광지");
+    expect(c("tourist_attraction", "36거리(구시가지)")).toBe("관광지");
+  });
+});
