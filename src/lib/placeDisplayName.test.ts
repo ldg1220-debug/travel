@@ -113,3 +113,18 @@ describe("stripForeignParen — 원어 괄호 병기 (작업지시서 2026-12-02
     expect(stripForeignParen("가 (Ga)")).toBe("가 (Ga)");
   });
 });
+
+describe("국내 이름 지점·관광지 꼬리 (작업지시서 2026-12-02)", () => {
+  it("꼬리를 뗀다", () => {
+    expect(stripNameTail("꼬막한상 기장본점")).toBe("꼬막한상");
+    expect(stripNameTail("하누가물애 경주본점")).toBe("하누가물애");
+    expect(stripNameTail("더애월 저지점")).toBe("더애월");
+    expect(stripNameTail("성산을본갈치조림구이제주성산일출봉점")).toBe("성산을본갈치조림구이");
+    expect(stripNameTail("쇠소깍관광지")).toBe("쇠소깍");
+  });
+  it("오탐은 그대로", () => {
+    for (const n of ["도화당", "서귀집", "넝쿨집", "정점", "전망점", "동궁과 월지", "경주 월정교", "롯데월드 어드벤처 부산", "관광지", "성산일출봉점", "제주점", "맛있는 전망점"]) {
+      expect(stripNameTail(n)).toBe(n);
+    }
+  });
+});
