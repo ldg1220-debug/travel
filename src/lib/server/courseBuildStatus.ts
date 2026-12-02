@@ -442,3 +442,10 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     topUserAgents,
   };
 }
+
+/** 워밍 실패 사유 문구 — 워밍 몫(pacing)이 바닥나 후보 0개로 건너뛴 것은 API 장애(transient)와 구분해 보인다(health lastWarmResult). */
+export const WARM_PACING_LABEL = "워밍 몫 소진(pacing)";
+export function warmErrorLabel(message: string, opts: { transient: boolean; spotCount: number; throttled: boolean }): string {
+  if (opts.transient && opts.spotCount === 0 && opts.throttled) return WARM_PACING_LABEL;
+  return message.slice(0, 60);
+}

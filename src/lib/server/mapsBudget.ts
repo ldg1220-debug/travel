@@ -83,7 +83,12 @@ export const PACED_SKUS: ReadonlySet<MapsSku> = new Set<MapsSku>(["text-enterpri
 /** 오늘 상한의 최소값 — 월 예산이 거의 바닥이어도 하루 이만큼은 쓴다. */
 export const DAILY_PACING_MIN = 10;
 /** 워밍 크론이 쓸 수 있는 오늘 상한의 비율 — 나머지는 사용자 요청용으로 남긴다. */
-export const WARM_SHARE_OF_DAILY = 0.5;
+// 2026-12-02 0.5 → 0.75: 색인 코스 12개 워밍이 약 96~100회(9개에 72회 실측)라 72회 상한에서 도쿄·다낭·홍콩이 pacing 으로 건너뛰어졌다. 사용자 몫(오늘 상한 전체)·월 한도는 그대로다.
+export const WARM_SHARE_OF_DAILY = 0.75;
+/** 워밍·재생성이 오늘 쓸 수 있는 최대 호출 수 — 오늘 상한(limit)의 WARM_SHARE_OF_DAILY. */
+export function warmCap(limit: number): number {
+  return Math.floor(limit * WARM_SHARE_OF_DAILY);
+}
 
 /** "user"=사용자 요청 · "warm"=워밍 크론 · "rebuild"=사용자 방문이 응답 뒤에 일으킨 새 버전 재생성(작업지시서 2026-10-21 §2② — 하루 Pro 사용량을 출처별로 센다). */
 export type MapsCallSource = "user" | "warm" | "rebuild";
@@ -281,7 +286,7 @@ async function bump(key: string, delta: 1 | -1): Promise<void> {
 /**
  * 호출 직전에 부른다. 거절 사유 세 가지:
  *  ① quota429 — 오늘 Google 이 이 SKU 를 429(RESOURCE_EXHAUSTED, 콘솔 하루 상한 도달)로 거절했다 → 그날 남은 호출 skip
- *  ② pacing — (Enterprise) 오늘 상한을 넘었다. 사용자 요청은 오늘 상한까지, 워밍 크론은 오늘 상한의 50%까지
+ *  ② pacing — (Enterprise) 오늘 상한을 넘었다. 사용자 요청은 오늘 상한까지, 워밍 크론은 오늘 상한의 75%까지(WARM_SHARE_OF_DAILY)
  *  ③ 월 한도(무료 한도의 90%)
  * 허용이면 월·일 카운터를 +1 한다 — Google 이 실제로 처리하지 못한 호출(429/5xx/타임아웃)은 settleGuarded 가 되돌린다.
  * 거절하면 로그 `[mapsBudget] sku= count= limit= action=skip|pacing|quota429`.
@@ -305,10 +310,10 @@ export async function reserveMapsOp(sku: MapsSku, now = new Date()): Promise<{ a
       const [month, today] = await Promise.all([readMapsOps(sku, now), readMapsOpsToday(sku, now)]);
       if (month != null && today != null) {
         const todayLimit = dailyPacingLimit(limit, month - today, daysRemainingInMonth(now));
-        // 워밍·재생성은 자기 사용분(warm+rebuild)이 오늘 상한의 50% 안일 때만, 사용자는 총 사용이 오늘 상한 안일 때만 — 사용자 요청이 먼저 쌓여도 백그라운드 몫은 그대로 남는다.
+        // 워밍·재생성은 자기 사용분(warm+rebuild)이 오늘 상한의 WARM_SHARE_OF_DAILY 안일 때만, 사용자는 총 사용이 오늘 상한 안일 때만 — 사용자 요청이 먼저 쌓여도 백그라운드 몫은 그대로 남는다.
         const bg = isBackgroundSource(sourceContext.getStore());
         const bgUsed = bg ? ((await readBackgroundToday(sku, now)) ?? 0) : 0;
-        const cap = bg ? Math.floor(todayLimit * WARM_SHARE_OF_DAILY) : todayLimit;
+        const cap = bg ? warmCap(todayLimit) : todayLimit;
         if ((bg ? bgUsed : today) >= cap || today >= todayLimit) {
           console.warn(`[mapsBudget] sku=${sku} today=${today} bgUsed=${bgUsed} todayLimit=${todayLimit} cap=${cap} source=${sourceContext.getStore() ?? "user"} action=pacing`);
           return { allowed: false, count: month, limit };
@@ -365,7 +370,7 @@ export async function reserveAggregate(agg: MapsDailyAgg, now = new Date()): Pro
       return false;
     }
     const bgSource = isBackgroundSource(sourceContext.getStore());
-    const bgCap = Math.floor(limit * WARM_SHARE_OF_DAILY);
+    const bgCap = warmCap(limit);
     if (bgSource && ((await readBackgroundToday(agg, now)) ?? 0) >= bgCap) {
       console.warn(`[mapsBudget] agg=${agg} limit=${limit} bgCap=${bgCap} source=${sourceContext.getStore()} action=skip (워밍·재생성 몫)`);
       return false;
@@ -466,7 +471,7 @@ export async function isMapsThrottled(sku: MapsSku, now = new Date()): Promise<b
       if (aggToday != null && aggToday >= aggLimit(agg)) return true;
       if (isBackgroundSource(currentMapsSource())) {
         const aggBg = await readBackgroundToday(agg, now);
-        if (aggBg != null && aggBg >= Math.floor(aggLimit(agg) * WARM_SHARE_OF_DAILY)) return true;
+        if (aggBg != null && aggBg >= warmCap(aggLimit(agg))) return true;
       }
     }
     const month = await readMapsOps(sku, now);
@@ -478,7 +483,7 @@ export async function isMapsThrottled(sku: MapsSku, now = new Date()): Promise<b
         if (today >= todayLimit) return true;
         if (isBackgroundSource(currentMapsSource())) {
           const bgUsed = await readBackgroundToday(sku, now);
-          return bgUsed != null && bgUsed >= Math.floor(todayLimit * WARM_SHARE_OF_DAILY);
+          return bgUsed != null && bgUsed >= warmCap(todayLimit);
         }
         return false;
       }

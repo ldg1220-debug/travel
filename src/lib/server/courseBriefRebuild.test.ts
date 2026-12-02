@@ -100,3 +100,32 @@ describe("pickStaleTasks — missingOnly · minAgeMs", () => {
     expect(expiring.map((t) => t.region).sort()).toEqual(["나고야", "방콕", "홍콩"]);
   });
 });
+
+// 작업지시서 2026-12-02 warm-budget-skip §1② — 오래된/캐시 없는 코스 먼저, 동률은 날짜로 돌려 같은 코스가 매일 밀리지 않게
+describe("pickStaleTasks — 우선순위 · tieSeed", () => {
+  beforeEach(() => queryMock.mockReset());
+  const hour = 60 * 60 * 1000;
+  const tasks = [
+    { region: "오사카", days: 3 as const },
+    { region: "도쿄", days: 3 as const },
+    { region: "다낭", days: 4 as const },
+    { region: "홍콩", days: 3 as const },
+  ];
+  it("캐시 없는 것이 가장 앞, 그다음 오래된 순", async () => {
+    const at = (h: number) => new Date(Date.now() - h * hour).toISOString();
+    queryMock.mockResolvedValue({
+      rows: [
+        { cache_key: briefCacheKey("overseas", "오사카", 3), created_at: at(5) },
+        { cache_key: briefCacheKey("overseas", "도쿄", 3), created_at: at(20) },
+        { cache_key: briefCacheKey("overseas", "홍콩", 3), created_at: at(10) },
+      ],
+    });
+    const r = await pickStaleTasks(tasks, 10);
+    expect(r.map((t) => t.region)).toEqual(["다낭", "도쿄", "홍콩", "오사카"]);
+  });
+  it("전부 캐시 없음이면 tieSeed 만큼 돌려 시작 코스가 바뀐다", async () => {
+    queryMock.mockResolvedValue({ rows: [] });
+    expect((await pickStaleTasks(tasks, 10)).map((t) => t.region)).toEqual(["오사카", "도쿄", "다낭", "홍콩"]);
+    expect((await pickStaleTasks(tasks, 10, { tieSeed: 3 })).map((t) => t.region)).toEqual(["홍콩", "오사카", "도쿄", "다낭"]);
+  });
+});

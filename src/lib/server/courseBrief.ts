@@ -5299,7 +5299,11 @@ export interface WarmTask {
  * 애초에 안 쓰이므로, 워밍 크론이 국내는 days=1을, 해외는 days=2·3을
  * 태스크로 넘긴다.
  */
-export async function pickStaleTasks(tasks: WarmTask[], limit: number, opts: { minAgeMs?: number; missingOnly?: boolean } = {}): Promise<WarmTask[]> {
+function rotatedIndex(i: number, n: number, seed = 0): number {
+  return n > 0 ? (((i - seed) % n) + n) % n : i;
+}
+
+export async function pickStaleTasks(tasks: WarmTask[], limit: number, opts: { minAgeMs?: number; missingOnly?: boolean; tieSeed?: number } = {}): Promise<WarmTask[]> {
   if (tasks.length === 0 || limit <= 0) return [];
   const keys = tasks.map((t) => briefCacheKey(resolveScope(t.region), t.region, t.days));
   const result = await pool.query<{ cache_key: string; created_at: string }>(
@@ -5309,11 +5313,12 @@ export async function pickStaleTasks(tasks: WarmTask[], limit: number, opts: { m
   const createdAtByKey = new Map(result.rows.map((row) => [row.cache_key, new Date(row.created_at).getTime()]));
   const freshSince = opts.minAgeMs != null ? Date.now() - opts.minAgeMs : null; // minAgeMs 보다 최근에 만든 캐시는 아직 갱신할 필요가 없다(작업지시서 2026-10-14 §2③)
   return tasks
-    .map((task, i) => ({ task, age: createdAtByKey.get(keys[i]) ?? -Infinity })) // 캐시 없음 = 가장 오래된 것으로 취급(맨 앞으로)
+    .map((task, i) => ({ task, i, age: createdAtByKey.get(keys[i]) ?? -Infinity })) // 캐시 없음 = 가장 오래된 것으로 취급(맨 앞으로)
     .filter((x) => freshSince == null || x.age <= freshSince)
     // missingOnly: 현재 버전 브리프가 없거나 TTL 이 지나 읽을 수 없는 것만(사이트맵인데 비어 있는 조합 — 작업지시서 2026-10-23 "#338 검증" §2①)
     .filter((x) => !opts.missingOnly || Date.now() - x.age > BRIEF_CACHE_TTL_MS)
-    .sort((a, b) => a.age - b.age)
+    // 나이가 같은 것(특히 캐시 없음 = -Infinity)은 tieSeed(날짜)만큼 돌려 정렬한다 — 몫이 모자랄 때 목록 끝의 같은 코스가 매일 밀리지 않게(작업지시서 2026-12-02 warm-budget-skip §1②)
+    .sort((a, b) => (a.age === b.age ? rotatedIndex(a.i, tasks.length, opts.tieSeed) - rotatedIndex(b.i, tasks.length, opts.tieSeed) : a.age - b.age))
     .slice(0, limit)
     .map((x) => x.task);
 }
