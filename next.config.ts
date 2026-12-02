@@ -68,6 +68,11 @@ const APP_CSP = [
 const BLOB_CSP = "default-src 'none'; sandbox";
 
 const nextConfig: NextConfig = {
+  // 코스 지도 WebP 변환(sharp)이 운영에서 매번 실패 — 작업지시서 2026-12-03 course-map-webp-fix. 원인은 추정: 함수 번들 트레이스에 sharp 의
+  // 플랫폼 네이티브 바이너리(@img/*)가 빠졌을 가능성. 이 라우트에 sharp·@img 를 명시 포함한다.
+  outputFileTracingIncludes: {
+    "/api/content/course-map": ["./node_modules/sharp/**/*", "./node_modules/@img/**/*"],
+  },
   // 코스 페이지 LCP 지도(/api/content/course-map?region=&days=&v=)만 next/image 최적화 허용 — 작업지시서 2026-11-27.
   images: {
     localPatterns: [{ pathname: "/api/content/course-map" }, { pathname: "/course-covers/photos/*.webp" }, { pathname: "/course-covers/strips/*.webp" }],
