@@ -13,11 +13,51 @@ export function hasHangul(name: string): boolean {
  * 앞부분이 2글자 미만이면 원래 이름을 둔다. 붙은 하이픈("Coca-Cola")·공백 없는 대시는 건드리지 않는다.
  */
 export function stripNameTail(name: string): string {
-  const sepped = stripLatinTail(stripCjkTail(stripForeignParen(stripNameSeparator(name))));
+  return stripDomesticTail(stripDashTail(stripLatinTail(stripCjkTail(stripForeignParen(stripNameSeparator(name))))));
+}
+
+function stripDashTail(sepped: string): string {
   const idx = sepped.search(/\s[-–—]\s/);
   if (idx < 0) return sepped;
   const head = sepped.slice(0, idx).trim();
   return head.length >= 2 ? head : sepped;
+}
+
+/** 국내 지점 표기에 쓰이는 지역·지명(코스 지역명 + 대표 지명). 이 이름 + "본점·지점·점" 으로 끝나는 꼬리만 지점으로 본다. */
+const DOMESTIC_PLACES = [
+  "서울", "부산", "제주", "경주", "강릉", "속초", "여수", "전주", "대구", "인천", "대전", "광주", "울산", "수원", "춘천", "통영", "거제", "남해", "포항", "목포", "순천", "안동", "양양", "평창", "가평", "고성", "삼척", "태안", "군산", "담양", "보령", "경남", "경북", "전남", "전북", "충남", "충북", "강원", "경기",
+  "성산", "서귀포", "애월", "저지", "한림", "협재", "중문", "함덕", "표선", "조천", "구좌", "대정", "안덕", "남원", "한경", "고산", "월정", "세화", "김녕", "우도", "노형", "연동", "이도", "화북", "삼양", "용담",
+  "해운대", "기장", "광안리", "광안", "서면", "남포", "송정", "센텀", "동래", "영도", "송도", "다대포", "부산진", "수영", "사상", "민락",
+  "황리단길", "보문", "불국사", "교동", "황남",
+].sort((a, b) => b.length - a.length);
+const PLACE_ALT = DOMESTIC_PLACES.join("|");
+const SPACED_BRANCH = new RegExp(`^(?:${PLACE_ALT})(?:본점|지점|점)$`);
+const GLUED_BRANCH = new RegExp(`^(?:${PLACE_ALT})+[가-힣0-9]{0,6}점$`);
+
+/**
+ * 국내(카카오) 이름 꼬리 정리 — 작업지시서 2026-12-02. 표시 전용(같은 체인 판정·placeId 는 따로).
+ *  1) 2어절 이상이고 마지막 어절이 "{지명}(본점|지점|점)" 이면 뗀다("꼬막한상 기장본점"→"꼬막한상", "더애월 저지점"→"더애월").
+ *  2) 띄어쓰기 없는 이름 끝에 "{지명…}…점" 이 붙으면 그 꼬리를 뗀다("성산을본갈치조림구이제주성산일출봉점"→"성산을본갈치조림구이"). 남는 이름이 2자 미만이면 그대로.
+ *  3) 앞에 2자 이상 있는 끝 "관광지" 를 뗀다("쇠소깍관광지"→"쇠소깍").
+ * 한 어절 이름("도화당")·지명 없는 "…점"("정점"·"전망점")·명소 이름은 그대로.
+ */
+export function stripDomesticTail(name: string): string {
+  if (!hasHangul(name)) return name;
+  let out = name.trim();
+  const words = out.split(/\s+/);
+  if (words.length >= 2) {
+    if (SPACED_BRANCH.test(words[words.length - 1])) {
+      const head = words.slice(0, -1).join(" ");
+      if (head.length >= 2) out = head;
+    }
+  } else if (out.endsWith("점")) {
+    for (let i = 2; i < out.length; i++) {
+      if (GLUED_BRANCH.test(out.slice(i))) { out = out.slice(0, i); break; }
+    }
+  }
+  const m = /^(.{2,})관광지$/.exec(out);
+  if (m) out = m[1].trim();
+  return out.length >= 2 ? out : name;
 }
 
 /**
