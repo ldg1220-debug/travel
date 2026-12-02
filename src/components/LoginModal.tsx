@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import { signIn } from "next-auth/react";
 import { trackFeatureEvent } from "@/lib/trackFeatureEvent";
+import { COPY_LOGIN_MARK_KEY } from "@/lib/planCopyResume";
 import { Icon } from "./Icon";
 import { ThemedLogo } from "./BrandLogo";
 
@@ -96,6 +97,14 @@ export function LoginModal({ onClose, reason, eventReason, copySource }: LoginMo
                 onClick={() => {
                   providerClicked.current = true;
                   trackFeatureEvent("login_provider_click", undefined, { provider: p.id, reason: eventReason ?? "other" });
+                  // 담아가기 때문에 연 창이면 돌아온 뒤 plan_copy_login_return 을 한 번 남기도록 표시.
+                  if (eventReason === "plan_copy") {
+                    try {
+                      sessionStorage.setItem(COPY_LOGIN_MARK_KEY, "1");
+                    } catch {
+                      // sessionStorage 불가 — 복귀 계측만 빠진다.
+                    }
+                  }
                   void signIn(p.id);
                 }}
                 className="flex w-full items-center justify-center gap-2.5 rounded-2xl border py-3 text-[14px] font-semibold shadow-sm transition-transform active:scale-[0.98]"
