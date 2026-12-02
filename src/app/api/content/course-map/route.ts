@@ -16,15 +16,22 @@ import { resolveRegionAlias, styleForRegion } from "@/lib/discoverData";
  * Cache-Control s-maxage 30일 + ETag(지도 내용 해시)라 Vercel CDN 이 캐시하고, 코스가 같으면 재생성이 없다.
  *
  * 작업지시서 2026-12-03 "코스 지도 LCP" — 기본은 1200×630 PNG 그대로(블로그·OG·course-brief 소비처).
- * 코스 페이지만 `fmt=webp&w=640|1080` 로 같은 PNG 를 sharp 로 줄인 WebP 를 받는다(Next 이미지 최적화 캐시 MISS 회피).
+ * 코스 페이지만 `fmt=webp&w=640|828|1080[&q=35..60]` 로 같은 PNG 를 sharp 로 줄인 WebP 를 받는다(Next 이미지 최적화 캐시 MISS 회피).
  * 허용 형식·크기는 고정 목록뿐이고 그 밖 값은 조용히 기존 PNG — 캐시 키가 무한히 늘지 않는다. 변형마다 ETag 가 다르다.
  */
-export const MAP_WEBP_WIDTHS = [640, 1080] as const;
+export const MAP_WEBP_WIDTHS = [640, 828, 1080] as const;
+/** 작업지시서 2026-12-03 "코스 지도 WebP 크기" — 큰 폭은 품질을 낮춰 ≤ 60KB. q 없는 주소는 예전과 같은 품질 60(이미 CDN 에 캐시된 640·1080 응답 유지). */
+export const MAP_WEBP_QUALITIES = [35, 40, 45, 50, 60] as const;
+export const MAP_WEBP_DEFAULT_QUALITY = 60;
 
-/** fmt=webp 이고 w 가 허용 목록이면 그 폭, 아니면 null(기존 PNG). */
-export function parseWebpWidth(fmt: string | null, w: string | null): (typeof MAP_WEBP_WIDTHS)[number] | null {
+/** fmt=webp 이고 w(·q)가 허용 목록이면 그 폭·품질, 아니면 null(기존 PNG). q 가 있는데 허용 밖이어도 null. */
+export function parseWebpVariant(fmt: string | null, w: string | null, q: string | null = null): { width: (typeof MAP_WEBP_WIDTHS)[number]; quality: number; explicitQuality: boolean } | null {
   if (fmt !== "webp" || w == null) return null;
-  return MAP_WEBP_WIDTHS.find((x) => String(x) === w) ?? null;
+  const width = MAP_WEBP_WIDTHS.find((x) => String(x) === w);
+  if (!width) return null;
+  if (q == null) return { width, quality: MAP_WEBP_DEFAULT_QUALITY, explicitQuality: false };
+  const quality = MAP_WEBP_QUALITIES.find((x) => String(x) === q);
+  return quality ? { width, quality, explicitQuality: true } : null;
 }
 
 /** 앱 화면(계획·지도)이 여는 요청 — 브라우저 UA + Accept-Language 면 사람(user), 로봇·내부·그 밖은 해당 출처(작업지시서 2026-10-27). */
@@ -102,8 +109,9 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
   }
 
   // ETag = 지도 내용 해시(+일자) — 같으면 Static Maps 를 부르지 않고 304. CDN: 30일 캐시 + 하루 stale 허용(작업지시서 2026-10-13 §3②).
-  const webpWidth = parseWebpWidth(request.nextUrl.searchParams.get("fmt"), request.nextUrl.searchParams.get("w"));
-  const etag = `"${input.hash}${day != null ? `-d${day}` : ""}${webpWidth ? `-webp${webpWidth}` : ""}"`;
+  const variant = parseWebpVariant(request.nextUrl.searchParams.get("fmt"), request.nextUrl.searchParams.get("w"), request.nextUrl.searchParams.get("q"));
+  const webpWidth = variant?.width ?? null;
+  const etag = `"${input.hash}${day != null ? `-d${day}` : ""}${variant ? `-webp${variant.width}${variant.explicitQuality ? `q${variant.quality}` : ""}` : ""}"`;
   const cacheHeaders = { "cache-control": "public, s-maxage=2592000, stale-while-revalidate=86400", etag };
   if (request.headers.get("if-none-match") === etag) return new NextResponse(null, { status: 304, headers: cacheHeaders });
 
@@ -123,9 +131,9 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
     console.error(`[courseBrief] course-map render failed region=${region} days=${days} day=${day ?? "all"}`);
     return NextResponse.json({ error: "map_render_failed" }, { status: 502, headers: { "cache-control": "no-store" } });
   }
-  if (webpWidth && sharpFn) {
+  if (variant && sharpFn) {
     try {
-      const webp = await sharpFn(png).resize({ width: webpWidth, withoutEnlargement: true }).webp({ quality: 60 }).toBuffer();
+      const webp = await sharpFn(png).resize({ width: variant.width, withoutEnlargement: true }).webp({ quality: variant.quality, effort: 6, smartSubsample: true }).toBuffer();
       return new NextResponse(new Uint8Array(webp), { status: 200, headers: { ...cacheHeaders, "content-type": "image/webp" } });
     } catch (err) {
       // 변환 실패 — PNG 를 no-store 로 내리면 조회마다 Static Maps 를 부른다. 파라미터 없는 PNG 주소(CDN 캐시됨)로 짧게 캐시되는 307.
