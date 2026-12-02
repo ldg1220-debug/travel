@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const queryMock = vi.fn();
 vi.mock("./db", () => ({ pool: { query: (...args: unknown[]) => queryMock(...args) } }));
 
-import { fetchConfirmedCoursePages, pickRegionHubLinks, pickRelatedCourseLinks, resetConfirmedCoursePagesMemo, type ConfirmedCoursePage } from "./coursePageIndex";
+import { fetchConfirmedCoursePages, pickRegionHubLinks, parentOfRegion, pickRelatedCourseLinks, resetConfirmedCoursePagesMemo, type ConfirmedCoursePage } from "./coursePageIndex";
 import { COURSE_ALGO_VERSION, courseSitemapKey, recordConfirmedCoursePage } from "./courseBrief";
 
 // 작업지시서 2026-10-08 "코스 페이지가 전부 404입니다" §2·§3 — 확인된 조합 목록과 내부 링크.
@@ -64,6 +64,37 @@ describe("pickRelatedCourseLinks", () => {
 
   it("확인된 조합이 없으면 링크도 없다(404가 될 수 있는 페이지로 걸지 않는다)", () => {
     expect(pickRelatedCourseLinks({ region: "오사카", days: 3 }, [], parent)).toEqual({ sameRegion: [], sameCountry: [], otherDestinations: [] });
+  });
+});
+
+describe("pickRelatedCourseLinks — 색인 코스 12개 링크 분산(2026-12-03)", () => {
+  const real = [
+    ["오사카", 3], ["도쿄", 3], ["후쿠오카", 3], ["다낭", 4], ["방콕", 4], ["세부", 4],
+    ["하노이", 4], ["타이베이", 3], ["홍콩", 3], ["제주", 3], ["부산", 2], ["경주", 3],
+  ] as const;
+  const confirmed: ConfirmedCoursePage[] = real.map(([region, days]) => ({ region, days: days as 1, lastModified: new Date() }));
+  const linksOf = (region: string, days: number) => pickRelatedCourseLinks({ region, days: days as 1 }, confirmed, parentOfRegion);
+
+  it("모든 색인 코스가 다른 코스 페이지에서 최소 1회 링크를 받고, 한 페이지가 받는 최대값은 7 이하", () => {
+    const received = new Map<string, number>(real.map(([r]) => [r, 0]));
+    for (const [region, days] of real) {
+      const l = linksOf(region, days);
+      for (const p of [...l.sameCountry, ...l.otherDestinations]) received.set(p.region, (received.get(p.region) ?? 0) + 1);
+    }
+    for (const [region, n] of received) expect(n, region).toBeGreaterThanOrEqual(1);
+    expect(Math.max(...received.values())).toBeLessThanOrEqual(7);
+  });
+
+  it("국내 지역은 국내 코스가 먼저, 해외 지역은 해외 코스가 먼저 나온다", () => {
+    expect(linksOf("제주", 3).otherDestinations.slice(0, 2).map((p) => p.region).sort()).toEqual(["경주", "부산"]);
+    const overseas = new Set(["다낭", "방콕", "세부", "하노이", "타이베이", "홍콩", "오사카", "도쿄", "후쿠오카"]);
+    expect(linksOf("세부", 4).otherDestinations.every((p) => overseas.has(p.region))).toBe(true);
+  });
+
+  it("같은 입력이면 같은 결과이고 최대 4개", () => {
+    const a = linksOf("홍콩", 3);
+    expect(linksOf("홍콩", 3)).toEqual(a);
+    expect(a.otherDestinations.length).toBeLessThanOrEqual(4);
   });
 });
 
