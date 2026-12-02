@@ -37,11 +37,12 @@ function request(query: string, headers: Record<string, string> = {}): NextReque
   return new NextRequest(`https://www.tradule.co.kr/api/content/course-map?${query}`, { headers });
 }
 
-const sharpMock = vi.hoisted(() => ({ widths: [] as number[] }));
+const sharpMock = vi.hoisted(() => ({ widths: [] as number[], fail: false }));
 vi.mock("sharp", () => ({
   default: () => ({
     resize: (o: { width: number }) => {
       sharpMock.widths.push(o.width);
+      if (sharpMock.fail) throw new Error("boom");
       return { webp: () => ({ toBuffer: async () => Buffer.from("RIFFwebp") }) };
     },
   }),
@@ -54,6 +55,17 @@ describe("GET /api/content/course-map — WebP 변형 (2026-12-03)", () => {
     loadInputMock.mockResolvedValue(INPUT);
     renderMock.mockResolvedValue(PNG);
     sharpMock.widths.length = 0;
+    sharpMock.fail = false;
+  });
+
+  it("변환이 throw 하면 파라미터 없는 PNG 주소로 307 · s-maxage=300", async () => {
+    sharpMock.fail = true;
+    const res = await GET(request("region=세부&days=7&v=abc&day=2&fmt=webp&w=640"));
+    expect(res.status).toBe(307);
+    expect(res.headers.get("cache-control")).toBe("public, s-maxage=300");
+    const loc = new URL(res.headers.get("location")!);
+    expect(loc.pathname).toBe("/api/content/course-map");
+    expect(Object.fromEntries(loc.searchParams)).toEqual({ region: "세부", days: "7", v: "abc", day: "2" });
   });
 
   it.each([640, 1080])("fmt=webp&w=%i: image/webp · 30일 캐시 · 변형별 ETag", async (w) => {

@@ -36,6 +36,17 @@ function visitSource(request: Request): "user" | "bot" | "internal" | "api" {
 export const dynamic = "force-dynamic";
 export const maxDuration = 60; // course-brief와 동일(2026-09-06 §4-2로 60초 상향) — 캐시 미스 시 코스 생성+지도 생성을 처음부터 해야 할 수 있다.
 
+/** WebP 변환 불가 시 같은 region·days·v·day 의 파라미터 없는 PNG 주소로 307(s-maxage=300). */
+function pngFallbackRedirect(request: NextRequest, region: string, days: number, day: number | null, hash: string): NextResponse {
+  const url = new URL(request.nextUrl.pathname, request.nextUrl.origin);
+  url.searchParams.set("region", region);
+  url.searchParams.set("days", String(days));
+  const v = request.nextUrl.searchParams.get("v");
+  url.searchParams.set("v", v ?? hash);
+  if (day != null) url.searchParams.set("day", String(day));
+  return new NextResponse(null, { status: 307, headers: { location: url.toString(), "cache-control": "public, s-maxage=300" } });
+}
+
 export const GET = withApiErrorHandling(async (request: NextRequest) => {
   const region = (request.nextUrl.searchParams.get("region") ?? "").trim().slice(0, 40);
   if (!region) return NextResponse.json({ error: "missing region" }, { status: 400 });
@@ -96,20 +107,30 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
   const cacheHeaders = { "cache-control": "public, s-maxage=2592000, stale-while-revalidate=86400", etag };
   if (request.headers.get("if-none-match") === etag) return new NextResponse(null, { status: 304, headers: cacheHeaders });
 
+  // WebP 변형이면 렌더(Static Maps 유료 호출) 전에 sharp 부터 불러온다 — 못 불러오면 렌더 없이 곧장 PNG 주소로 307.
+  let sharpFn: typeof import("sharp").default | null = null;
+  if (webpWidth) {
+    try {
+      sharpFn = (await import("sharp")).default;
+    } catch (err) {
+      console.error(`[courseBrief] course-map sharp import failed region=${region} days=${days}: ${err instanceof Error ? err.message : String(err)}`);
+      return pngFallbackRedirect(request, region, days, day, input.hash);
+    }
+  }
+
   const png = await renderCourseMapPng(input, day);
   if (!png) {
     console.error(`[courseBrief] course-map render failed region=${region} days=${days} day=${day ?? "all"}`);
     return NextResponse.json({ error: "map_render_failed" }, { status: 502, headers: { "cache-control": "no-store" } });
   }
-  if (webpWidth) {
+  if (webpWidth && sharpFn) {
     try {
-      const { default: sharp } = await import("sharp");
-      const webp = await sharp(png).resize({ width: webpWidth, withoutEnlargement: true }).webp({ quality: 60 }).toBuffer();
+      const webp = await sharpFn(png).resize({ width: webpWidth, withoutEnlargement: true }).webp({ quality: 60 }).toBuffer();
       return new NextResponse(new Uint8Array(webp), { status: 200, headers: { ...cacheHeaders, "content-type": "image/webp" } });
     } catch (err) {
-      // 변환 실패는 PNG 로 대체하되 이 변형 주소가 30일 캐시되지 않게 한다.
-      console.error(`[courseBrief] course-map webp convert failed region=${region} days=${days}`, err);
-      return new NextResponse(new Uint8Array(png), { status: 200, headers: { "cache-control": "no-store", "content-type": "image/png" } });
+      // 변환 실패 — PNG 를 no-store 로 내리면 조회마다 Static Maps 를 부른다. 파라미터 없는 PNG 주소(CDN 캐시됨)로 짧게 캐시되는 307.
+      console.error(`[courseBrief] course-map webp convert failed region=${region} days=${days}: ${err instanceof Error ? err.message : String(err)}`);
+      return pngFallbackRedirect(request, region, days, day, input.hash);
     }
   }
   return new NextResponse(new Uint8Array(png), { status: 200, headers: { ...cacheHeaders, "content-type": "image/png" } });
