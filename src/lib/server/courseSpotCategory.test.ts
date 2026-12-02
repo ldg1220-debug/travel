@@ -125,6 +125,8 @@ describe("courseSpotCategory — 종일시설은 테마파크", () => {
     ["관광명소", "레고랜드 코리아 리조트"],
     ["tourist_attraction", "유니버설 스튜디오 재팬"],
     ["amusement_park", "도쿄 디즈니랜드"],
+    ["tourist_attraction", "바나 힐"],
+    ["establishment", "Sun World Ba Na Hills"],
   ])("%s %s → 테마파크", (category, name) => {
     expect(c(category, name)).toBe("테마파크");
   });

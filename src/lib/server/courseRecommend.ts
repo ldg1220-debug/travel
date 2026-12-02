@@ -1330,11 +1330,12 @@ const LARGE_FACILITY_TYPES = new Set(["amusement_park", "theme_park", "water_par
 // 사전은 부분 문자열이라 "디즈니 스토어"·"롯데월드타워/몰/아쿠아리움"·"디즈니 호텔"·"유니버설
 // 시티워크" 같은 곁가지는 제외어로 뺀다. 국내(Kakao) 후보는 타입이 없어도 사전(롯데월드·에버랜드·서울랜드)
 // 으로 종일시설이 된다 — 이전엔 타입이 없어 국내는 영향이 없었다.
+// 작업지시서 2026-12-02 "다낭 출발일 바나 힐" — 바나 힐(Sun World Ba Na Hills)은 종일 테마파크라 사전에 넣는다(케이블카 역 등 곁가지는 제외어).
 const LARGE_FACILITY_MIN_REVIEWS = 30000;
 const LARGE_FACILITY_NAME_PATTERN =
-  /유니버설|universal|\busj\b|디즈니|disney|캐리비안\s?베이|caribbean\s?bay|롯데월드|lotte\s?world|경주\s?월드|에버랜드|everland|레고랜드|legoland|서울랜드|오션\s?파크|ocean\s?park|해양\s?공원|하우스\s?텐보스|huis\s?ten\s?bosch|후지큐|fuji-?q|겐팅\s?스카이|skyworlds|씨월드|sea\s?world|드림월드|dreamworld|무비\s?월드|movie\s?world|워너\s?브라더스|warner\s?bros/i;
+  /유니버설|universal|\busj\b|디즈니|disney|캐리비안\s?베이|caribbean\s?bay|롯데월드|lotte\s?world|경주\s?월드|에버랜드|everland|레고랜드|legoland|서울랜드|오션\s?파크|ocean\s?park|해양\s?공원|하우스\s?텐보스|huis\s?ten\s?bosch|후지큐|fuji-?q|겐팅\s?스카이|skyworlds|씨월드|sea\s?world|드림월드|dreamworld|무비\s?월드|movie\s?world|워너\s?브라더스|warner\s?bros|바나\s?힐|ba\s?na\s?hills?|sun\s?world\s?ba\s?na/i;
 const LARGE_FACILITY_NAME_EXCLUDE =
-  /스토어|\bstore\b|\bshop\b|숍|샵|카페|\bcafe\b|호텔|\bhotel\b|리조트\s?라인|resort\s?line|\bline\b|스테이션|\bstation\b|버스|\bbus\b|시티\s?워크|city\s?walk|타워|\btower\b|스카이|\bsky\b|\bmall\b|몰(?:\s|$)|아쿠아리움|aquarium|레스토랑|restaurant|식당|아울렛|outlet/i;
+  /스토어|\bstore\b|\bshop\b|숍|샵|카페|\bcafe\b|호텔|\bhotel\b|리조트\s?라인|resort\s?line|\bline\b|스테이션|\bstation\b|버스|\bbus\b|시티\s?워크|city\s?walk|타워|\btower\b|스카이|\bsky\b|\bmall\b|몰(?:\s|$)|아쿠아리움|aquarium|레스토랑|restaurant|식당|아울렛|outlet|케이블카|cable\s?car/i;
 export function isLargeFacility(p: { category?: string; name?: string; reviewCount?: number | null }): boolean {
   const category = p.category?.toLowerCase() ?? "";
   if (category === "aquarium" || category === "zoo") return false;
