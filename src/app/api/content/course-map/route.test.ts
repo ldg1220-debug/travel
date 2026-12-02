@@ -80,7 +80,7 @@ describe("GET /api/content/course-map — WebP 변형 (2026-12-03)", () => {
     expect(renderMock).toHaveBeenCalledTimes(1);
   });
 
-  it.each([[828, 45], [1080, 35]])("w=%i&q=%i: 그 품질로 변환 · q 별 ETag", async (w, q) => {
+  it.each([[828, 30], [1080, 35]])("w=%i&q=%i: 그 품질로 변환 · q 별 ETag", async (w, q) => {
     const res = await GET(request(`region=세부&days=7&fmt=webp&w=${w}&q=${q}`));
     expect(res.headers.get("content-type")).toBe("image/webp");
     expect(res.headers.get("etag")).toBe(`"abcdef0123456789-webp${w}q${q}"`);
@@ -95,7 +95,7 @@ describe("GET /api/content/course-map — WebP 변형 (2026-12-03)", () => {
   });
 
   it("parseWebpVariant: 허용 폭·품질 파싱", () => {
-    expect(parseWebpVariant("webp", "828", "45")).toEqual({ width: 828, quality: 45, explicitQuality: true });
+    expect(parseWebpVariant("webp", "828", "30")).toEqual({ width: 828, quality: 30, explicitQuality: true });
     expect(parseWebpVariant("webp", "640")).toEqual({ width: 640, quality: 60, explicitQuality: false });
     expect(parseWebpVariant("webp", "640", "7")).toBeNull();
     expect(parseWebpVariant("png", "640")).toBeNull();

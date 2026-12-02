@@ -16,12 +16,12 @@ import { resolveRegionAlias, styleForRegion } from "@/lib/discoverData";
  * Cache-Control s-maxage 30일 + ETag(지도 내용 해시)라 Vercel CDN 이 캐시하고, 코스가 같으면 재생성이 없다.
  *
  * 작업지시서 2026-12-03 "코스 지도 LCP" — 기본은 1200×630 PNG 그대로(블로그·OG·course-brief 소비처).
- * 코스 페이지만 `fmt=webp&w=640|828|1080[&q=35..60]` 로 같은 PNG 를 sharp 로 줄인 WebP 를 받는다(Next 이미지 최적화 캐시 MISS 회피).
+ * 코스 페이지만 `fmt=webp&w=640|828|1080[&q=30..60]` 로 같은 PNG 를 sharp 로 줄인 WebP 를 받는다(Next 이미지 최적화 캐시 MISS 회피).
  * 허용 형식·크기는 고정 목록뿐이고 그 밖 값은 조용히 기존 PNG — 캐시 키가 무한히 늘지 않는다. 변형마다 ETag 가 다르다.
  */
 export const MAP_WEBP_WIDTHS = [640, 828, 1080] as const;
 /** 작업지시서 2026-12-03 "코스 지도 WebP 크기" — 큰 폭은 품질을 낮춰 ≤ 60KB. q 없는 주소는 예전과 같은 품질 60(이미 CDN 에 캐시된 640·1080 응답 유지). */
-export const MAP_WEBP_QUALITIES = [35, 40, 45, 50, 60] as const;
+export const MAP_WEBP_QUALITIES = [30, 35, 40, 45, 50, 60] as const;
 export const MAP_WEBP_DEFAULT_QUALITY = 60;
 
 /** fmt=webp 이고 w(·q)가 허용 목록이면 그 폭·품질, 아니면 null(기존 PNG). q 가 있는데 허용 밖이어도 null. */

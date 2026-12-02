@@ -302,15 +302,14 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   // 이 지역 숙소 보기(작업지시서 2026-10-30) — 날짜 없는 도시 단위 검색 링크, 제휴 링크가 있을 때만 보인다.
   const lodgingLinks = lodgingAffiliateProviders({ city: region, region: resolveScope(region) === "domestic" ? "domestic" : "international" });
 
-  // 지도 WebP 변형 주소(640w·1080w) — 아래 <img> 와 같은 값으로 LCP preload 를 건다.
+  // 지도 WebP 변형 주소(640w·828w) — 아래 <img> 와 같은 값으로 LCP preload 를 건다.
   const mapBase = brief.imageUrl ? courseMapImageSrc(brief.imageUrl) : null;
   const map640 = mapBase ? courseMapWebpSrc(mapBase, 640) : null;
-  // 828w(화면배율 2)·1080w 는 품질을 낮춘 새 주소(q=) — 12개 코스 모두 ≤ 60KB(작업지시서 2026-12-03 "코스 지도 WebP 크기").
-  const map828 = mapBase ? courseMapWebpSrc(mapBase, 828, 45) : null;
-  const map1080 = mapBase ? courseMapWebpSrc(mapBase, 1080, 35) : null;
-  const mapSrcSet = map640 && map828 && map1080 ? `${map640} 640w, ${map828} 828w, ${map1080} 1080w` : null;
-  if (map1080 && mapSrcSet) {
-    preload(map1080, { as: "image", imageSrcSet: mapSrcSet, imageSizes: "(max-width: 672px) 100vw, 672px", fetchPriority: "high" });
+  // 828w 는 품질 30 새 주소(q=) — 도쿄 실측 51.5KB. 1080w 는 q20 으로도 60KB 초과라 srcSet 에서 뺐다(배율 3 폰도 828w).
+  const map828 = mapBase ? courseMapWebpSrc(mapBase, 828, 30) : null;
+  const mapSrcSet = map640 && map828 ? `${map640} 640w, ${map828} 828w` : null;
+  if (map828 && mapSrcSet) {
+    preload(map828, { as: "image", imageSrcSet: mapSrcSet, imageSizes: "(max-width: 672px) 100vw, 672px", fetchPriority: "high" });
   }
 
   return (
@@ -331,13 +330,13 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       </h1>
       <p className="mt-2 text-[13.5px] text-slate-600 dark:text-slate-300">{intro}</p>
 
-      {map1080 && mapSrcSet && (
-        // 첫 화면 LCP 지도 — /_next/image 를 거치지 않고 원본 라우트가 직접 내리는 WebP(640w·1080w)를 쓴다.
+      {map828 && mapSrcSet && (
+        // 첫 화면 LCP 지도 — /_next/image 를 거치지 않고 원본 라우트가 직접 내리는 WebP(640w·828w)를 쓴다.
         // 작업지시서 2026-12-03: 최적화본은 방문이 적어 캐시 MISS(1.3초)가 잦았다. 원본 라우트 응답은 s-maxage 30일 CDN HIT.
         // 파라미터 없는 원본 PNG 응답은 그대로(블로그·OG·course-brief). 1200×630 비율 유지로 CLS 없음.
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={map1080}
+          src={map828}
           srcSet={mapSrcSet}
           alt={`${region} ${daysLabel} 코스 동선 지도`}
           width={1200}
