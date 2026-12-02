@@ -192,6 +192,15 @@ describe("isLargeFacility — 이름 사전 보강 (리뷰 수 규칙 대체)", 
     expect(isLargeFacility({ name: "오션파크 스테이션", category: "transit_station" })).toBe(false);
     expect(isLargeFacility({ name: "디즈니 스토어", category: "store" })).toBe(false);
   });
+
+  it("바나 힐은 타입·리뷰와 무관하게 종일시설이고, 호텔·식당·케이블카 역 곁가지는 아니다", () => {
+    for (const name of ["바나 힐", "바나힐", "Ba Na Hills", "Sun World Ba Na Hills"]) {
+      expect(isLargeFacility({ name, category: "tourist_attraction", reviewCount: 500 }), name).toBe(true);
+    }
+    for (const name of ["바나힐 호텔", "Ba Na Hills Restaurant", "바나힐 케이블카 역", "Ba Na Hills Cable Car", "Sun World Ba Na Hills Station"]) {
+      expect(isLargeFacility({ name, category: "tourist_attraction" }), name).toBe(false);
+    }
+  });
 });
 
 describe("googleTop — 한도로 건너뛰면 실패로 알린다 (작업지시서 2026-10-20 '#331 검증' §2②)", () => {
