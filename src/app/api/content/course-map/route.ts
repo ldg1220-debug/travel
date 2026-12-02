@@ -15,11 +15,17 @@ import { resolveRegionAlias, styleForRegion } from "@/lib/discoverData";
  * 저장된 지도 입력(courseBrief.ts prepareCourseMaps)으로 Static Maps PNG 를 만들어 직접 응답한다.
  * Cache-Control s-maxage 30일 + ETag(지도 내용 해시)라 Vercel CDN 이 캐시하고, 코스가 같으면 재생성이 없다.
  *
- * width/format 파라미터는 아직 안 받는다 — Blob 캐시가 (지역, 일수)
- * 하나당 이미지 하나인데, 커스텀 크기까지 캐시 키에 넣으면 그 재사용
- * 이점이 바로 깨진다. 지금은 1200×630 PNG
- * 고정 — 필요해지면 그때 크기별 캐시 분리를 검토한다.
+ * 작업지시서 2026-12-03 "코스 지도 LCP" — 기본은 1200×630 PNG 그대로(블로그·OG·course-brief 소비처).
+ * 코스 페이지만 `fmt=webp&w=640|1080` 로 같은 PNG 를 sharp 로 줄인 WebP 를 받는다(Next 이미지 최적화 캐시 MISS 회피).
+ * 허용 형식·크기는 고정 목록뿐이고 그 밖 값은 조용히 기존 PNG — 캐시 키가 무한히 늘지 않는다. 변형마다 ETag 가 다르다.
  */
+export const MAP_WEBP_WIDTHS = [640, 1080] as const;
+
+/** fmt=webp 이고 w 가 허용 목록이면 그 폭, 아니면 null(기존 PNG). */
+export function parseWebpWidth(fmt: string | null, w: string | null): (typeof MAP_WEBP_WIDTHS)[number] | null {
+  if (fmt !== "webp" || w == null) return null;
+  return MAP_WEBP_WIDTHS.find((x) => String(x) === w) ?? null;
+}
 
 /** 앱 화면(계획·지도)이 여는 요청 — 브라우저 UA + Accept-Language 면 사람(user), 로봇·내부·그 밖은 해당 출처(작업지시서 2026-10-27). */
 function visitSource(request: Request): "user" | "bot" | "internal" | "api" {
@@ -85,7 +91,8 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
   }
 
   // ETag = 지도 내용 해시(+일자) — 같으면 Static Maps 를 부르지 않고 304. CDN: 30일 캐시 + 하루 stale 허용(작업지시서 2026-10-13 §3②).
-  const etag = `"${input.hash}${day != null ? `-d${day}` : ""}"`;
+  const webpWidth = parseWebpWidth(request.nextUrl.searchParams.get("fmt"), request.nextUrl.searchParams.get("w"));
+  const etag = `"${input.hash}${day != null ? `-d${day}` : ""}${webpWidth ? `-webp${webpWidth}` : ""}"`;
   const cacheHeaders = { "cache-control": "public, s-maxage=2592000, stale-while-revalidate=86400", etag };
   if (request.headers.get("if-none-match") === etag) return new NextResponse(null, { status: 304, headers: cacheHeaders });
 
@@ -93,6 +100,17 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
   if (!png) {
     console.error(`[courseBrief] course-map render failed region=${region} days=${days} day=${day ?? "all"}`);
     return NextResponse.json({ error: "map_render_failed" }, { status: 502, headers: { "cache-control": "no-store" } });
+  }
+  if (webpWidth) {
+    try {
+      const { default: sharp } = await import("sharp");
+      const webp = await sharp(png).resize({ width: webpWidth, withoutEnlargement: true }).webp({ quality: 60 }).toBuffer();
+      return new NextResponse(new Uint8Array(webp), { status: 200, headers: { ...cacheHeaders, "content-type": "image/webp" } });
+    } catch (err) {
+      // 변환 실패는 PNG 로 대체하되 이 변형 주소가 30일 캐시되지 않게 한다.
+      console.error(`[courseBrief] course-map webp convert failed region=${region} days=${days}`, err);
+      return new NextResponse(new Uint8Array(png), { status: 200, headers: { "cache-control": "no-store", "content-type": "image/png" } });
+    }
   }
   return new NextResponse(new Uint8Array(png), { status: 200, headers: { ...cacheHeaders, "content-type": "image/png" } });
 });

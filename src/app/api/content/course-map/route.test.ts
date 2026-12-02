@@ -37,6 +37,44 @@ function request(query: string, headers: Record<string, string> = {}): NextReque
   return new NextRequest(`https://www.tradule.co.kr/api/content/course-map?${query}`, { headers });
 }
 
+const sharpMock = vi.hoisted(() => ({ widths: [] as number[] }));
+vi.mock("sharp", () => ({
+  default: () => ({
+    resize: (o: { width: number }) => {
+      sharpMock.widths.push(o.width);
+      return { webp: () => ({ toBuffer: async () => Buffer.from("RIFFwebp") }) };
+    },
+  }),
+}));
+
+describe("GET /api/content/course-map — WebP 변형 (2026-12-03)", () => {
+  beforeEach(() => {
+    loadInputMock.mockReset();
+    renderMock.mockReset();
+    loadInputMock.mockResolvedValue(INPUT);
+    renderMock.mockResolvedValue(PNG);
+    sharpMock.widths.length = 0;
+  });
+
+  it.each([640, 1080])("fmt=webp&w=%i: image/webp · 30일 캐시 · 변형별 ETag", async (w) => {
+    const res = await GET(request(`region=세부&days=7&fmt=webp&w=${w}`));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/webp");
+    expect(res.headers.get("cache-control")).toBe("public, s-maxage=2592000, stale-while-revalidate=86400");
+    expect(res.headers.get("etag")).toBe(`"abcdef0123456789-webp${w}"`);
+    expect(sharpMock.widths).toEqual([w]);
+    expect(renderMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["fmt=webp&w=500", "fmt=webp", "fmt=avif&w=640", "fmt=png&w=640", "w=640", "fmt=webp&w=9999"])("허용 밖(%s)은 기존 PNG", async (q) => {
+    const res = await GET(request(`region=세부&days=7&${q}`));
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("etag")).toBe('"abcdef0123456789"');
+    expect(res.headers.get("cache-control")).toBe("public, s-maxage=2592000, stale-while-revalidate=86400");
+    expect(sharpMock.widths).toEqual([]);
+  });
+});
+
 describe("GET /api/content/course-map — Blob 없이 PNG 직접 응답", () => {
   beforeEach(() => {
     getCourseBriefMock.mockReset();
