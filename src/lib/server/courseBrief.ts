@@ -40,7 +40,7 @@ import {
   type TravelRadius,
 } from "@/lib/server/courseRecommend";
 import { liveCategoryBucket } from "@/lib/liveCategoryBucket";
-import { aliasCanonical, complexOf } from "@/lib/requiredLandmarkNames";
+import { aliasCanonical, complexOf, isCanonicalAliasName, isSameAliasGroup } from "@/lib/requiredLandmarkNames";
 import { isCourseBriefThin } from "@/lib/coursePages";
 import { courseSpotCategory } from "./courseSpotCategory";
 import { DOMESTIC_LOCALITY_NAMES, OVERSEAS_LOCALITY_NAMES, resolveRegionAlias, styleForRegion, type RegionStyle } from "@/lib/discoverData";
@@ -1448,9 +1448,12 @@ export function preferRatedFirstStop(scope: CourseBriefScope, region: string, st
 const DEDUPE_MAX_KM = 0.3;
 /** 지역명 접두어만 다른 같은 이름("보문관광단지" / "경주보문관광단지")은 넓은 지역(관광단지 등)이라 좌표가 300m 넘게 어긋난다 — 이 거리(km) 안이면 같은 곳으로 본다. */
 const DEDUPE_PREFIX_VARIANT_MAX_KM = 3;
+/** 이름 사전 별칭 묶음(다낭 오행산 ↔ 마블마운틴)의 두 장소는 이 거리(km) 안이면 같은 곳으로 본다. */
+const DEDUPE_ALIAS_MAX_KM = 1;
 export function isDuplicateStop(a: FinalStop, b: FinalStop, region: string): boolean {
   if (a.placeId && b.placeId && a.placeId === b.placeId) return true;
   const distKm = haversineKm({ lat: a.lat, lng: a.lng }, { lat: b.lat, lng: b.lng });
+  if (distKm <= DEDUPE_ALIAS_MAX_KM && isSameAliasGroup(a.name, b.name)) return true;
   const sa = stripRegionPrefix(a.name, region);
   const sb = stripRegionPrefix(b.name, region);
   const na = normalizeForMatch(sa);
@@ -3514,7 +3517,9 @@ const DICT_REGION_MIN_PER_DAY = 4;
  */
 export function dedupeStopsAcrossDays(days: FinalStop[][], region: string): FinalStop[][] {
   const flat = days.flat();
-  const priority = [...flat].sort((a, b) => Number(b.slotKey === "landmark-anchor") - Number(a.slotKey === "landmark-anchor"));
+  // 별칭 묶음은 사전 대표 이름 쪽을 먼저 남기고, 그 밖에는 대표 명소 앵커를 먼저 남긴다.
+  const aliasRank = (s: FinalStop) => Number(aliasCanonical(s.name ?? "") != null && isCanonicalAliasName(s.name ?? ""));
+  const priority = [...flat].sort((a, b) => aliasRank(b) - aliasRank(a) || Number(b.slotKey === "landmark-anchor") - Number(a.slotKey === "landmark-anchor"));
   const kept: FinalStop[] = [];
   const drop = new Set<FinalStop>();
   for (const s of priority) {
@@ -3522,6 +3527,25 @@ export function dedupeStopsAcrossDays(days: FinalStop[][], region: string): Fina
     else kept.push(s);
   }
   return drop.size === 0 ? days : days.map((d) => d.filter((s) => !drop.has(s)));
+}
+
+/**
+ * 작업지시서 2026-12-02 — 색인 코스(일수 ≥3)에서 종일시설 날이 마지막 날(출발일)이 되지 않게, 시설 날을 앞쪽 일반 날과 맞바꾼다(날 순서만 — 새 검색 없음).
+ * 맞바꿀 자리는 2일차~(마지막-1)일차 중 시설이 없는 날 가운데 마지막에 가장 가까운 날. 1일차(도착일)와는 바꾸지 않는다 —
+ * 그런 날이 없으면(3일 코스에서 2일차도 시설 날 등) 그대로 둔다.
+ */
+export function moveFacilityDayOffLast(days: FinalStop[][]): FinalStop[][] {
+  const last = days.length - 1;
+  if (days.length < 3 || !days[last].some(isDayFacility)) return days;
+  for (let i = last - 1; i >= 1; i--) {
+    if (days[i].length > 0 && !days[i].some(isDayFacility)) {
+      const out = [...days];
+      out[i] = days[last];
+      out[last] = days[i];
+      return out;
+    }
+  }
+  return days;
 }
 
 const isCafePlace = (p: { category?: string }) => /cafe|coffee/i.test(p.category ?? "");
@@ -4535,7 +4559,7 @@ export function pickLandmarkAnchors(
 }
 
 function isAlreadyInCourse(p: Place, existingStops: { id: string; name: string }[]): boolean {
-  return existingStops.some((s) => s.id === p.id || sameShop(s.name, p.name));
+  return existingStops.some((s) => s.id === p.id || sameShop(s.name, p.name) || isSameAliasGroup(s.name, p.name));
 }
 
 /** 앵커 후보 자격(평점 있음 · 코스 스팟 중심 반경 안)을 통과한 후보를 리뷰 수 내림차순으로. 코스에 스팟이 없으면 반경 검사는 건너뛴다. */
@@ -4880,7 +4904,7 @@ export async function buildBrief(
       fetchAreaCandidates(region, center, ((scope === "domestic" ? spreadKm : 8) * 1000) / 2, kind, onCandidateFetchFailure),
     );
   }
-  const finalDayGroups = orderDaysWithLog(`${scope}/${region}`, markNightViewStops(capped, region), (s) => hasRatingHint(scope, region, s));
+  const finalDayGroups = orderDaysWithLog(`${scope}/${region}`, markNightViewStops(indexedCourse ? moveFacilityDayOffLast(capped) : capped, region), (s) => hasRatingHint(scope, region, s));
   console.log(`[courseBrief] path=composed ${scope}/${region} counts=${counts(finalDayGroups)}`);
   await annotateLandmarkRanks(scope, region, finalDayGroups, onCandidateFetchFailure);
 

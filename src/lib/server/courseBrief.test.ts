@@ -52,6 +52,7 @@ import {
   isTransitImplausible,
   dedupeByProximity,
   dedupeSamePlaceByDictionary,
+  moveFacilityDayOffLast,
   dedupeInFlight,
   excludeOutlierSpots,
   fetchGoogleDirectionsRoute,
@@ -3983,5 +3984,42 @@ describe("dedupeSamePlaceByDictionary — 같은 장소 별칭·단지 안 건�
   });
   it("신세카이 시장 + 쓰텐카쿠 전망대 → 둘 다 유지", () => {
     expect(dedupeSamePlaceByDictionary([p("신세카이 시장", 34.6524, 135.5063), p("쓰텐카쿠 전망대", 34.6537, 135.5063)])).toHaveLength(2);
+  });
+});
+
+describe("moveFacilityDayOffLast · 별칭 중복 (작업지시서 2026-12-02 index-facility-last-day)", () => {
+  const sp = (id: string, name: string, lat: number, lng: number, extra: Partial<FinalStop> = {}) => stop(id, lat, lng, { name, category: "tourist_attraction", ...extra });
+  const theme = () => [sp("g", "경주월드", 35.8386, 129.2864), sp("d", "저녁 식당", 35.84, 129.29, { meal: true })];
+  const normal = (k: string) => [sp(`${k}1`, `${k}명소1`, 35.8, 129.2), sp(`${k}2`, `${k}명소2`, 35.81, 129.21)];
+
+  it("4일 코스: 마지막 날의 시설 날이 2~3일차 일반 날과 맞바뀐다", () => {
+    const r = moveFacilityDayOffLast([normal("a"), normal("b"), normal("c"), theme()]);
+    expect(r[3].some(isDayFacility)).toBe(false);
+    expect(r[2].some(isDayFacility)).toBe(true);
+    expect(r[0][0].id).toBe("a1");
+    expect(r.flat()).toHaveLength(8);
+  });
+  it("3일 코스: 2일차가 일반 날이면 맞바꾸고, 2일차도 시설이면 그대로", () => {
+    expect(moveFacilityDayOffLast([normal("a"), normal("b"), theme()])[1].some(isDayFacility)).toBe(true);
+    const days = [normal("a"), theme(), theme()];
+    expect(moveFacilityDayOffLast(days)).toBe(days);
+  });
+  it("시설이 마지막 날이 아니거나 2일 이하면 그대로", () => {
+    const a = [theme(), normal("b"), normal("c")];
+    expect(moveFacilityDayOffLast(a)).toBe(a);
+    const b = [normal("a"), theme()];
+    expect(moveFacilityDayOffLast(b)).toBe(b);
+  });
+  it("오행산/마블마운틴 — 날이 달라도 대표 이름(다낭 오행산) 1곳만, 마블마운틴이 앵커여도", () => {
+    const days = [
+      [sp("m", "마블마운틴", 16.0034, 108.2637, { slotKey: "landmark-anchor", category: "기타" })],
+      [sp("o", "다낭 오행산", 16.0048, 108.2637)],
+    ];
+    const r = dedupeStopsAcrossDays(days, "다낭");
+    expect(r.flat().map((s) => s.name)).toEqual(["다낭 오행산"]);
+  });
+  it("오행산과 멀리(1km 초과) 떨어진 같은 이름 계열이 아닌 장소는 유지", () => {
+    const r = dedupeStopsAcrossDays([[sp("m", "마블마운틴", 16.0034, 108.2637)], [sp("x", "미케 해변", 16.05, 108.25)]], "다낭");
+    expect(r.flat()).toHaveLength(2);
   });
 });
