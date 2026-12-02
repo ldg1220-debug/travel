@@ -202,4 +202,10 @@ describe("courseSpotCategory — 유명 식당 이름 사전 (2026-12-02)", () =
     expect(c("tourist_attraction", "하노이 야시장")).toBe("관광지");
     expect(c("tourist_attraction", "36거리(구시가지)")).toBe("관광지");
   });
+
+  it("2026-12-02: 분보남보 박프엉(기타)은 음식점, primaryType 이 사원으로 온 수상인형극장은 사원이 아니다", () => {
+    expect(courseSpotCategory({ category: "기타", name: "분보남보 박프엉" })).toBe("음식점");
+    expect(courseSpotCategory({ category: "place_of_worship", name: "탕롱 수상인형극장" })).toBe("관광지");
+    expect(courseSpotCategory({ category: "place_of_worship", name: "쩐꾸옥 사원" })).toBe("사원·성당");
+  });
 });

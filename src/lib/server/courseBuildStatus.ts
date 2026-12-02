@@ -189,6 +189,7 @@ export interface AnchorReportRecord {
   dropped: Array<{ name: string; stage: string; reason: string }>;
   mealsPerDay?: number[];
   facilityDays?: boolean[];
+  zeroMealDays?: number[];
 }
 export async function recordAnchorReport(report: AnchorReportRecord): Promise<void> {
   await mergeStatus({ lastAnchorReport: report });

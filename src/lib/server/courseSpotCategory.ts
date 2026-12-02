@@ -83,9 +83,10 @@ const NAME_PARK = /공원|교엔|정원|가든|\bpark\b|\bgarden\b/i;
 const NAME_HERITAGE = /(?:성|궁|궁전|탑|고분)$|궁전|박물관|미술관|유적|\bcastle\b|\bpalace\b|\bmuseum\b|\bruins?\b/i;
 // 작업지시서 2026-10-21 "3km 구간 대중교통 59분 · \"다리\"가 기타" §2② — 다리·대교·교(橋)·Bridge·Bashi 는 명소(관광지)다. 음식 단어("닭다리")는 아래 NAME_FOOD 가 먼저 가져간다.
 const NAME_BRIDGE = /다리(?![가-힣])|대교|\bbridge\b|\bbashi\b|바시(?:\s|$)|橋/i;
-const NAME_FOOD = /카오소이|쌀국수|국수|noodle|와규|wagyu|스시|sushi|라멘|ramen|이자카야|izakaya|식당|레스토랑|restaurant|steak|스테이크|\bbbq\b|야키니쿠|yakiniku|맛집|(?<![가-힣])퍼(?![가-힣])|\bpho\b|팟타이|pad\s?thai|분짜|bun\s?cha\b|반미|banh\s?mi\b|딤섬|dim\s?sum|팁사마이|thipsamai/i; // 2026-12-02: 유명 식당(팁사마이·퍼 삭 하노이)이 tourist_attraction 으로 와도 음식점. "퍼"는 단어 단위(퍼시픽 제외)
+const NAME_FOOD = /카오소이|쌀국수|분보|bun\s?bo\b|국수|noodle|와규|wagyu|스시|sushi|라멘|ramen|이자카야|izakaya|식당|레스토랑|restaurant|steak|스테이크|\bbbq\b|야키니쿠|yakiniku|맛집|(?<![가-힣])퍼(?![가-힣])|\bpho\b|팟타이|pad\s?thai|분짜|bun\s?cha\b|반미|banh\s?mi\b|딤섬|dim\s?sum|팁사마이|thipsamai/i; // 2026-12-02: 유명 식당(팁사마이·퍼 삭 하노이)이 tourist_attraction 으로 와도 음식점. "퍼"는 단어 단위(퍼시픽 제외)
 
 
+const NAME_PERFORMANCE = /극장|공연장|인형극|\btheat(?:er|re)\b|\bpuppet\b/i;
 const NAME_RESTAURANT_WORD = /레스토랑|\brestaurant\b|\bbistro\b|\bbrasserie\b/i;
 const NAME_BY_CHEF = /\bby\s+\p{Lu}/u; // 대소문자 구분 — "by Paul Pairet"
 const NAME_CAFE_WORD = /카페|커피|베이커리|\bcafe\b|café|\bcoffee\b|\bbakery\b|\broasters?\b/i;
@@ -96,6 +97,8 @@ export function courseSpotCategory(p: { category: string; name: string; beach?: 
   // 작업지시서 2026-10-13 "새 대표 일수 코스 점검" §1③ — 이름이 …해변/…Beach/…비치(+괄호 표기)로 끝나면 primaryType 이 park 여도 해변이다
   // (이파오 해변(스노클링)·탄중 리팟 해변이 "공원"으로 나갔다). 식음료·공연 시설은 isBeachByName 이 제외한다.
   if ((exact === undefined || exact === "공원") && isBeachByName(p)) return "해변";
+  // 공연장·극장은 primaryType 이 place_of_worship 으로 잘못 오는 경우가 있다(하노이 수상인형극장) — 이름이 공연장이면 사원이 아니라 관광지.
+  if (exact === "사원·성당" && NAME_PERFORMANCE.test(p.name)) return "관광지";
   if (exact) return exact;
 
   // 작업지시서 2026-10-12 "#306 검증" §2 — 종일시설(facilityDay)인 스팟은 종류도 "테마파크"다. Kakao(국내) 후보는 primaryType이
