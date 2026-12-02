@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const queryMock = vi.fn();
 vi.mock("./db", () => ({ pool: { query: (...a: unknown[]) => queryMock(...a) } }));
 
-import { recordHumanOutcome, courseMissingKey, missingReasonCode, humanOutcomeKey, bumpHumanEntry, humanEntryKey, blogLandingCourseKey, recordBlogLandingCourse, bumpCourseCounter, coursePageVisitKey, courseCounterKey, getCourseBuildStatus, getVersionProgress, recordUserAgent, userAgentKey, warmSourceFrom, recordAnchorReport, recordRebuildEvent, recordWarmRun } from "./courseBuildStatus";
+import { recordHumanOutcome, courseMissingKey, missingReasonCode, humanOutcomeKey, bumpHumanEntry, humanEntryKey, blogLandingCourseKey, recordBlogLandingCourse, bumpCourseCounter, coursePageVisitKey, courseCounterKey, getCourseBuildStatus, getVersionProgress, recordUserAgent, userAgentKey, warmSourceFrom, recordAnchorReport, recordRebuildEvent, recordWarmRun, warmErrorLabel, WARM_PACING_LABEL } from "./courseBuildStatus";
 
 const NOW = new Date("2026-10-21T12:00:00Z"); // 태평양 10/21
 
@@ -249,5 +249,16 @@ describe("courseBuildStatus", () => {
     expect(s.humanByOutcomeToday).toBeNull();
     expect(s.missingCoursePagesToday).toBeNull();
     expect(s.visitsHumanToday).toBe(3);
+  });
+});
+
+// 작업지시서 2026-12-02 warm-budget-skip §1③
+describe("warmErrorLabel", () => {
+  it("한도(pacing)로 후보 0개면 '워밍 몫 소진(pacing)', 그 외엔 원래 메시지", () => {
+    expect(warmErrorLabel("transient API failure while building course for 도쿄 (0 spots)", { transient: true, spotCount: 0, throttled: true })).toBe(WARM_PACING_LABEL);
+    expect(WARM_PACING_LABEL).toContain("pacing");
+    expect(warmErrorLabel("transient API failure while building course for 도쿄 (0 spots)", { transient: true, spotCount: 0, throttled: false })).toContain("transient API failure");
+    expect(warmErrorLabel("transient API failure x (2 spots)", { transient: true, spotCount: 2, throttled: true })).toContain("transient");
+    expect(warmErrorLabel("boom", { transient: false, spotCount: -1, throttled: true })).toBe("boom");
   });
 });

@@ -1,11 +1,11 @@
 import { purgeExpiredPlacesCache } from "@/lib/server/placesRetention";
 import { groupTasksByRegion } from "@/lib/server/courseVisits";
 import { INDEXED_COURSES } from "@/lib/indexedCourses";
-import { purgeOldUserAgents, recordWarmRun, warmSourceFrom } from "@/lib/server/courseBuildStatus";
-import { runWithMapsSource } from "@/lib/server/mapsBudget";
+import { purgeOldUserAgents, recordWarmRun, warmErrorLabel, warmSourceFrom } from "@/lib/server/courseBuildStatus";
+import { isMapsThrottled, runWithMapsSource } from "@/lib/server/mapsBudget";
 import { NextRequest, NextResponse } from "next/server";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
-import { getCourseBrief, isFreshBriefPayload, mapWithConcurrency, pickStaleTasks, type CourseDays, type WarmTask } from "@/lib/server/courseBrief";
+import { getCourseBrief, isFreshBriefPayload, mapWithConcurrency, pickStaleTasks, TransientApiFailureError, type CourseDays, type WarmTask } from "@/lib/server/courseBrief";
 
 /**
  * Vercel Cron(vercel.json, 하루 1회) — 블로그 파이프라인이 실제로 쓸
@@ -59,7 +59,7 @@ const WARM_CONCURRENCY = 3; // 지시서 §A-3 권장값
 // 작업지시서 2026-10-14 "긴급: #319 이후 Places 호출 비용" §2③ — 매일 20지역 일괄 재조회는 Places 무료 한도(Enterprise 월 1,000회)를 넘는다.
 // 최근 26시간 안에 방문(코스 페이지 · course-brief 요청)된 조합만, 그중 캐시가 곧 만료되는(20시간 이상 묵은) 것부터 갱신한다.
 // 작업지시서 2026-10-15 "긴급: 평점 검색(Enterprise) 하루 만에 243/900" §2④ — 후보 풀이 지역 단위로 공유되므로 단위를 "조합 5개"에서 "지역 2개"로 바꿨다:
-// WARM_DAILY_MAX = 하루에 갱신할 지역 수(기본 2) — 그 지역의 방문된(만료 임박) 일수는 전부 같은 풀로 만든다. 워밍은 Places 호출을 오늘 상한의 50%까지만 쓴다(mapsBudget).
+// WARM_DAILY_MAX = 하루에 갱신할 지역 수(기본 2) — 그 지역의 방문된(만료 임박) 일수는 전부 같은 풀로 만든다. 워밍은 Places 호출을 오늘 상한의 WARM_SHARE_OF_DAILY(75%)까지만 쓴다(mapsBudget).
 // 방문 없는 조합은 만료된 채로 두고 다음 첫 요청 때 만든다(월 예산 가드 안에서). 환경 변수 WARM_DAILY_MAX 로 조정한다.
 const WARM_DAILY_MAX_DEFAULT = 12; // 2026-10-23 "#338 검증" §2② — 2 → 10. 사이트맵 코스 절반이 비어 있어 하루 2지역으로는 줄지 않았다(워밍 몫 = 오늘 상한의 50% 안에서만 돈다)
 // 캐시 TTL 26시간, 크론은 하루 1회(24h 간격) — 22h 기준이면 크론 직후 2시간 뒤에 생긴 캐시가 건너뛰어져 만료→missing 이 반복됐다(#357 A안, 동근님 승인).
@@ -88,7 +88,7 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
   // 작업지시서 2026-10-28 "사람이 열 때만" — 워밍 대상은 색인 대상 코스(src/data/indexedCourses.json)뿐이고, 2시간 이상 묵은 것은 매 크론 갱신한다(#357).
   // 방문 기반 선정·빈 조합 미리 채우기·미뤄진 조합 우선은 폐지했다 — 나머지 코스는 사람이 열 때 만든다.
   const indexedTasks: WarmTask[] = INDEXED_COURSES.map((c) => ({ region: c.region, days: c.days as CourseDays }));
-  const expiring = await pickStaleTasks(indexedTasks, indexedTasks.length, { minAgeMs: WARM_MIN_AGE_MS });
+  const expiring = await pickStaleTasks(indexedTasks, indexedTasks.length, { minAgeMs: WARM_MIN_AGE_MS, tieSeed: Math.floor((Date.now() + 9 * 3600_000) / 86_400_000) }); // 오래된 순(캐시 없음·지난 워밍 실패 포함) · 동률은 날짜로 돌린다
   const regionGroups = groupTasksByRegion(expiring, warmDailyMax());
   const batch = regionGroups.flat();
 
@@ -108,7 +108,9 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
           out.push({ region, days, ok: true, spots: brief.spots.length, cacheable: isFreshBriefPayload(brief) }); // cacheable=false 면 캐시에 저장되지 않아 색인 missing 으로 남는다
         } catch (err) {
           console.error(`[warm-course-brief] ${region}(${days}일) 실패:`, err);
-          out.push({ region, days, ok: false, error: (err instanceof Error ? err.message : String(err)).slice(0, 60) }); // health lastWarmResult 로 실패 원인을 노출
+          const transient = err instanceof TransientApiFailureError;
+          const throttled = transient ? await isMapsThrottled("text-pro") : false; // 워밍 출처 안이라 워밍 몫까지 본다
+          out.push({ region, days, ok: false, error: warmErrorLabel(err instanceof Error ? err.message : String(err), { transient, spotCount: transient ? err.spotCount : -1, throttled }) }); // health lastWarmResult 로 실패 원인을 노출
         }
       }
       return out;
