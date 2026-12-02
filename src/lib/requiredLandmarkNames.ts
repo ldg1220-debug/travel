@@ -63,6 +63,18 @@ export function aliasCanonical(name: string): string | null {
   return null;
 }
 
+/** 이름이 별칭 사전의 대표 이름 그 자체("오행산"·"다낭 오행산")이면 true — 별칭 묶음에서 남길 쪽. */
+export function isCanonicalAliasName(name: string): boolean {
+  const c = name.replace(/\s+/g, "");
+  return Object.keys(LANDMARK_ALIASES).some((canon) => c === canon || c === `다낭${canon}`);
+}
+
+/** 두 이름이 같은 별칭 묶음(같은 장소의 다른 이름)이면 true. */
+export function isSameAliasGroup(a: string, b: string): boolean {
+  const ca = aliasCanonical(a);
+  return ca != null && ca === aliasCanonical(b);
+}
+
 /** 이름이 단지형 대표 명소이면 그 단지, 아니면 null. */
 export function complexOf(name: string) {
   return LANDMARK_COMPLEXES.find((c) => c.names.some((n) => matchesLandmarkName(name, n))) ?? null;
