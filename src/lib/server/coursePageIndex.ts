@@ -115,6 +115,7 @@ export function pickRelatedCourseLinks(
   confirmed: readonly ConfirmedCoursePage[],
   parentOf: (region: string) => string | undefined,
   limits = { sameRegion: 6, sameCountry: 6 },
+  scopeOf: (region: string) => string | undefined = (r) => regionMeta(r)?.scope,
 ): RelatedCourseLinks {
   const sameRegion = confirmed.filter((p) => p.region === current.region && p.days !== current.days)
     .sort((a, b) => typicalDayRank(a.region, a.days) - typicalDayRank(b.region, b.days))
@@ -136,7 +137,15 @@ export function pickRelatedCourseLinks(
     const prev = others.get(p.region);
     if (!prev || Math.abs(p.days - current.days) < Math.abs(prev.days - current.days)) others.set(p.region, p);
   }
-  const otherDestinations = [...others.values()].sort((a, b) => a.region.localeCompare(b.region, "ko")).slice(0, 4);
+  // 같은 구분(국내↔국내, 해외↔해외)을 먼저, 그다음 다른 구분. 각 묶음은 가나다순에서 현재 지역 다음부터 이어서(회전) —
+  // 모든 페이지가 같은 앞 4곳으로 몰리지 않게. 무작위 없음(빌드마다 같은 결과).
+  const ownScope = scopeOf(current.region);
+  const rotated = [...others.values()].sort((a, b) => a.region.localeCompare(b.region, "ko"));
+  const start = rotated.findIndex((p) => p.region.localeCompare(current.region, "ko") > 0);
+  const ordered = start > 0 ? [...rotated.slice(start), ...rotated.slice(0, start)] : rotated;
+  const sameScope = ordered.filter((p) => scopeOf(p.region) === ownScope);
+  const otherScope = ordered.filter((p) => scopeOf(p.region) !== ownScope);
+  const otherDestinations = [...sameScope, ...otherScope].slice(0, 4);
   return { sameRegion, sameCountry, otherDestinations };
 }
 
@@ -148,10 +157,11 @@ export function pickRegionHubLinks(
   region: string,
   confirmed: readonly ConfirmedCoursePage[],
   parentOf: (region: string) => string | undefined,
+  scopeOf?: (region: string) => string | undefined,
 ): { sameCountry: ConfirmedCoursePage[]; otherDestinations: ConfirmedCoursePage[] } {
   const own = confirmed.filter((p) => p.region === region).sort((a, b) => typicalDayRank(region, a.days) - typicalDayRank(region, b.days));
   if (own.length === 0) return { sameCountry: [], otherDestinations: [] };
-  const { sameCountry, otherDestinations } = pickRelatedCourseLinks({ region, days: own[0].days }, confirmed, parentOf);
+  const { sameCountry, otherDestinations } = pickRelatedCourseLinks({ region, days: own[0].days }, confirmed, parentOf, undefined, scopeOf);
   return { sameCountry, otherDestinations: sameCountry.length < 3 ? otherDestinations : [] };
 }
 
