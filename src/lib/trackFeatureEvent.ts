@@ -68,6 +68,8 @@ export function trackFeatureEvent(event: FeatureEventName, surface?: FeatureEven
     fetch("/api/track/feature-event", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      // 페이지를 떠나는 순간(pagehide)에 보내는 이벤트(plan_copy_sheet_abandon)도 끊기지 않게.
+      keepalive: true,
       body: JSON.stringify({ event, sessionId, surface, props }),
     }).catch(() => {});
   } catch {

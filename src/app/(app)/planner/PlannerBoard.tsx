@@ -49,6 +49,7 @@ import { resolveLodgingCity, lodgingAffiliateProviders, mergeLodgingProviders, n
 import { Badge } from "@/components/ui/badge";
 import { MonthCalendar } from "@/components/MonthCalendar";
 import { LoginModal } from "@/components/LoginModal";
+import { PENDING_SHARED_COPY_KEY, parsePendingSharedCopy, shouldResumeSharedCopy, type PendingSharedCopy } from "@/lib/planCopyResume";
 import { catalogPlaceFor, detailPlaceForItem } from "@/lib/catalogPlace";
 import { formatPlanDay } from "@/lib/planDay";
 import { useItineraryStore, MAX_SAVED_PLANS } from "@/store/itineraryStore";
@@ -137,7 +138,6 @@ interface PlannerBoardProps {
 // 작업지시서 2026-09-14 "공유 링크에도 담아가기" §2, TripPostClient.tsx의
 // PENDING_COPY_KEY와 같은 패턴. sessionStorage를 쓴다 — 로그인 왕복
 // 사이에만 살아있으면 되고, 다른 탭·기기로 새지 않아야 한다.
-const PENDING_SHARED_COPY_KEY = "tradule:pendingSharedCopyToken";
 
 const PLANNER_TABS = [
   { key: "schedule", label: "일정" },
@@ -1129,19 +1129,35 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
     }
     void runCopyShared(shareToken, choice);
   };
+  // 담아가기 시트가 열린 채 페이지를 떠나면 plan_copy_sheet_abandon 1건(시트 열 때마다 최대 1번).
+  useEffect(() => {
+    if (dateSheet !== "copy") return;
+    let sent = false;
+    const send = () => {
+      if (sent) return;
+      sent = true;
+      trackFeatureEvent("plan_copy_sheet_abandon", "planner", copyProps());
+    };
+    const onHide = () => {
+      if (document.visibilityState === "hidden") send();
+    };
+    window.addEventListener("pagehide", send);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("pagehide", send);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- copyProps 는 렌더마다 새로 만들어지는 클로저라 시트 열림 상태만 의존한다.
+  }, [dateSheet]);
   useEffect(() => {
     if (!shareToken || !session?.user) return;
-    let pending: { token: string; startDate?: string; undated?: boolean; source?: string } | null = null;
+    let pending: PendingSharedCopy | null = null;
     try {
-      const raw = sessionStorage.getItem(PENDING_SHARED_COPY_KEY);
-      if (raw) {
-        // 옛 형식(토큰 문자열만)과 새 형식(JSON: 토큰 + 선택한 날짜/미정)을 모두 받는다.
-        pending = raw.startsWith("{") ? JSON.parse(raw) : { token: raw };
-      }
+      pending = parsePendingSharedCopy(sessionStorage.getItem(PENDING_SHARED_COPY_KEY));
     } catch {
       return;
     }
-    if (!pending || pending.token !== shareToken) return;
+    if (!pending || !shouldResumeSharedCopy(pending, shareToken, true)) return;
     const choice: CopyPlanChoice = { startDate: pending.startDate, undated: pending.undated };
     sessionStorage.removeItem(PENDING_SHARED_COPY_KEY);
     // 마이크로태스크로 미룬다 — runCopyShared가 곧바로 setCopyingShared(true)를

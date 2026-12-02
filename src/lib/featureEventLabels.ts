@@ -23,6 +23,8 @@ export const FEATURE_EVENT_LABELS: Record<FeatureEventName, string> = {
   plan_copy_login_shown: "담아가기 — 로그인 창 표시",
   plan_copy_login_dismiss: "담아가기 — 로그인 창 닫음",
   plan_copy_resume: "담아가기 — 로그인 후 이어서 담기",
+  plan_copy_sheet_abandon: "담아가기 — 날짜 창 열린 채 이탈",
+  plan_copy_login_return: "담아가기 — 로그인 후 돌아옴",
   login_provider_click: "로그인 버튼 클릭",
   transit_link_click: "대중교통 경로 링크 클릭",
   site_visit: "사람 방문(로봇 제외)",
