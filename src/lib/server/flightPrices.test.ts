@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("./db", () => ({ pool: { query: vi.fn().mockRejectedValue(new Error("no db")) } }));
 
 import { getFlightCard, getLowestFare, parseFare, pickLowestFare, pickSpecialOffers, scrubToken } from "./flightPrices";
+import { courseCanonicalPath } from "../coursePages";
+import type { CourseDays } from "./courseBrief";
+import { INDEXED_COURSES } from "../indexedCourses";
 import { FLIGHT_CITIES, flightCityFor } from "../flightCodes";
 import { buildFlightLink, TRIP_FLIGHT_RESULTS_URL, TRIP_FLIGHT_SEARCH_URL } from "../flightLinks";
 import { parseFlightDates, planFlightDates } from "../flightDates";
@@ -34,7 +37,13 @@ describe("항공권 최저가 파싱", () => {
   it("특가는 색인 코스 도시만 남긴다", () => {
     const r = pickSpecialOffers({ data: [{ destination: "KIX", price: 150000, departure_at: "2027-01-10" }, { destination: "JFK", price: 100000, departure_at: "2027-01-10" }] }, NOW);
     expect(r.map((x) => x.city)).toEqual(["오사카"]);
-    expect(r[0].courseHref).toBe("/course/%EC%98%A4%EC%82%AC%EC%B9%B4/3");
+    expect(r[0].courseHref).toBe("/course/%EC%98%A4%EC%82%AC%EC%B9%B4/2%EB%B0%953%EC%9D%BC");
+  });
+  it("특가 courseHref 는 courseCanonicalPath 와 같은 정규 주소(리다이렉트 주소 아님)", () => {
+    const r = pickSpecialOffers({ data: [{ destination: "TYO", price: 150000, departure_at: "2027-01-10" }] }, NOW);
+    const c = INDEXED_COURSES.find((x) => x.region === "도쿄")!;
+    expect(r[0].courseHref).toBe(courseCanonicalPath("도쿄", c.days as CourseDays));
+    expect(r[0].courseHref).toBe("/course/%EB%8F%84%EC%BF%84/2%EB%B0%953%EC%9D%BC");
   });
 });
 

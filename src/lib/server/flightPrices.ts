@@ -2,6 +2,8 @@ import { pool } from "./db";
 import { buildFlightLink } from "../flightLinks";
 import { cityByFlightCode, flightCityFor, flightOriginFor, ORIGIN_INTERNATIONAL } from "../flightCodes";
 import { INDEXED_COURSES } from "../indexedCourses";
+import { courseCanonicalPath } from "../coursePages";
+import type { CourseDays } from "./courseBrief";
 
 /**
  * 항공권 최저가(참고) — Travelpayouts Aviasales Data API(작업지시서 2026-12-01). 토큰(`TP_API_TOKEN`)은 서버에서만 읽고 헤더(X-Access-Token)로만 보낸다 —
@@ -133,7 +135,7 @@ export function pickSpecialOffers(json: unknown, now: Date = new Date(), limit =
       price: Math.round(price),
       departDate,
       url: link.url,
-      courseHref: course ? `/course/${encodeURIComponent(course.region)}/${course.days}` : null,
+      courseHref: course ? courseCanonicalPath(course.region, course.days as CourseDays) : null,
     };
     const prev = byCity.get(city);
     if (!prev || offer.price < prev.price) byCity.set(city, offer);
