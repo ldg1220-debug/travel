@@ -186,7 +186,7 @@ export interface AnchorReportRecord {
   days: number;
   accepted: string[];
   placed: string[];
-  dropped: Array<{ name: string; stage: string; reason: string }>;
+  dropped: Array<{ name: string; stage: string; reason: string; nearPool?: string[] }>;
   mealsPerDay?: number[];
   facilityDays?: boolean[];
   zeroMealDays?: number[];

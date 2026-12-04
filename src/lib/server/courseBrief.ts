@@ -40,7 +40,7 @@ import {
   type TravelRadius,
 } from "@/lib/server/courseRecommend";
 import { liveCategoryBucket } from "@/lib/liveCategoryBucket";
-import { aliasCanonical, complexOf, isCanonicalAliasName, isSameAliasGroup } from "@/lib/requiredLandmarkNames";
+import { LANDMARK_ALIASES, aliasCanonical, complexOf, isCanonicalAliasName, isSameAliasGroup, matchesLandmarkName } from "@/lib/requiredLandmarkNames";
 import { isCourseBriefThin } from "@/lib/coursePages";
 import { courseSpotCategory } from "./courseSpotCategory";
 import { DOMESTIC_LOCALITY_NAMES, OVERSEAS_LOCALITY_NAMES, resolveRegionAlias, styleForRegion, type RegionStyle } from "@/lib/discoverData";
@@ -3850,7 +3850,7 @@ export interface AnchorReport {
   accepted: string[];
   /** 최종 코스에 있는 것. */
   placed: string[];
-  dropped: Array<{ name: string; stage: string; reason: string }>;
+  dropped: Array<{ name: string; stage: string; reason: string; nearPool?: string[] }>;
   /** 최종 코스의 날별 식사(식당) 수 — 하루 식사 최소 1 이 지켜졌는지 확인용(카페는 세지 않는다). */
   mealsPerDay?: number[];
   /** 날별 종일시설 포함 여부 — mealsPerDay 0 이 시설 날(정상)인지 식당 후보 부족인지 구분용. */
@@ -3863,8 +3863,39 @@ const compactLandmark = (s: string) => s.replace(/\s+/g, "").toLowerCase();
 const landmarkNameMatches = (name: string, tracked: string) => {
   const a = compactLandmark(name);
   const b = compactLandmark(tracked);
+  if (a.length === 0 || b.length === 0) return false;
+  if (a.includes(b) || b.includes(a)) return true;
+  // 작업지시서 2026-12-05 — 별칭 사전(만모 사원 ↔ 문무묘·Man Mo Temple)도 같은 장소로 본다.
+  return (LANDMARK_ALIASES[tracked] ?? []).some((alias) => matchesLandmarkName(name, alias));
+};
+
+const landmarkNameMatchesDirect = (name: string, tracked: string) => {
+  const a = compactLandmark(name);
+  const b = compactLandmark(tracked);
   return a.length > 0 && b.length > 0 && (a.includes(b) || b.includes(a));
 };
+
+/** 사전 좌표(있는 곳만) — 진단용. 홍콩 만모 사원(문무묘). */
+const LANDMARK_COORDS: Readonly<Record<string, Readonly<Record<string, { lat: number; lng: number }>>>> = {
+  홍콩: { "만모 사원": { lat: 22.2841, lng: 114.1502 } },
+};
+
+/** 풀에서 사전 이름과 비슷한 후보(이름 일부 포함 또는 좌표 반경 안) 최대 3개 — not-in-landmark-pool 진단용(추가 API 호출 없음). */
+export function nearPoolCandidates(pool: readonly Place[], name: string, center?: { lat: number; lng: number }, radiusKm = 0.3): string[] {
+  const key = compactLandmark(name);
+  const words = name.split(/\s+/).map(compactLandmark).filter((w) => w.length >= 2);
+  const out: string[] = [];
+  for (const c of pool) {
+    const n = c.name ?? "";
+    if (!n) continue;
+    const cn = compactLandmark(n);
+    const similar = cn.includes(key) || key.includes(cn) || words.some((w) => cn.includes(w));
+    const near = center != null && typeof c.lat === "number" && typeof c.lng === "number" && haversineKm(center, c) <= radiusKm;
+    if ((similar || near) && !out.includes(n)) out.push(n);
+    if (out.length >= 3) break;
+  }
+  return out;
+}
 
 /**
  * 대표 명소(이름 사전 또는 랜드마크 풀 상위)가 단계 사이에서 사라지는 곳을 잡는다 — 작업지시서 2026-10-29 "#343 검증" §3⑤ · 2026-10-30 §3④. 단계마다 현재 코스에 있는 추적 대상을 기록하고,
@@ -3877,10 +3908,10 @@ export function makeLandmarkTrace(region: string, days: number = 0) {
   let firstStage: string | null = null;
   const noted = new Set<string>();
   /** 단계가 이름을 직접 못 넣거나 뺀 사유를 기록한다(ensureMinLandmarks 가 못 넣은 경우 등). */
-  const note = (name: string, stageName: string, reason: string) => {
+  const note = (name: string, stageName: string, reason: string, nearPool?: string[]) => {
     if (noted.has(name)) return;
     noted.add(name);
-    dropped.push({ name, stage: stageName, reason });
+    dropped.push({ name, stage: stageName, reason, ...(nearPool && nearPool.length > 0 ? { nearPool } : {}) });
     console.log(`[anchor-drop] region=${region} name=${name} stage=${stageName} reason=${reason}`);
   };
   const stage = (stageName: string, names: string[], reason = "removed-by-stage") => {
@@ -3928,7 +3959,7 @@ export function ensureMinLandmarks(
   minCount: number,
   maxKm: number,
   region: string,
-  onSkip?: (name: string, reason: string) => void,
+  onSkip?: (name: string, reason: string, nearPool?: string[]) => void,
 ): FinalStop[][] {
   const strict = isStrictSpanRegion(region);
   const days = dayGroups.map((d) => [...d]);
@@ -3939,14 +3970,16 @@ export function ensureMinLandmarks(
     if (present(name)) continue;
     const p = pool.find((c) => landmarkNameMatches(c.name ?? "", name) && !isLargeFacility(c));
     if (!p) {
-      onSkip?.(name, "not-in-landmark-pool");
+      onSkip?.(name, "not-in-landmark-pool", nearPoolCandidates(pool, name, LANDMARK_COORDS[region]?.[name]));
       continue;
     }
     if (days.flat().some((o) => isDuplicateStop(o, p as FinalStop, region))) {
       onSkip?.(name, "duplicate-of-existing-stop");
       continue;
     }
-    const stop = { ...p, slotKey: "landmark-anchor", slotLabel: "대표 명소", hour: 14, meal: false } as FinalStop;
+    // 별칭으로만 맞은 이름(문무묘 등)은 화면에 사전 이름으로 표시한다.
+    const aliasOnly = !landmarkNameMatchesDirect(p.name ?? "", name);
+    const stop = { ...p, ...(aliasOnly ? { name } : {}), slotKey: "landmark-anchor", slotLabel: "대표 명소", hour: 14, meal: false } as FinalStop;
     const open = days.filter((d) => !d.some(isDayFacility) && !d.some(isFerryIsland));
     const near = open.filter((d) => d.length === 0 || d.every((o) => haversineKm(o, stop) <= maxKm));
     // 엄격 지역(제주)은 한도 안의 날이 없으면 넣지 않는다 — 가까운 날로 억지로 넣어 하루 폭이 15km 를 넘기던 문제(작업지시서 2026-11-26).
@@ -4926,8 +4959,8 @@ export async function buildBrief(
       const lmPool = await fetchLandmarkCandidates(scope, region, onCandidateFetchFailure).catch(() => []);
       const tracked = landmarkTrace.tracked();
       capped = markNightViewStops(
-        ensureMinLandmarks(capped, tracked, lmPool, REQUIRED_LANDMARK_NAMES[region] ? Math.min(tracked.length, days * 2) : days, scope === "domestic" ? spreadKm : 8, region, (name, reason) =>
-          landmarkTrace.note(name, "ensure-min-landmarks", reason),
+        ensureMinLandmarks(capped, tracked, lmPool, REQUIRED_LANDMARK_NAMES[region] ? Math.min(tracked.length, days * 2) : days, scope === "domestic" ? spreadKm : 8, region, (name, reason, nearPool) =>
+          landmarkTrace.note(name, "ensure-min-landmarks", reason, nearPool),
         ),
         region,
       );

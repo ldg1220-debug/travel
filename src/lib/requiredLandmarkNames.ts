@@ -33,6 +33,11 @@ const PART_ONLY_SUFFIX = /입구|출구|조망|골목|\bgate\b|\bentrance\b|주�
 
 /** 이름이 사전 이름을 포함하되(공백·대소문자 무시) 입구·조망 골목 같은 부분 지점이 아니면 true. */
 export function matchesLandmarkName(name: string, dictName: string): boolean {
+  return matchesLandmarkNameDirect(name, dictName) || (LANDMARK_ALIASES[dictName] ?? []).some((a) => matchesLandmarkNameDirect(name, a));
+}
+
+/** 별칭을 보지 않는 순수 포함 비교. */
+function matchesLandmarkNameDirect(name: string, dictName: string): boolean {
   const c = compactLandmark(name);
   const d = compactLandmark(dictName);
   if (!c.includes(d)) return false;
@@ -45,6 +50,8 @@ export function matchesLandmarkName(name: string, dictName: string): boolean {
  */
 export const LANDMARK_ALIASES: Readonly<Record<string, readonly string[]>> = {
   오행산: ["다낭 오행산", "마블마운틴", "마블 마운틴", "Marble Mountains", "Ngu Hanh Son", "Ngũ Hành Sơn"],
+  // 작업지시서 2026-12-05 — 홍콩 사전 "만모 사원" 의 Google 표기 차이. 대표 이름이 사전 이름일 때만 별칭이 쓰이므로(사전 지역 안) 다른 지역 사당에는 걸리지 않는다.
+  "만모 사원": ["문무묘", "만모묘", "만모 템플", "Man Mo Temple", "文武廟"],
 };
 
 /**
