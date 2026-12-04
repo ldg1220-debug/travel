@@ -1,4 +1,5 @@
-import { photoScreenFromReferer, reserveMapsOp, runWithMapsRoute, runWithPhotoScreen } from "@/lib/server/mapsBudget";
+import { isBotUserAgent } from "@/lib/botUserAgent";
+import { photoScreenFromReferer, reserveMapsOp, runWithMapsAudience, runWithMapsRoute, runWithPhotoScreen } from "@/lib/server/mapsBudget";
 import { NextRequest, NextResponse } from "next/server";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
 
@@ -15,7 +16,9 @@ export const dynamic = "force-dynamic";
  */
 // 작업지시서 2026-11-22 §1① — health todayBySource["user:place-photo"] 로 센다. 화면은 Referer 경로로 가른다(쿼리를 붙이면 CDN 캐시 키가 갈라진다).
 export const GET = withApiErrorHandling((request: NextRequest) =>
-  runWithMapsRoute("place-photo", () => runWithPhotoScreen(photoScreenFromReferer(request.headers.get("referer")), () => handlePlacePhoto(request))),
+  runWithMapsRoute("place-photo", () =>
+    runWithMapsAudience(request.headers.get("user-agent"), () => runWithPhotoScreen(photoScreenFromReferer(request.headers.get("referer")), () => handlePlacePhoto(request))),
+  ),
 );
 
 async function handlePlacePhoto(request: NextRequest): Promise<NextResponse> {
@@ -25,6 +28,11 @@ async function handlePlacePhoto(request: NextRequest): Promise<NextResponse> {
   // resources, not act as an open redirect/fetch for arbitrary paths.
   if (!/^places\/[A-Za-z0-9_-]+\/photos\/[A-Za-z0-9_-]+$/.test(name)) {
     return NextResponse.json({ error: "invalid photo name" }, { status: 400 });
+  }
+
+  // 봇·수집기는 Google 을 부르지 않는다 — 작업지시서 2026-12-05 §1④. 사람 요청의 CDN 캐시를 오염시키지 않게 no-store.
+  if (isBotUserAgent(request.headers.get("user-agent"))) {
+    return NextResponse.json({ error: "photo unavailable" }, { status: 404, headers: { "Cache-Control": "no-store" } });
   }
 
   const apiKey = process.env.GOOGLE_PLACES_API_KEY || process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;

@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { pool } from "./db";
+import { isBotUserAgent } from "@/lib/botUserAgent";
 
 /**
  * Google Maps Platform 월 무료 한도 가드 — 작업지시서 2026-10-14 "긴급: #319 이후 Places 호출 비용 — 무료 한도 안으로 막는 가드" §2①②.
@@ -126,10 +127,10 @@ async function bumpRoute(name: MapsSku | MapsDailyAgg, delta: 1 | -1, now: Date)
  * photos 호출을 일으킨 화면 — 작업지시서 2026-11-22 §1②. 사진 URL 에 쿼리를 붙이면 CDN 캐시 키가 화면별로 갈라져 같은 장소가 화면 수만큼 다시 과금되므로,
  * 쿼리 대신 브라우저가 이미지 요청에 실어 보내는 Referer(페이지 경로)로 화면을 가른다. CDN 캐시 히트는 서버에 오지 않으므로 "실제로 과금된 호출"만 센다.
  */
-export type PhotoScreen = "home" | "discover" | "scrapbook" | "course" | "other";
-export const PHOTO_SCREENS: readonly PhotoScreen[] = ["home", "discover", "scrapbook", "course", "other"];
+export type PhotoScreen = "home" | "discover" | "scrapbook" | "course" | "planner" | "no-referer" | "other";
+export const PHOTO_SCREENS: readonly PhotoScreen[] = ["home", "discover", "scrapbook", "course", "planner", "no-referer", "other"];
 export function photoScreenFromReferer(referer: string | null | undefined): PhotoScreen {
-  if (!referer) return "other";
+  if (!referer) return "no-referer"; // 봇·직접 호출(작업지시서 2026-12-05 §1②)
   let path: string;
   try {
     path = new URL(referer).pathname;
@@ -137,7 +138,7 @@ export function photoScreenFromReferer(referer: string | null | undefined): Phot
     return "other";
   }
   if (path === "/") return "home";
-  for (const s of ["discover", "scrapbook", "course"] as const) {
+  for (const s of ["discover", "scrapbook", "course", "planner"] as const) {
     if (path === `/${s}` || path.startsWith(`/${s}/`)) return s;
   }
   return "other";
@@ -153,6 +154,24 @@ export function photoScreenDayKey(screen: PhotoScreen, now = new Date()): string
 }
 async function bumpPhotoScreen(sku: MapsSku, delta: 1 | -1, now: Date): Promise<void> {
   if (sku === "photos" && currentMapsSource() === "user") await bump(photoScreenDayKey(screenContext.getStore() ?? "other", now), delta);
+}
+
+/**
+ * 호출을 일으킨 요청이 사람인가 봇인가 — 작업지시서 2026-12-05 §1③. `isBotUserAgent`(코스 방문 집계와 같은 판별)로 라우트가 정한다.
+ * 라우트가 표시하지 않은 사용자 호출(코스 동기 빌드·파이프라인 등)은 세지 않으므로 human+bot 은 user 합보다 작을 수 있다.
+ */
+export type MapsAudience = "human" | "bot";
+export const MAPS_AUDIENCES: readonly MapsAudience[] = ["human", "bot"];
+const audienceContext = new AsyncLocalStorage<MapsAudience>();
+export function runWithMapsAudience<T>(userAgent: string | null | undefined, fn: () => Promise<T>): Promise<T> {
+  return audienceContext.run(isBotUserAgent(userAgent) ? "bot" : "human", fn);
+}
+export function mapsAudienceDayKey(name: MapsSku, audience: MapsAudience, now = new Date()): string {
+  return `maps-ops-day-aud:${name}:${audience}:${ptDateString(now)}`;
+}
+async function bumpAudience(sku: MapsSku, delta: 1 | -1, now: Date): Promise<void> {
+  const aud = audienceContext.getStore();
+  if (aud && currentMapsSource() === "user") await bump(mapsAudienceDayKey(sku, aud, now), delta);
 }
 
 /** 지금 호출의 출처(워밍 크론이면 "warm", 그 밖엔 "user"). */
@@ -337,6 +356,7 @@ export async function reserveMapsOp(sku: MapsSku, now = new Date()): Promise<{ a
       if (PACED_SKUS.has(sku)) {
         await bump(mapsSourceDayKey(sku, currentMapsSource(), now), 1);
         await bumpRoute(sku, 1, now);
+        await bumpAudience(sku, 1, now);
       }
       await bumpPhotoScreen(sku, 1, now);
       return { allowed: true, count: r.rows[0].n, limit };
@@ -404,6 +424,7 @@ export async function releaseMapsOp(sku: MapsSku, now = new Date()): Promise<voi
     if (PACED_SKUS.has(sku)) {
       await bump(mapsSourceDayKey(sku, currentMapsSource(), now), -1);
       await bumpRoute(sku, -1, now);
+      await bumpAudience(sku, -1, now);
     }
     await bumpPhotoScreen(sku, -1, now);
     const agg = aggFor(sku);
@@ -505,6 +526,8 @@ export async function isMapsBudgetExhausted(sku: MapsSku, now = new Date()): Pro
 export interface MapsSkuUsage {
   /** 페이싱 SKU 의 오늘 호출 수를 출처별로(user · warm · rebuild) — 봇 요청은 호출을 일으키지 않으므로 항목이 없다(작업지시서 2026-10-21 §2②). */
   todayBySource?: Partial<Record<MapsCallSource | `user:${MapsUserRoute}`, number | null>>;
+  /** 같은 사용자 호출을 사람/봇으로 나눈 오늘 호출 수(페이싱 SKU, 라우트가 표시한 호출만). */
+  todayByAudience?: Record<MapsAudience, number | null>;
   count: number | null;
   limit: number;
   freeLimit: number;
@@ -555,6 +578,7 @@ export async function getMapsUsage(now = new Date()): Promise<MapsUsage> {
         freeLimit: MAPS_FREE_LIMITS[s],
         todayCount,
         todayLimit,
+        ...(bySource ? { todayByAudience: Object.fromEntries(await Promise.all(MAPS_AUDIENCES.map(async (a) => [a, await readCounter(mapsAudienceDayKey(s, a, now))] as const))) as Record<MapsAudience, number | null> } : {}),
         ...(bySource ? { todayBySource: Object.fromEntries(bySource) as NonNullable<MapsSkuUsage["todayBySource"]> } : {}),
       };
     }),
