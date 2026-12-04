@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { get } from "@vercel/blob";
 import { pool } from "@/lib/server/db";
-import { getMapsUsage } from "@/lib/server/mapsBudget";
+import { getMapsUsage, PACED_SKUS } from "@/lib/server/mapsBudget";
 import { briefCacheKey, COURSE_ALGO_VERSION, resolveScope } from "@/lib/server/courseBrief";
 import { INDEXED_COURSES } from "@/lib/indexedCourses";
 import { getCourseBuildStatus } from "@/lib/server/courseBuildStatus";
@@ -53,6 +53,11 @@ export async function GET() {
   const ok = db.status === "ok";
   const warnings: string[] = [];
   if (blob.status === "limit" || blob.status === "error") warnings.push(`blob ${blob.status}: ${blob.message ?? ""}`.trim());
+  // 작업지시서 2026-12-05 §1① — 페이싱 SKU 가 오늘 몫을 다 썼으면(사용자에겐 사진 빈칸·검색 강등) 알린다. ok 는 DB 기준 그대로.
+  for (const sku of PACED_SKUS) {
+    const u = maps[sku];
+    if (u.todayCount != null && u.todayLimit != null && u.todayCount >= u.todayLimit) warnings.push(`maps pacing: ${sku} ${u.todayCount}/${u.todayLimit}`);
+  }
   return NextResponse.json(
     {
       ok,

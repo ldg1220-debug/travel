@@ -50,4 +50,21 @@ describe("GET /api/health", () => {
     expect(res.status).toBe(200);
     expect((await res.json()).blob.status).toBe("ok");
   });
+  // 작업지시서 2026-12-05 §1① — 페이싱 SKU 가 오늘 몫을 넘으면 warnings 에만 올리고 ok 는 그대로.
+  it("페이싱 SKU 오늘 호출이 오늘 상한 이상이면 maps pacing 경고 · ok 유지, todayByAudience 노출", async () => {
+    getMock.mockResolvedValue(null);
+    queryMock.mockResolvedValue({ rows: [{ n: 500 }] });
+    const res = await GET();
+    const body = await res.json();
+    expect(body.ok).toBe(true);
+    expect(body.warnings.some((w: string) => /^maps pacing: photos \d+\/\d+$/.test(w))).toBe(true);
+    expect(body.maps.photos.todayByAudience).toEqual({ human: 500, bot: 500 });
+    expect(body.maps.photosByScreenToday).toHaveProperty("planner");
+    expect(body.maps.photosByScreenToday).toHaveProperty("no-referer");
+  });
+  it("호출이 없으면 maps pacing 경고가 없다", async () => {
+    getMock.mockResolvedValue(null);
+    const body = await (await GET()).json();
+    expect(body.warnings.some((w: string) => w.startsWith("maps pacing"))).toBe(false);
+  });
 });

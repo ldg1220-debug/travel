@@ -361,7 +361,9 @@ describe("photos 페이싱 · 화면 분류", () => {
     expect(photoScreenFromReferer("https://www.tradule.co.kr/scrapbook")).toBe("scrapbook");
     expect(photoScreenFromReferer("https://www.tradule.co.kr/course/osaka/3")).toBe("course");
     expect(photoScreenFromReferer("https://www.tradule.co.kr/courses-x")).toBe("other");
-    expect(photoScreenFromReferer(null)).toBe("other");
+    expect(photoScreenFromReferer("https://www.tradule.co.kr/planner")).toBe("planner");
+    expect(photoScreenFromReferer("https://www.tradule.co.kr/planner/x")).toBe("planner");
+    expect(photoScreenFromReferer(null)).toBe("no-referer");
     expect(photoScreenFromReferer("not a url")).toBe("other");
   });
 });

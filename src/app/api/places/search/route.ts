@@ -1,4 +1,4 @@
-import { chooseGuardedMask, runWithMapsRoute, settleGuarded } from "@/lib/server/mapsBudget";
+import { chooseGuardedMask, runWithMapsAudience, runWithMapsRoute, settleGuarded } from "@/lib/server/mapsBudget";
 import { getCachedSearch, isQueryTooShort, searchCacheKey, setCachedSearch } from "@/lib/server/placesSearchCache";
 import { isBotUserAgent } from "@/lib/botUserAgent";
 import { NextRequest, NextResponse } from "next/server";
@@ -98,7 +98,7 @@ const NEAR_RADIUS_M = 3000;
 const NEAR_FANOUT_LABELS = ["관광명소", "맛집", "카페", "술집", "숙소"];
 
 // 작업지시서 2026-11-03 "text-pro user 일일 상한 소진" §1① — 이 라우트의 Places 호출은 health todayBySource["user:search"] 로 센다.
-export const GET = withApiErrorHandling((request: NextRequest) => runWithMapsRoute("search", () => handleSearch(request)));
+export const GET = withApiErrorHandling((request: NextRequest) => runWithMapsRoute("search", () => runWithMapsAudience(request.headers.get("user-agent"), () => handleSearch(request))));
 
 async function handleSearch(request: NextRequest): Promise<NextResponse> {
   // 지도 POI 클릭 등 이미 Google place_id를 아는 경우의 단건 조회 —
@@ -106,6 +106,8 @@ async function handleSearch(request: NextRequest): Promise<NextResponse> {
   // §3. region/q와 무관하게(place_id 자체가 전역적으로 유일하다) 가장
   // 먼저 처리한다.
   const placeId = (request.nextUrl.searchParams.get("placeId") ?? "").trim();
+  // 봇은 placeId 단건 조회(Place Details 유료)도 막는다 — 작업지시서 2026-12-05 §1④. 예전엔 봇 검사가 이 분기 뒤라 placeId 요청은 봇도 Google 을 불렀다.
+  if (placeId && isBotUserAgent(request.headers.get("user-agent"))) return NextResponse.json({ places: [], source: "mock" });
   if (placeId) return NextResponse.json(await searchByPlaceId(placeId));
 
   const region: Region = request.nextUrl.searchParams.get("region") === "domestic" ? "domestic" : "international";
