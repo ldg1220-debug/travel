@@ -19,7 +19,7 @@ vi.mock("@/lib/server/courseBrief", async (importOriginal) => {
   };
 });
 
-import { GET } from "./route";
+import { GET, parseWebpVariant } from "./route";
 
 const INPUT: CourseMapInput = {
   hash: "abcdef0123456789",
@@ -37,13 +37,13 @@ function request(query: string, headers: Record<string, string> = {}): NextReque
   return new NextRequest(`https://www.tradule.co.kr/api/content/course-map?${query}`, { headers });
 }
 
-const sharpMock = vi.hoisted(() => ({ widths: [] as number[], fail: false }));
+const sharpMock = vi.hoisted(() => ({ widths: [] as number[], qualities: [] as number[], fail: false }));
 vi.mock("sharp", () => ({
   default: () => ({
     resize: (o: { width: number }) => {
       sharpMock.widths.push(o.width);
       if (sharpMock.fail) throw new Error("boom");
-      return { webp: () => ({ toBuffer: async () => Buffer.from("RIFFwebp") }) };
+      return { webp: (w: { quality: number }) => { sharpMock.qualities.push(w.quality); return { toBuffer: async () => Buffer.from("RIFFwebp") }; } };
     },
   }),
 }));
@@ -55,6 +55,7 @@ describe("GET /api/content/course-map — WebP 변형 (2026-12-03)", () => {
     loadInputMock.mockResolvedValue(INPUT);
     renderMock.mockResolvedValue(PNG);
     sharpMock.widths.length = 0;
+    sharpMock.qualities.length = 0;
     sharpMock.fail = false;
   });
 
@@ -68,14 +69,37 @@ describe("GET /api/content/course-map — WebP 변형 (2026-12-03)", () => {
     expect(Object.fromEntries(loc.searchParams)).toEqual({ region: "세부", days: "7", v: "abc", day: "2" });
   });
 
-  it.each([640, 1080])("fmt=webp&w=%i: image/webp · 30일 캐시 · 변형별 ETag", async (w) => {
+  it.each([640, 828, 1080])("fmt=webp&w=%i: image/webp · 30일 캐시 · 변형별 ETag", async (w) => {
     const res = await GET(request(`region=세부&days=7&fmt=webp&w=${w}`));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/webp");
     expect(res.headers.get("cache-control")).toBe("public, s-maxage=2592000, stale-while-revalidate=86400");
     expect(res.headers.get("etag")).toBe(`"abcdef0123456789-webp${w}"`);
     expect(sharpMock.widths).toEqual([w]);
+    expect(sharpMock.qualities).toEqual([60]); // q 없는 주소는 예전과 같은 품질
     expect(renderMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([[828, 30], [1080, 35]])("w=%i&q=%i: 그 품질로 변환 · q 별 ETag", async (w, q) => {
+    const res = await GET(request(`region=세부&days=7&fmt=webp&w=${w}&q=${q}`));
+    expect(res.headers.get("content-type")).toBe("image/webp");
+    expect(res.headers.get("etag")).toBe(`"abcdef0123456789-webp${w}q${q}"`);
+    expect(sharpMock.qualities).toEqual([q]);
+  });
+
+  it.each(["fmt=webp&w=1080&q=10", "fmt=webp&w=1080&q=abc", "fmt=webp&w=1080&q=100", "fmt=webp&w=700&q=35"])("허용 밖(%s)은 기존 PNG", async (q) => {
+    const res = await GET(request(`region=세부&days=7&${q}`));
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("etag")).toBe('"abcdef0123456789"');
+    expect(sharpMock.widths).toEqual([]);
+  });
+
+  it("parseWebpVariant: 허용 폭·품질 파싱", () => {
+    expect(parseWebpVariant("webp", "828", "30")).toEqual({ width: 828, quality: 30, explicitQuality: true });
+    expect(parseWebpVariant("webp", "640")).toEqual({ width: 640, quality: 60, explicitQuality: false });
+    expect(parseWebpVariant("webp", "640", "7")).toBeNull();
+    expect(parseWebpVariant("png", "640")).toBeNull();
+    expect(parseWebpVariant("webp", null)).toBeNull();
   });
 
   it.each(["fmt=webp&w=500", "fmt=webp", "fmt=avif&w=640", "fmt=png&w=640", "w=640", "fmt=webp&w=9999"])("허용 밖(%s)은 기존 PNG", async (q) => {
