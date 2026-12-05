@@ -2,7 +2,7 @@ import { purgeExpiredPlacesCache } from "@/lib/server/placesRetention";
 import { groupTasksByRegion } from "@/lib/server/courseVisits";
 import { INDEXED_COURSES } from "@/lib/indexedCourses";
 import { purgeOldUserAgents, recordWarmRun, warmErrorLabel, warmSourceFrom } from "@/lib/server/courseBuildStatus";
-import { isMapsThrottled, runWithMapsSource } from "@/lib/server/mapsBudget";
+import { isMapsThrottled, runWithMapsSource, throttledSkus } from "@/lib/server/mapsBudget";
 import { NextRequest, NextResponse } from "next/server";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
 import { getCourseBrief, isFreshBriefPayload, mapWithConcurrency, pickStaleTasks, TransientApiFailureError, type CourseDays, type WarmTask } from "@/lib/server/courseBrief";
@@ -110,7 +110,8 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
           console.error(`[warm-course-brief] ${region}(${days}일) 실패:`, err);
           const transient = err instanceof TransientApiFailureError;
           const throttled = transient ? await isMapsThrottled("text-pro") : false; // 워밍 출처 안이라 워밍 몫까지 본다
-          out.push({ region, days, ok: false, error: warmErrorLabel(err instanceof Error ? err.message : String(err), { transient, spotCount: transient ? err.spotCount : -1, throttled }) }); // health lastWarmResult 로 실패 원인을 노출
+          const skus = throttled ? await throttledSkus() : []; // 어느 SKU 가 막혔는지(진단)
+          out.push({ region, days, ok: false, error: warmErrorLabel(err instanceof Error ? err.message : String(err), { transient, spotCount: transient ? err.spotCount : -1, throttled, skus }) }); // health lastWarmResult 로 실패 원인을 노출
         }
       }
       return out;

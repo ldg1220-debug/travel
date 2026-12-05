@@ -515,6 +515,13 @@ export async function isMapsThrottled(sku: MapsSku, now = new Date()): Promise<b
   return false;
 }
 
+/** 지금 막혀 있는 SKU 이름들(읽기 전용) — 워밍 실패 원인을 health 에 남기는 진단용. */
+export async function throttledSkus(now = new Date()): Promise<MapsSku[]> {
+  const skus: MapsSku[] = ["text-enterprise", "text-pro", "details-enterprise", "photos"];
+  const flags = await Promise.all(skus.map((s) => isMapsThrottled(s, now)));
+  return skus.filter((_, i) => flags[i]);
+}
+
 /** 이번 달 호출 수를 올리지 않고 한도에 닿았는가(읽기 전용). 조회 실패면 false. */
 export async function isMapsBudgetExhausted(sku: MapsSku, now = new Date()): Promise<boolean> {
   const limit = mapsBudgetLimit(sku);
