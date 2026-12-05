@@ -3667,19 +3667,19 @@ export async function ensureDayMeals(
     let pick = eligible
       .filter((p) => day.every((o) => haversineKm(o, p) <= radiusKm))
       .sort((a, b) => haversineKm(a, center) - haversineKm(b, center) || popularityOf(b) - popularityOf(a))[0];
-    // 스팟끼리 radiusKm 보다 멀리 떨어진 날(제주형) — "모든 스팟 이내" 후보가 없으면 가장 가까운 스팟 radiusKm 이내로 완화하고 그 인접 스팟 사이에 넣는다. 종일시설 날은 완화하지 않는다.
+    // 스팟끼리 radiusKm 보다 멀리 떨어진 날(제주형) — "모든 스팟 이내" 후보가 없으면 가장 가까운 스팟 radiusKm 이내로 완화하고 그 인접 스팟 사이에 넣는다. 종일시설 날도 같은 3km 완화를 한 번 한다(시설 또는 같은 날 다른 스팟 중 가장 가까운 곳 기준 — 해양공원 + 4.5km 밖 피크 날, 2026-12-05).
     const nearestKm = (p: Place) => Math.min(...day.map((o) => haversineKm(o, p)));
     let relaxed = false;
-    if (!pick && !facility) {
+    if (!pick) {
       pick = eligible.filter((p) => nearestKm(p) <= radiusKm).sort((a, b) => nearestKm(a) - nearestKm(b) || popularityOf(b) - popularityOf(a))[0];
       relaxed = !!pick;
       // 그래도 없으면 식사 분산과 같은 한도(MEAL_SPREAD_MAX_KM)까지 — 이미 받은 후보 목록 안에서만(새 검색 없음).
-      if (!pick) {
+      if (!pick && !facility) {
         pick = eligible.filter((p) => nearestKm(p) <= MEAL_SPREAD_MAX_KM).sort((a, b) => nearestKm(a) - nearestKm(b) || popularityOf(b) - popularityOf(a))[0];
         relaxed = !!pick;
       }
     }
-    if (!pick && !facility && day.length < CITY_DAY_MAX) {
+    if (!pick && day.length < CITY_DAY_MAX) {
       // 후보 풀에서도 못 찾았다 — 식사가 2곳 이상인 다른 날의 식당(이미 코스에 있는 후보)을 가까운 순으로 하나 옮긴다. 코스 전체 식당이 0이면 옮길 곳이 없다.
       const nearestToDay = (m: FinalStop) => Math.min(...day.map((o) => haversineKm(o, m)));
       const donor = days

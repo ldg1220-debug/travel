@@ -4123,6 +4123,35 @@ describe("moveFacilityDayOffLast · 별칭 중복 (작업지시서 2026-12-02 in
     expect(out[0]).toHaveLength(1);
   });
 
+  it("ensureDayMeals: 해양공원 + 4.5km 밖 피크 날 — 피크 1km 안 식당만 후보여도 넣어 식사 1(시설 날 완화)", async () => {
+    const park = stop("oc", 22.2467, 114.1757, { name: "홍콩해양공원", category: "amusement_park", reviewCount: 90000 });
+    const peak = stop("pk", 22.2759, 114.1455, { name: "빅토리아 피크", category: "tourist_attraction" });
+    const out = await ensureDayMeals([[park, peak]], "홍콩", 8, async () => [place("r", { name: "피크 근처 식당", lat: 22.2780, lng: 114.1480, category: "restaurant", searchRank: 0 })]);
+    expect(out[0].filter((x) => x.meal)).toHaveLength(1);
+    expect(out[0].map((x) => x.name)).toContain("피크 근처 식당");
+    expect(out[0]).toHaveLength(3);
+  });
+
+  it("ensureDayMeals: 시설 3km 안(모든 스팟 3km 안) 후보가 있으면 완화 없이 그 후보를 쓴다", async () => {
+    const park = stop("oc", 22.2467, 114.1757, { name: "홍콩해양공원", category: "amusement_park", reviewCount: 90000 });
+    const peak = stop("pk", 22.2759, 114.1455, { name: "빅토리아 피크", category: "tourist_attraction" });
+    const out = await ensureDayMeals([[park, peak]], "홍콩", 8, async () => [
+      place("pk", { name: "피크 근처 식당", lat: 22.2780, lng: 114.1480, category: "restaurant", searchRank: 0 }),
+      place("mid", { name: "중간 식당", lat: 22.2613, lng: 114.1616, category: "restaurant", searchRank: 1 }),
+    ]);
+    expect(out[0].map((x) => x.name)).toContain("중간 식당");
+    expect(out[0].map((x) => x.name)).not.toContain("피크 근처 식당");
+  });
+
+  it("ensureDayMeals: 시설 날 후보 0 — 식당 2곳인 다른 날의 식당 1곳을 옮겨온다", async () => {
+    const park = stop("oc", 22.2467, 114.1757, { name: "홍콩해양공원", category: "amusement_park", reviewCount: 90000 });
+    const meal = (id: string, name: string, lat: number, lng: number) => stop(id, lat, lng, { name, category: "restaurant", meal: true });
+    const other = [plain("a", "센트럴", 22.2820, 114.1580), meal("m1", "딤섬집", 22.2830, 114.1590), meal("m2", "국수집", 22.2840, 114.1600)];
+    const out = await ensureDayMeals([other, [park]], "홍콩", 8, async () => []);
+    expect(out[1].filter((x) => x.meal)).toHaveLength(1);
+    expect(out[0].filter((x) => x.meal)).toHaveLength(1);
+  });
+
   it("zeroMealDayIndexes: 종일시설 아닌 날의 0식만 센다", () => {
     expect(zeroMealDayIndexes([1, 0, 0, 2], [false, false, true, false])).toEqual([1]);
     expect(zeroMealDayIndexes([1, 1], [false, false])).toEqual([]);
