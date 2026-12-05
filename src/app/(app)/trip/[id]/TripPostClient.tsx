@@ -1,5 +1,6 @@
 "use client";
 
+import { markPlanOrigin } from "@/lib/planSaveSource";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
@@ -162,6 +163,7 @@ export function TripPostDetailPage({ initialView }: { initialView?: React.ReactN
         return;
       }
       trackFeatureEvent("plan_copy_completed", undefined, { source: "trip_post" });
+      markPlanOrigin("trip-post");
       // 작업지시서 2026-09-14 "공유 링크에도 담아가기" §7 "담아온 계획에
       // 출처 표시" — 새 계획 페이지로 넘어가면 이 컴포넌트가 언마운트돼
       // 토스트가 안 보이므로, 잠깐 보여준 뒤 넘어간다(그동안 copying은
