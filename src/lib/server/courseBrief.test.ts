@@ -3852,6 +3852,24 @@ describe("야경 명소 · 시설 날 저녁 · 종단 접두어", () => {
 });
 
 // 작업지시서 2026-10-30 "#348 검증" — 월정교 누락 · dropped 불변식 · 차량으로
+describe("홍콩 만모 사원 별칭·진단", () => {
+  const sp = (id: string, name: string, lat: number, lng: number) => stop(id, lat, lng, { name, category: "tourist_attraction" });
+  const day = () => [[sp("a", "빅토리아 피크", 22.2759, 114.1455), sp("b", "스타페리", 22.2935, 114.1688)]];
+
+  it("풀에 문무묘만 있어도 만모 사원으로 넣고 표시 이름은 사전 이름", () => {
+    const pool = [place("mm", { name: "문무묘 (Man Mo Temple)", lat: 22.2841, lng: 114.1502, category: "tourist_attraction", searchRank: 3 })];
+    const out = ensureMinLandmarks(day(), ["빅토리아 피크", "스타페리", "만모 사원"], pool, 3, 8, "홍콩");
+    expect(out.flat().some((x) => x.name === "만모 사원")).toBe(true);
+  });
+
+  it("풀에 없으면 dropped 에 nearPool 후보를 남긴다", () => {
+    const pool = [place("x", { name: "만모 골목 카페", lat: 22.2842, lng: 114.1503, category: "cafe", searchRank: 3 }), place("y", { name: "먼 곳", lat: 22.4, lng: 114.3, category: "tourist_attraction", searchRank: 4 })];
+    const got: Array<[string, string, string[] | undefined]> = [];
+    ensureMinLandmarks(day(), ["빅토리아 피크", "스타페리", "만모 사원"], pool, 3, 8, "홍콩", (n, r, np) => got.push([n, r, np]));
+    expect(got).toEqual([["만모 사원", "not-in-landmark-pool", ["만모 골목 카페"]]]);
+  });
+});
+
 describe("월정교 누락 수정", () => {
   const sp = (id: string, name: string, lat: number, lng: number, extra: Partial<FinalStop> = {}) => stop(id, lat, lng, { name, category: "tourist_attraction", ...extra });
 
