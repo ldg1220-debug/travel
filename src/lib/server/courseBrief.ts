@@ -188,7 +188,7 @@ export interface CourseBrief {
    * 이름이라 자동 판정하면 틀린다.
    */
   /** facilityDay: 그날이 종일시설 날이면 true(아니면 필드 없음) — spots[].facilityDay와 같은 신호(작업지시서 2026-10-06 "#294 검증" §2). */
-  dayTotals: { day: CourseDays; distanceKm: number; spotCount: number; facilityDay?: true }[];
+  dayTotals: { day: CourseDays; distanceKm: number; spotCount: number; facilityDay?: true; /** 시설 날인데 근처 식당 후보가 없어 "시설 안 식당 이용"으로 안내하는 날(2026-12-05). */ facilityMeal?: true }[];
   /**
    * 일자별 동선 지도 — 작업지시서 2026-09-29 "일자별 동선 지도 · #279가
    * 경주에서 효과 없음 · 오사카 2일" §1: 블로그 7일 글에 7일 전체 지도
@@ -3650,6 +3650,7 @@ export async function ensureDayMeals(
   region: string,
   maxKm: number,
   fetchArea: (center: { lat: number; lng: number }, kind: "restaurant") => Promise<Place[]>,
+  diag?: MealDiag,
 ): Promise<FinalStop[][]> {
   const days = dayGroups.map((d) => [...d]);
   for (const [dayIdx, day] of days.entries()) {
@@ -3673,7 +3674,7 @@ export async function ensureDayMeals(
     if (!pick) {
       pick = eligible.filter((p) => nearestKm(p) <= radiusKm).sort((a, b) => nearestKm(a) - nearestKm(b) || popularityOf(b) - popularityOf(a))[0];
       relaxed = !!pick;
-      // 그래도 없으면 식사 분산과 같은 한도(MEAL_SPREAD_MAX_KM)까지 — 이미 받은 후보 목록 안에서만(새 검색 없음).
+      // 그래도 없으면 식사 분산과 같은 한도(MEAL_SPREAD_MAX_KM)까지 — 이미 받은 후보 목록 안에서만(새 검색 없음). 시설 날은 아래에서 다른 날 식당 옮기기를 먼저 해 본 뒤 같은 한도를 쓴다.
       if (!pick && !facility) {
         pick = eligible.filter((p) => nearestKm(p) <= MEAL_SPREAD_MAX_KM).sort((a, b) => nearestKm(a) - nearestKm(b) || popularityOf(b) - popularityOf(a))[0];
         relaxed = !!pick;
@@ -3694,7 +3695,25 @@ export async function ensureDayMeals(
         continue;
       }
     }
+    // 시설 날 — 3km 후보도, 옮길 식당도 없으면 이미 받은 후보 풀에서 시설에 가장 가까운 식당을 MEAL_SPREAD_MAX_KM 이내로 넣는다(새 검색 없음, 2026-12-05).
+    if (!pick && facility) {
+      const toFacility = (p: Place) => haversineKm(facility, p);
+      pick = eligible.filter((p) => toFacility(p) <= MEAL_SPREAD_MAX_KM).sort((a, b) => toFacility(a) - toFacility(b) || popularityOf(b) - popularityOf(a))[0];
+      relaxed = !!pick;
+    }
     if (!pick) {
+      if (diag) {
+        const nearest = eligible.length > 0 ? Math.min(...eligible.map(nearestKm)) : null;
+        diag.gaps.push({
+          day: dayIdx + 1,
+          facility: !!facility,
+          candidatesWithin3km: eligible.filter((p) => nearestKm(p) <= FACILITY_COMPANION_MAX_KM).length,
+          nearestRestaurantKm: nearest === null ? null : Math.round(nearest * 10) / 10,
+          donorDays: days.filter((d) => d !== day && d.filter(isRestaurantStop).length >= 2).length,
+        });
+        // 시설 날은 식사 0끼로 두지 않고 "시설 안 식당 이용"으로 표시한다(코스 페이지 머리 한 줄).
+        if (facility) diag.facilityMealDays.push(dayIdx + 1);
+      }
       console.log(`[day-meals] region=${region} day=${dayIdx + 1} action=none reason=no-candidate candidates=${list.length} eligible=${eligible.length} (식당 후보 없음 또는 한도·검색 실패)`);
       continue;
     }
@@ -3733,6 +3752,19 @@ export async function ensureDayMeals(
     console.log(`[day-meals] region=${region} day=${dayIdx + 1} action=added name=${pick.name}${facility ? " (facility-dinner)" : ""}${relaxed ? " (relaxed-near-spot)" : ""}${overflow ? " (over-limit-6)" : ""}`);
   }
   return days;
+}
+
+/** ensureDayMeals 진단 — 식사를 못 채운 날의 이유(숫자만)와 "시설 안 식사"로 표시한 날(1-기반). */
+export interface MealGapReason {
+  day: number;
+  facility: boolean;
+  candidatesWithin3km: number;
+  nearestRestaurantKm: number | null;
+  donorDays: number;
+}
+export interface MealDiag {
+  gaps: MealGapReason[];
+  facilityMealDays: number[];
 }
 
 function areaStop(p: Place, kind: "attraction" | "restaurant" | "cafe", restaurantsInDay: number): FinalStop {
@@ -3881,6 +3913,8 @@ export interface AnchorReport {
   facilityDays?: boolean[];
   /** 종일시설 날이 아닌데 식당이 0 인 날(1-기반) — 없으면 필드 자체가 없다. */
   zeroMealDays?: number[];
+  /** 식사 0끼로 남은 날마다 이유(숫자만) — 후보 3km 안 개수·가장 가까운 식당 km·옮길 수 있는 다른 날 수. */
+  mealGapReasons?: MealGapReason[];
 }
 
 const compactLandmark = (s: string) => s.replace(/\s+/g, "").toLowerCase();
@@ -5012,6 +5046,7 @@ export async function buildBrief(
   const routingBudgetMs = Math.max(ROUTING_BUDGET_MS, estimatedSegments * ROUTING_BUDGET_MS_PER_SEGMENT);
   const routingDeadline = Date.now() + routingBudgetMs;
   let routedDays = await Promise.all(finalDayGroups.map((stops) => routeDayStops(scope, stops, routingDeadline)));
+  const mealDiag: MealDiag = { gaps: [], facilityMealDays: [] }; // 마지막 식사 보강(라우팅 뒤)의 진단 — 날 순서가 routedDays 와 같다
   // 작업지시서 2026-09-29 "#281 검증" §2① — 라우팅이 스팟을 "경로 없음"으로
   // 빼면(위 routeDayStops) 위에서 맞춘 하루 최소 2곳이 다시 깨진다(코타키나
   // 발루 d2에 1곳만 남은 실측 — 재배분은 라우팅 이전에 돌아 이 제거를 못
@@ -5025,7 +5060,7 @@ export async function buildBrief(
     // 재배치·상한 정리가 식사를 빼서 식당이 0 인 날이 다시 생길 수 있다 — 색인 코스는 마지막으로 한 번 더 채운다(구성이 바뀐 날은 아래에서 다시 순서·경로를 잡는다). 작업지시서 2026-10-30 §2④.
     if (indexedCourse) {
       rebalanced = markNightViewStops(
-        await ensureDayMeals(rebalanced, region, scope === "domestic" ? spreadKm : 8, (center, kind) => fetchAreaCandidates(region, center, ((scope === "domestic" ? spreadKm : 8) * 1000) / 2, kind, onCandidateFetchFailure)),
+        await ensureDayMeals(rebalanced, region, scope === "domestic" ? spreadKm : 8, (center, kind) => fetchAreaCandidates(region, center, ((scope === "domestic" ? spreadKm : 8) * 1000) / 2, kind, onCandidateFetchFailure), mealDiag),
         region,
       );
     }
@@ -5057,7 +5092,7 @@ export async function buildBrief(
     // 이어서 같은 날짜 "도보 구간이 직선으로 그려집니다" §5 — 실제 경로가
     // 없는(points === null) 구간은 요일 색 대신 회색(추정 표시)이 우선한다.
     mapPaths.push(...segments.map((s) => (s.points == null ? recolorMapPathAsEstimated(s.mapPath) : recolorMapPathForDay(s.mapPath, i))));
-    dayTotals.push({ day: (i + 1) as CourseDays, distanceKm: round1(distanceKm), spotCount: spots.length, ...(stops.some(isDayFacility) ? { facilityDay: true as const } : {}) });
+    dayTotals.push({ day: (i + 1) as CourseDays, distanceKm: round1(distanceKm), spotCount: spots.length, ...(stops.some(isDayFacility) ? { facilityDay: true as const } : {}), ...(mealDiag.facilityMealDays.includes(i + 1) && !stops.some(isRestaurantStop) ? { facilityMeal: true as const } : {}) });
   });
   // 실패해도 조용히 직선으로 폴백해왔다 — 작업지시서 2026-09-11 "해외
   // 경로가 조용히 직선으로 떨어지고 있습니다" §3: "그걸 아무도 모르게
@@ -5120,7 +5155,8 @@ export async function buildBrief(
     // 작업지시서 2026-12-02 — 종일시설 날이 아닌데 식당 0 인 날은 경고로 남긴다(health lastAnchorReport.zeroMealDays 에도 실린다).
     const zeroMealDays = zeroMealDayIndexes(mealsPerDay, facilityDays).map((i) => i + 1);
     if (zeroMealDays.length > 0) console.warn(`[day-meals] WARN region=${region} 종일시설 아닌 날 식사 0: day=[${zeroMealDays.join(",")}] mealsPerDay=[${mealsPerDay.join(",")}]`);
-    void recordAnchorReport({ ...landmarkTrace.finish(allSpots.map((x) => x.name)), mealsPerDay, facilityDays, ...(zeroMealDays.length > 0 ? { zeroMealDays } : {}) }); // health courseBuild.lastAnchorReport
+    const mealGapReasons = mealDiag.gaps.filter((g) => mealsPerDay[g.day - 1] === 0);
+    void recordAnchorReport({ ...landmarkTrace.finish(allSpots.map((x) => x.name)), mealsPerDay, facilityDays, ...(zeroMealDays.length > 0 ? { zeroMealDays } : {}), ...(mealGapReasons.length > 0 ? { mealGapReasons } : {}) }); // health courseBuild.lastAnchorReport
   }
   console.log(`[courseBrief] path=assembled ${scope}/${region} dayCounts=[${dayTotals.map((d) => d.spotCount).join(",")}] spots=${allSpots.length} km=${round1(totalDistanceKm)} cacheable=${isCacheableBrief(allSpots, style, days)}`);
   if (isCacheableBrief(allSpots, style, days)) {
