@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { FEATURE_EVENT_NAMES } from "./featureEvents";
 import { resolvePlanCopySource, planCopyProps } from "./planCopySource";
 import { shouldTrackLoginDismiss } from "../components/LoginModal";
-import { SAVE_FUNNEL_EVENTS, buildAffiliateByRegion, buildAffiliateClickRows, buildSaveFunnelBySource } from "./server/affiliateClickStats";
+import { SAVE_FUNNEL_EVENTS, buildAffiliateByRegion, buildAffiliateClickRows, buildSaveFunnelBySource, toSessionCount } from "./server/affiliateClickStats";
+import { PLAN_ORIGIN_TTL_MS, copyOriginFromPlanCopySource, resolvePlanSaveSource } from "./planSaveSource";
 
 describe("담아가기 중간 단계 이벤트 (2026-11-27)", () => {
   it("새 이벤트 이름이 서버 허용 목록(FEATURE_EVENT_NAMES)에 있다", () => {
@@ -42,7 +43,7 @@ describe("담아가기 시트 닫힘 · 출처별 퍼널 (2026-11-28)", () => {
       { event: "plan_copy_click", source: "itinerary", today: "1", last7d: "4" },
       { event: "lodging_click", source: "x", today: "9", last7d: "9" },
     ]);
-    expect(rows).toEqual([
+    expect(rows).toMatchObject([
       { event: "plan_copy_click", source: "itinerary", today: 1, last7d: 4 },
       { event: "plan_copy_click", source: "trip_post", today: 1, last7d: 3 },
       { event: "plan_copy_click", source: "unknown", today: 0, last7d: 1 },
@@ -60,7 +61,7 @@ describe("제휴 클릭 surface 집계 (2026-11-28)", () => {
   ];
   it("surface null 은 unknown 으로 매핑하고 기존 필드를 유지한다", () => {
     const { rows } = buildAffiliateClickRows(raw);
-    expect(rows[1]).toEqual({ event: "esim_click", provider: "yesim", surface: "unknown", today: 0, last7d: 1 });
+    expect(rows[1]).toMatchObject({ event: "esim_click", provider: "yesim", surface: "unknown", today: 0, last7d: 1 });
     expect(rows[0].provider).toBe("airalo");
   });
   it("bySurface 합계는 rows 전체 합계와 같다", () => {
@@ -109,7 +110,7 @@ describe("제휴 클릭 지역별 합계 byRegion (2026-11-29)", () => {
       { region: "unknown", today: "0", last7d: "1" },
       { region: "오사카", today: "0", last7d: "5" },
     ]);
-    expect(out).toEqual([
+    expect(out).toMatchObject([
       { region: "오사카", today: 0, last7d: 5 },
       { region: "도쿄", today: 1, last7d: 2 },
       { region: "unknown", today: 0, last7d: 2 },
@@ -158,5 +159,51 @@ describe("관리자 기능 사용 표 라벨 (2026-12-01)", () => {
       expect(FEATURE_EVENT_LABELS[name], name).toBeTruthy();
       expect(FEATURE_EVENT_LABELS[name], name).not.toBe(name);
     }
+  });
+});
+
+describe("고유 세션 집계 · plan_save source (2026-12-05)", () => {
+  it("rows·bySurface 변환이 sessionsToday/sessions7d 를 숫자로 싣고 기존 필드를 유지한다", () => {
+    const { rows } = buildAffiliateClickRows([
+      { event: "lodging_click", provider: "trip", surface: "course", today: "9", last7d: "15", sessionsToday: "1", sessions7d: "2" },
+      { event: "esim_click", provider: "x", surface: null, today: 0, last7d: 1 },
+    ]);
+    expect(rows[0]).toMatchObject({ today: 9, last7d: 15, sessionsToday: 1, sessions7d: 2 });
+    expect(rows[1]).toMatchObject({ surface: "unknown", sessionsToday: 0, sessions7d: 0 });
+  });
+  it("byRegion 은 세션 수를 합치되 클릭 수를 넘지 않는다", () => {
+    const out = buildAffiliateByRegion([
+      { region: "오사카", today: "9", last7d: "15", sessionsToday: "1", sessions7d: "2" },
+      { region: null, today: 1, last7d: 1, sessionsToday: 1, sessions7d: 1 },
+      { region: "unknown", today: 0, last7d: 1, sessionsToday: 0, sessions7d: 1 },
+    ]);
+    expect(out[0]).toEqual({ region: "오사카", today: 9, last7d: 15, sessionsToday: 1, sessions7d: 2 });
+    for (const r of out) expect(r.sessions7d).toBeLessThanOrEqual(r.last7d);
+    expect(out.find((r) => r.region === "unknown")).toMatchObject({ last7d: 2, sessions7d: 2 });
+  });
+  it("saveFunnelBySource 행에도 세션 수가 실린다", () => {
+    const rows = buildSaveFunnelBySource([{ event: "plan_save", source: "course", today: 1, last7d: 3, sessionsToday: "1", sessions7d: "2" }]);
+    expect(rows[0]).toMatchObject({ sessionsToday: 1, sessions7d: 2 });
+  });
+  it("toSessionCount: null·NaN·음수 → 0", () => {
+    expect(toSessionCount(null)).toBe(0);
+    expect(toSessionCount("x")).toBe(0);
+    expect(toSessionCount("3")).toBe(3);
+  });
+  it("plan_save source 판정: 복사 출처 · 없음/깨짐/만료 → scratch", () => {
+    const now = 1_000_000_000_000;
+    const mk = (source: string, at = now) => JSON.stringify({ source, at });
+    expect(resolvePlanSaveSource(mk("course"), now)).toBe("course");
+    expect(resolvePlanSaveSource(mk("shared"), now)).toBe("shared");
+    expect(resolvePlanSaveSource(mk("trip-post"), now)).toBe("trip-post");
+    expect(resolvePlanSaveSource(null, now)).toBe("scratch");
+    expect(resolvePlanSaveSource("{broken", now)).toBe("scratch");
+    expect(resolvePlanSaveSource(mk("other"), now)).toBe("scratch");
+    expect(resolvePlanSaveSource(mk("course", now - PLAN_ORIGIN_TTL_MS - 1), now)).toBe("scratch");
+  });
+  it("복사 출처 매핑", () => {
+    expect(copyOriginFromPlanCopySource("course")).toBe("course");
+    expect(copyOriginFromPlanCopySource("itinerary")).toBe("shared");
+    expect(copyOriginFromPlanCopySource("trip_post")).toBe("trip-post");
   });
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { consumePlanSaveSource, copyOriginFromPlanCopySource, markPlanOrigin } from "@/lib/planSaveSource";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -1090,6 +1091,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
       return;
     }
     trackFeatureEvent("plan_copy_completed", "planner", copyProps({}, evSource));
+    markPlanOrigin(copyOriginFromPlanCopySource(evSource));
     // 작업지시서 2026-10-19 §1⑤ — copy_plan { region, days, startOffsetDays, undated }
     trackFeatureEvent("copy_plan", "planner", {
       region: sharedData?.region ?? "",
@@ -3331,7 +3333,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
               const planId = overwriteId ? savePlanAs(name, overwriteId) : wasOnDraft ? promoteDraftToPlan(name) : savePlanAs(name);
               setSaveModalOpen(false);
               showToast(overwriteId ? `"${name}" 덮어썼어요` : `"${name}" 저장됨`);
-              trackFeatureEvent("plan_save", "planner", { overwrite: Boolean(overwriteId) });
+              trackFeatureEvent("plan_save", "planner", { overwrite: Boolean(overwriteId), source: consumePlanSaveSource() });
               maybeShowShareNudge();
               if (planId && session?.user) {
                 const plan = useItineraryStore.getState().savedPlans.find((p) => p.id === planId);

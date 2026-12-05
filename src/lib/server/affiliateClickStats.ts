@@ -10,6 +10,9 @@ export interface AffiliateClickRow {
   surface: string;
   today: number;
   last7d: number;
+  /** 고유 세션 수(count distinct session_id) — 같은 사람 반복 클릭 구분용. 숫자만 노출한다. */
+  sessionsToday: number;
+  sessions7d: number;
 }
 
 export interface AffiliateSurfaceTotal {
@@ -18,9 +21,16 @@ export interface AffiliateSurfaceTotal {
   last7d: number;
 }
 
+type Num = string | number | null | undefined;
+/** count(distinct) 결과 → 숫자. 값이 없으면 0. */
+export function toSessionCount(v: Num): number {
+  const n = Number(v ?? 0);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 /** 쿼리 원본 행 → rows(surface null → "unknown") + bySurface 요약. 합계는 rows 와 항상 일치. */
 export function buildAffiliateClickRows(
-  raw: { event: string; provider: string | null; surface: string | null; today: string | number; last7d: string | number }[],
+  raw: { event: string; provider: string | null; surface: string | null; today: string | number; last7d: string | number; sessionsToday?: Num; sessions7d?: Num }[],
 ): { rows: AffiliateClickRow[]; bySurface: AffiliateSurfaceTotal[] } {
   const rows = raw.map((x) => ({
     event: x.event,
@@ -28,6 +38,8 @@ export function buildAffiliateClickRows(
     surface: x.surface ?? "unknown",
     today: Number(x.today),
     last7d: Number(x.last7d),
+    sessionsToday: toSessionCount(x.sessionsToday),
+    sessions7d: toSessionCount(x.sessions7d),
   }));
   const map = new Map<string, AffiliateSurfaceTotal>();
   for (const x of rows) {
@@ -44,6 +56,8 @@ export interface AffiliateRegionTotal {
   region: string;
   today: number;
   last7d: number;
+  sessionsToday: number;
+  sessions7d: number;
 }
 
 /** byRegion 에 남기는 최대 지역 수. */
@@ -51,14 +65,17 @@ export const AFFILIATE_BY_REGION_LIMIT = 12;
 
 /** 쿼리 원본 행 → region(null/빈값 → "unknown") 합산, 7일 많은 순(동률은 오늘 많은 순·이름순) 상위 12개. */
 export function buildAffiliateByRegion(
-  raw: { region: string | null; today: string | number; last7d: string | number }[],
+  raw: { region: string | null; today: string | number; last7d: string | number; sessionsToday?: Num; sessions7d?: Num }[],
 ): AffiliateRegionTotal[] {
   const map = new Map<string, AffiliateRegionTotal>();
   for (const x of raw) {
     const region = x.region || "unknown";
-    const t = map.get(region) ?? { region, today: 0, last7d: 0 };
+    const t = map.get(region) ?? { region, today: 0, last7d: 0, sessionsToday: 0, sessions7d: 0 };
     t.today += Number(x.today);
     t.last7d += Number(x.last7d);
+    // 같은 지역(null/빈값 → unknown)으로 합쳐지는 행끼리는 세션이 겹칠 수 있어 상한만 last7d 로 막는다.
+    t.sessionsToday = Math.min(t.sessionsToday + toSessionCount(x.sessionsToday), t.today);
+    t.sessions7d = Math.min(t.sessions7d + toSessionCount(x.sessions7d), t.last7d);
     map.set(region, t);
   }
   return [...map.values()]
@@ -71,6 +88,9 @@ export interface AffiliateClickStats {
   rows: AffiliateClickRow[];
   today: number;
   last7d: number;
+  /** 전체 고유 세션 수(오늘·7일) — rows 합이 아니라 전체 distinct. 쿼리 실패 시 null. */
+  sessionsToday: number | null;
+  sessions7d: number | null;
   /** 화면(surface) 별 오늘·7일 제휴 클릭 합 — 코스 페이지 vs 계획 화면 비교용. */
   bySurface: AffiliateSurfaceTotal[];
   /** 지역(props.region, 없으면 "unknown") 별 오늘·7일 제휴 클릭 합 — 7일 많은 순 상위 12개. 실패 시 null. */
@@ -80,7 +100,7 @@ export interface AffiliateClickStats {
   /** course_page_cta_click 중 블로그 유입(props.fromBlog) 오늘·7일 클릭 수. */
   courseCtaFromBlog: { today: number; last7d: number };
   /** 저장 흐름 단계별(코스 CTA → 복사 클릭 → 복사 완료 → 계획 저장) 오늘·7일 이벤트 수 — 어디서 막히는지 보는 지표. */
-  saveFunnel: { event: string; today: number; last7d: number }[];
+  saveFunnel: { event: string; today: number; last7d: number; sessionsToday: number; sessions7d: number }[];
   /** 같은 퍼널 이벤트를 props.source(없으면 "unknown") 별로 나눈 오늘·7일 수 — 출처별 이탈 구간 확인용. 실패 시 null. */
   saveFunnelBySource: SaveFunnelSourceRow[] | null;
 }
@@ -90,16 +110,18 @@ export interface SaveFunnelSourceRow {
   source: string;
   today: number;
   last7d: number;
+  sessionsToday: number;
+  sessions7d: number;
 }
 
 /** 쿼리 원본 행 → 퍼널 순서 · 출처 이름순 행(source null → "unknown"). 퍼널 밖 이벤트는 버린다. */
 export function buildSaveFunnelBySource(
-  raw: { event: string; source: string | null; today: string | number; last7d: string | number }[],
+  raw: { event: string; source: string | null; today: string | number; last7d: string | number; sessionsToday?: Num; sessions7d?: Num }[],
 ): SaveFunnelSourceRow[] {
   const order = (e: string) => (SAVE_FUNNEL_EVENTS as readonly string[]).indexOf(e);
   return raw
     .filter((x) => order(x.event) >= 0)
-    .map((x) => ({ event: x.event, source: x.source ?? "unknown", today: Number(x.today), last7d: Number(x.last7d) }))
+    .map((x) => ({ event: x.event, source: x.source ?? "unknown", today: Number(x.today), last7d: Number(x.last7d), sessionsToday: toSessionCount(x.sessionsToday), sessions7d: toSessionCount(x.sessions7d) }))
     .sort((a, b) => order(a.event) - order(b.event) || a.source.localeCompare(b.source));
 }
 
@@ -123,12 +145,14 @@ export const SAVE_FUNNEL_EVENTS = [
 /** /api/health 용 — 읽기 전용 집계 1쿼리. 실패하면 null(health 자체는 막지 않는다). */
 export async function getAffiliateClickStats(): Promise<AffiliateClickStats | null> {
   try {
-    const r = await pool.query<{ event: string; provider: string | null; surface: string | null; today: string; last7d: string }>(
+    const r = await pool.query<{ event: string; provider: string | null; surface: string | null; today: string; last7d: string; sessionsToday: string; sessions7d: string }>(
       `select event,
               coalesce(props->>'provider', 'unknown') as provider,
               coalesce(surface, 'unknown') as surface,
               count(*) filter (where (created_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date) as today,
-              count(*) as last7d
+              count(*) as last7d,
+              count(distinct session_id) filter (where (created_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date) as "sessionsToday",
+              count(distinct session_id) as "sessions7d"
          from feature_events
         where event = any($1) and created_at >= now() - interval '7 days'
         group by 1, 2, 3
@@ -151,10 +175,12 @@ export async function getAffiliateClickStats(): Promise<AffiliateClickStats | nu
         where event = 'course_page_cta_click' and props->>'fromBlog' = 'true' and created_at >= now() - interval '7 days'`,
     );
     const courseCtaFromBlog = { today: Number(b.rows[0]?.today ?? 0), last7d: Number(b.rows[0]?.last7d ?? 0) };
-    const f = await pool.query<{ event: string; today: string; last7d: string }>(
+    const f = await pool.query<{ event: string; today: string; last7d: string; sessionsToday: string; sessions7d: string }>(
       `select event,
               count(*) filter (where (created_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date) as today,
-              count(*) as last7d
+              count(*) as last7d,
+              count(distinct session_id) filter (where (created_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date) as "sessionsToday",
+              count(distinct session_id) as "sessions7d"
          from feature_events
         where event = any($1) and created_at >= now() - interval '7 days'
         group by 1`,
@@ -162,15 +188,17 @@ export async function getAffiliateClickStats(): Promise<AffiliateClickStats | nu
     );
     const saveFunnel = SAVE_FUNNEL_EVENTS.map((event) => {
       const x = f.rows.find((r2) => r2.event === event);
-      return { event, today: Number(x?.today ?? 0), last7d: Number(x?.last7d ?? 0) };
+      return { event, today: Number(x?.today ?? 0), last7d: Number(x?.last7d ?? 0), sessionsToday: toSessionCount(x?.sessionsToday), sessions7d: toSessionCount(x?.sessions7d) };
     });
     let saveFunnelBySource: SaveFunnelSourceRow[] | null = null;
     try {
-      const s = await pool.query<{ event: string; source: string | null; today: string; last7d: string }>(
+      const s = await pool.query<{ event: string; source: string | null; today: string; last7d: string; sessionsToday: string; sessions7d: string }>(
         `select event,
                 coalesce(props->>'source', 'unknown') as source,
                 count(*) filter (where (created_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date) as today,
-                count(*) as last7d
+                count(*) as last7d,
+                count(distinct session_id) filter (where (created_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date) as "sessionsToday",
+                count(distinct session_id) as "sessions7d"
            from feature_events
           where event = any($1) and created_at >= now() - interval '7 days'
           group by 1, 2`,
@@ -182,10 +210,12 @@ export async function getAffiliateClickStats(): Promise<AffiliateClickStats | nu
     }
     let byRegion: AffiliateRegionTotal[] | null = null;
     try {
-      const g = await pool.query<{ region: string | null; today: string; last7d: string }>(
+      const g = await pool.query<{ region: string | null; today: string; last7d: string; sessionsToday: string; sessions7d: string }>(
         `select coalesce(props->>'region', 'unknown') as region,
                 count(*) filter (where (created_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date) as today,
-                count(*) as last7d
+                count(*) as last7d,
+                count(distinct session_id) filter (where (created_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date) as "sessionsToday",
+                count(distinct session_id) as "sessions7d"
            from feature_events
           where event = any($1) and created_at >= now() - interval '7 days'
           group by 1`,
@@ -195,9 +225,24 @@ export async function getAffiliateClickStats(): Promise<AffiliateClickStats | nu
     } catch (err) {
       console.error("[affiliateClickStats] byRegion failed:", err);
     }
+    let sessionsToday: number | null = null;
+    let sessions7d: number | null = null;
+    try {
+      const t = await pool.query<{ sessionsToday: string; sessions7d: string }>(
+        `select count(distinct session_id) filter (where (created_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date) as "sessionsToday",
+                count(distinct session_id) as "sessions7d"
+           from feature_events
+          where event = any($1) and created_at >= now() - interval '7 days'`,
+        [[...AFFILIATE_CLICK_EVENTS]],
+      );
+      sessionsToday = toSessionCount(t.rows[0]?.sessionsToday);
+      sessions7d = toSessionCount(t.rows[0]?.sessions7d);
+    } catch (err) {
+      console.error("[affiliateClickStats] sessions failed:", err);
+    }
     const courseCta = c.rows.map((x) => ({ placement: x.placement ?? "top", today: Number(x.today), last7d: Number(x.last7d) }));
     const { rows, bySurface } = buildAffiliateClickRows(r.rows);
-    return { rows, bySurface, byRegion, today: rows.reduce((s, x) => s + x.today, 0), last7d: rows.reduce((s, x) => s + x.last7d, 0), courseCta, courseCtaFromBlog, saveFunnel, saveFunnelBySource };
+    return { rows, bySurface, byRegion, sessionsToday, sessions7d, today: rows.reduce((s, x) => s + x.today, 0), last7d: rows.reduce((s, x) => s + x.last7d, 0), courseCta, courseCtaFromBlog, saveFunnel, saveFunnelBySource };
   } catch (err) {
     console.error("[affiliateClickStats] failed:", err);
     return null;
