@@ -257,6 +257,7 @@ describe("warmErrorLabel", () => {
   it("한도(pacing)로 후보 0개면 '워밍 몫 소진(pacing)', 그 외엔 원래 메시지", () => {
     expect(warmErrorLabel("transient API failure while building course for 도쿄 (0 spots)", { transient: true, spotCount: 0, throttled: true })).toBe(WARM_PACING_LABEL);
     expect(WARM_PACING_LABEL).toContain("pacing");
+    expect(warmErrorLabel("x", { transient: true, spotCount: 0, throttled: true, skus: ["text-enterprise", "photos"] })).toBe(`${WARM_PACING_LABEL}:text-enterprise+photos`);
     expect(warmErrorLabel("transient API failure while building course for 도쿄 (0 spots)", { transient: true, spotCount: 0, throttled: false })).toContain("transient API failure");
     expect(warmErrorLabel("transient API failure x (2 spots)", { transient: true, spotCount: 2, throttled: true })).toContain("transient");
     expect(warmErrorLabel("boom", { transient: false, spotCount: -1, throttled: true })).toBe("boom");
