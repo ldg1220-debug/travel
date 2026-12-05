@@ -190,6 +190,7 @@ export interface AnchorReportRecord {
   mealsPerDay?: number[];
   facilityDays?: boolean[];
   zeroMealDays?: number[];
+  mealGapReasons?: Array<{ day: number; facility: boolean; candidatesWithin3km: number; nearestRestaurantKm: number | null; donorDays: number }>;
 }
 export async function recordAnchorReport(report: AnchorReportRecord): Promise<void> {
   await mergeStatus({ lastAnchorReport: report });

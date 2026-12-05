@@ -103,3 +103,12 @@ export function isSameAliasGroup(a: string, b: string): boolean {
 export function complexOf(name: string) {
   return LANDMARK_COMPLEXES.find((c) => c.names.some((n) => matchesLandmarkName(name, n))) ?? null;
 }
+
+/**
+ * 작업지시서 2026-12-05 — 한글이 없는 이름("Man Mo Temple")이 그 지역 사전 대표 명소(별칭 포함)와 맞으면 사전 한글 이름("만모 사원")을 돌려준다.
+ * 한글이 이미 있거나 사전·지역이 없거나 맞는 명소가 없으면 null — 호출부는 원래 이름을 그대로 쓴다.
+ */
+export function landmarkKoreanName(region: string | undefined, name: string): string | null {
+  if (!region || /[\u3131-\u318e\uac00-\ud7a3]/.test(name)) return null;
+  return REQUIRED_LANDMARK_NAMES[region]?.find((d) => matchesLandmarkName(name, d)) ?? null;
+}

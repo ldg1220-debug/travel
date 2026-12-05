@@ -367,6 +367,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
                 {group.facilityDay ? " · 종일 시설 일정" : ""}
               </span>
             </h2>
+            {group.facilityMeal && <p className="mt-1 text-[12.5px] text-slate-500 dark:text-slate-400">식사는 시설 안 식당 이용</p>}
             <ol className="mt-3 space-y-3">
               {group.spots.map((spot, i) => {
                 const next = group.spots[i + 1];

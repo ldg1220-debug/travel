@@ -426,7 +426,7 @@ export function buildCourseDescription(brief: Pick<CourseBrief, "region" | "days
 }
 
 /** 일자별 스팟 묶음 — spot.day 기준(1일차부터), 비어 있는 날은 건너뛴다. */
-export function groupSpotsByDay(brief: Pick<CourseBrief, "spots" | "dayTotals" | "dayImageUrls">): { day: number; spots: CourseBriefSpot[]; distanceKm: number | null; facilityDay: boolean; imageUrl: string | null }[] {
+export function groupSpotsByDay(brief: Pick<CourseBrief, "spots" | "dayTotals" | "dayImageUrls">): { day: number; spots: CourseBriefSpot[]; distanceKm: number | null; facilityDay: boolean; facilityMeal: boolean; imageUrl: string | null }[] {
   const days = Array.from(new Set(brief.spots.map((s) => s.day))).sort((a, b) => a - b);
   return days.map((day) => {
     const total = brief.dayTotals?.find((t) => t.day === day);
@@ -435,6 +435,7 @@ export function groupSpotsByDay(brief: Pick<CourseBrief, "spots" | "dayTotals" |
       spots: brief.spots.filter((s) => s.day === day).sort((a, b) => a.order - b.order),
       distanceKm: total?.distanceKm ?? null,
       facilityDay: total?.facilityDay === true,
+      facilityMeal: total?.facilityMeal === true,
       imageUrl: brief.dayImageUrls?.[day - 1] ?? null,
     };
   });

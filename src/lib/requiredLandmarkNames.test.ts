@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchesLandmarkName } from "./requiredLandmarkNames";
+import { landmarkKoreanName, matchesLandmarkName } from "./requiredLandmarkNames";
 
 describe("matchesLandmarkName", () => {
   it("전망대·view 가 붙은 본 장소 이름은 일치한다 (타이베이·도쿄 회귀)", () => {
@@ -59,5 +59,17 @@ describe("matchesLandmarkName", () => {
     expect(matchesLandmarkName("오사카 성 정류장", "오사카 성")).toBe(false);
     expect(matchesLandmarkName("신사이바시 역", "신사이바시")).toBe(false);
     expect(matchesLandmarkName("도톤보리 입구", "도톤보리")).toBe(false);
+  });
+});
+
+describe("landmarkKoreanName", () => {
+  it("영문 이름 장소가 사전 명소(별칭)에 맞으면 사전 한글 이름을 돌려준다", () => {
+    expect(landmarkKoreanName("홍콩", "Man Mo Temple")).toBe("만모 사원");
+    expect(landmarkKoreanName("홍콩", "Victoria Peak")).toBeNull();
+  });
+  it("한글이 있는 이름·사전 없는 지역은 null", () => {
+    expect(landmarkKoreanName("홍콩", "만모 사원 (Man Mo Temple)")).toBeNull();
+    expect(landmarkKoreanName("파리", "Man Mo Temple")).toBeNull();
+    expect(landmarkKoreanName(undefined, "Man Mo Temple")).toBeNull();
   });
 });

@@ -4152,6 +4152,26 @@ describe("moveFacilityDayOffLast · 별칭 중복 (작업지시서 2026-12-02 in
     expect(out[0].filter((x) => x.meal)).toHaveLength(1);
   });
 
+  it("ensureDayMeals: 시설 3km 후보 0·옮길 식당 0 — 풀에서 시설에 가장 가까운 식당이 15km 이내면 넣는다", async () => {
+    const park = stop("oc", 22.2467, 114.1757, { name: "홍콩해양공원", category: "amusement_park", reviewCount: 90000 });
+    const diag = { gaps: [], facilityMealDays: [] };
+    const out = await ensureDayMeals([[park]], "홍콩", 8, async () => [
+      place("far", { name: "먼 식당", lat: 22.33, lng: 114.17, category: "restaurant", searchRank: 1 }), // 약 9.3km
+      place("mid", { name: "가까운 식당", lat: 22.30, lng: 114.17, category: "restaurant", searchRank: 0 }), // 약 5.9km
+    ], diag);
+    expect(out[0].filter((x) => x.meal).map((x) => x.name)).toEqual(["가까운 식당"]);
+    expect(diag.gaps).toEqual([]);
+  });
+
+  it("ensureDayMeals: 풀 식당도 15km 밖인 시설 날 — 이유(숫자)를 남기고 '시설 안 식사'로 표시한다", async () => {
+    const park = stop("oc", 22.2467, 114.1757, { name: "홍콩해양공원", category: "amusement_park", reviewCount: 90000 });
+    const diag: { gaps: unknown[]; facilityMealDays: number[] } = { gaps: [], facilityMealDays: [] };
+    const out = await ensureDayMeals([[park]], "홍콩", 8, async () => [place("far", { name: "먼 식당", lat: 22.6, lng: 114.17, category: "restaurant", searchRank: 0 })], diag as never);
+    expect(out[0]).toHaveLength(1);
+    expect(diag.facilityMealDays).toEqual([1]);
+    expect(diag.gaps).toEqual([{ day: 1, facility: true, candidatesWithin3km: 0, nearestRestaurantKm: 39.3, donorDays: 0 }]);
+  });
+
   it("zeroMealDayIndexes: 종일시설 아닌 날의 0식만 센다", () => {
     expect(zeroMealDayIndexes([1, 0, 0, 2], [false, false, true, false])).toEqual([1]);
     expect(zeroMealDayIndexes([1, 1], [false, false])).toEqual([]);

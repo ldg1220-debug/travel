@@ -1,5 +1,6 @@
 import { pool } from "./db";
 import { formatKoreanDisplay, knownKoreanName, needsKoreanName, stripNameTail } from "@/lib/placeDisplayName";
+import { landmarkKoreanName } from "@/lib/requiredLandmarkNames";
 import { isLiveGooglePlaceId } from "./courseBrief";
 import type { CourseBriefSpot } from "./courseBrief";
 
@@ -88,28 +89,30 @@ export async function resolveKoreanNames(items: NameItem[]): Promise<Map<string,
 }
 
 /** 이름만 바꾼 스팟 사본 — 바뀌면 원문을 originalName 에 둔다(이미 있으면 유지). 한글 표기(ko)가 없으면 꼬리 정리만. */
-export function displaySpot<S extends Pick<CourseBriefSpot, "name" | "originalName">>(spot: S, ko: string | undefined): S {
+export function displaySpot<S extends Pick<CourseBriefSpot, "name" | "originalName">>(spot: S, ko: string | undefined, region?: string): S {
   const stripped = stripNameTail(spot.name);
-  const name = formatKoreanDisplay(ko, stripped);
+  // 사전 대표 명소가 한글 없는 이름의 장소("Man Mo Temple")로 잡혔으면 사전 한글 이름을 쓴다(placeId·좌표는 그대로, 2026-12-05).
+  const formatted = formatKoreanDisplay(ko, stripped);
+  const name = landmarkKoreanName(region, formatted) ?? formatted;
   if (name === spot.name) return spot;
   return { ...spot, name, originalName: spot.originalName ?? spot.name };
 }
 
 /** 코스 브리프의 스팟 이름을 표시용으로 바꾼다(캐시 원본은 그대로). */
-export async function applyDisplayNames<T extends { spots: CourseBriefSpot[] }>(brief: T): Promise<T> {
+export async function applyDisplayNames<T extends { spots: CourseBriefSpot[]; region?: string }>(brief: T): Promise<T> {
   const items = brief.spots.map((s) => ({ placeId: s.placeId ?? "", name: stripNameTail(s.name) }));
   const ko = await resolveKoreanNames(items);
-  return { ...brief, spots: brief.spots.map((s) => displaySpot(s, s.placeId ? ko.get(s.placeId) : undefined)) };
+  return { ...brief, spots: brief.spots.map((s) => displaySpot(s, s.placeId ? ko.get(s.placeId) : undefined, brief.region)) };
 }
 
 /**
  * 생성 없이 읽기만 하는 표시 이름 — 저장된 한글 표기(place_display_names)가 있으면 병기하고, 없으면 꼬리 정리만 한다.
  * LLM·Google 호출과 저장(insert)이 없다(작업지시서 2026-11-28 course-open 표시 이름).
  */
-export async function applyDisplayNamesReadOnly<T extends { spots: CourseBriefSpot[] }>(brief: T): Promise<T> {
+export async function applyDisplayNamesReadOnly<T extends { spots: CourseBriefSpot[]; region?: string }>(brief: T): Promise<T> {
   const ids = [...new Set(brief.spots.filter((s) => s.placeId && isLiveGooglePlaceId(s.placeId) && needsKoreanName(stripNameTail(s.name))).map((s) => s.placeId as string))];
   const saved = await loadSaved(ids);
-  return { ...brief, spots: brief.spots.map((s) => displaySpot(s, s.placeId ? saved.get(s.placeId) : undefined)) };
+  return { ...brief, spots: brief.spots.map((s) => displaySpot(s, s.placeId ? saved.get(s.placeId) : undefined, brief.region)) };
 }
 
 /**

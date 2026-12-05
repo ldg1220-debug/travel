@@ -66,7 +66,7 @@ export async function fetchConfirmedCoursePages(): Promise<ConfirmedCoursePage[]
     }
     const ko = await resolveKoreanNames([...repCandidates.values()].flat().map((s) => ({ placeId: s.placeId ?? "", name: s.name })));
     for (const [page, cands] of repCandidates) {
-      page.info!.reps = cands.map((c) => displaySpot(c, c.placeId ? ko.get(c.placeId) : undefined).name).filter(hasHangul).slice(0, 2);
+      page.info!.reps = cands.map((c) => displaySpot(c, c.placeId ? ko.get(c.placeId) : undefined, page.region).name).filter(hasHangul).slice(0, 2);
     }
     // 버전과 무관한 기록(courseSitemapKey) — 캐시 버전이 올라가 위 목록이 비어도 사이트맵에서 빠지지 않는다.
     // 같은 (지역, 일수)는 더 최근 시각을 쓴다. 작업지시서 2026-10-08 "#300 검증" §3①.
