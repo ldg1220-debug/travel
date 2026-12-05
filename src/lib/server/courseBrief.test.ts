@@ -53,6 +53,7 @@ import {
   isTransitImplausible,
   dedupeByProximity,
   dedupeSamePlaceByDictionary,
+  dedupeFinalDayGroupsByDictionary,
   moveFacilityDayOffLast,
   dedupeInFlight,
   excludeOutlierSpots,
@@ -4003,6 +4004,42 @@ describe("dedupeSamePlaceByDictionary — 같은 장소 별칭·단지 안 건�
   });
   it("신세카이 시장 + 쓰텐카쿠 전망대 → 둘 다 유지", () => {
     expect(dedupeSamePlaceByDictionary([p("신세카이 시장", 34.6524, 135.5063), p("쓰텐카쿠 전망대", 34.6537, 135.5063)])).toHaveLength(2);
+  });
+});
+
+describe("dedupeFinalDayGroupsByDictionary — 부분 지점·단지 경내 (작업지시서 2026-12-05)", () => {
+  const p = (name: string, lat: number, lng: number, category = "tourist_attraction") => ({ name, lat, lng, category });
+  const names = (g: { name: string }[][]) => g.map((d) => d.map((x) => x.name));
+
+  it("왓 아룬(괄호 별칭 표기) + 왓아룬 조망 골목 → 골목 제거, 왓 포 유지", () => {
+    const r = dedupeFinalDayGroupsByDictionary(
+      [[p("아룬 사원(왓 아룬)", 13.74386, 100.48844), p("롱롯", 13.744, 100.49), p("왓아룬 조망 골목(골목뷰)", 13.74523, 100.49154), p("왓 포", 13.7465, 100.493)]],
+      "방콕",
+    );
+    expect(names(r)).toEqual([["아룬 사원(왓 아룬)", "롱롯", "왓 포"]]);
+  });
+  it("본 사원이 코스에 없으면 조망 골목은 그대로 둔다", () => {
+    const r = dedupeFinalDayGroupsByDictionary([[p("왓아룬 조망 골목", 13.74523, 100.49154), p("왓 포", 13.7465, 100.493)]], "방콕");
+    expect(names(r)).toEqual([["왓아룬 조망 골목", "왓 포"]]);
+  });
+  it("다른 날의 왓 아룬 때문에도 조망 골목 제거(코스 전체)", () => {
+    const r = dedupeFinalDayGroupsByDictionary([[p("왓 아룬", 13.74386, 100.48844)], [p("왓아룬 조망 골목", 13.74523, 100.49154), p("왓 포", 13.7465, 100.493)]], "방콕");
+    expect(names(r)).toEqual([["왓 아룬"], ["왓 포"]]);
+  });
+  it("방콕 왕궁 + 170m 보롬피만 궁전(관광지) → 궁전 제거, 근처 식당 유지", () => {
+    const r = dedupeFinalDayGroupsByDictionary([[p("방콕 왕궁", 13.74985, 100.49157), p("보롬피만 궁전", 13.75045, 100.49305), p("근처 식당", 13.7502, 100.4925, "restaurant")]], "방콕");
+    expect(names(r)).toEqual([["방콕 왕궁", "근처 식당"]]);
+  });
+  it("하루가 통째로 비는 제거는 하지 않는다", () => {
+    const r = dedupeFinalDayGroupsByDictionary([[p("방콕 왕궁", 13.74985, 100.49157)], [p("왓아룬 조망 골목", 13.74523, 100.49154)], [p("왓 아룬", 13.74386, 100.48844)]], "방콕");
+    expect(names(r)).toEqual([["방콕 왕궁"], ["왓아룬 조망 골목"], ["왓 아룬"]]);
+  });
+});
+
+describe("cleanDisplayName — 해외 지역 꼬리 (작업지시서 2026-12-05)", () => {
+  it("끝의 ' - 다낭' 제거, 국내·일반 하이픈은 유지", () => {
+    expect(cleanDisplayName("3D 아트 인 파래다이스 뮤지엄 - 다낭")).toBe("3D 아트 인 파래다이스 뮤지엄");
+    expect(cleanDisplayName("카페 - 나무")).toBe("카페 - 나무");
   });
 });
 

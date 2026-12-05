@@ -40,7 +40,7 @@ import {
   type TravelRadius,
 } from "@/lib/server/courseRecommend";
 import { liveCategoryBucket } from "@/lib/liveCategoryBucket";
-import { LANDMARK_ALIASES, aliasCanonical, complexOf, isCanonicalAliasName, isSameAliasGroup, matchesLandmarkName } from "@/lib/requiredLandmarkNames";
+import { LANDMARK_ALIASES, aliasCanonical, complexOf, isCanonicalAliasName, isPartOfLandmark, isSameAliasGroup, matchesLandmarkName } from "@/lib/requiredLandmarkNames";
 import { isCourseBriefThin } from "@/lib/coursePages";
 import { courseSpotCategory } from "./courseSpotCategory";
 import { DOMESTIC_LOCALITY_NAMES, OVERSEAS_LOCALITY_NAMES, resolveRegionAlias, styleForRegion, type RegionStyle } from "@/lib/discoverData";
@@ -1818,6 +1818,24 @@ export function dedupeSamePlaceByDictionary<T extends GeoPoint & { name: string;
 }
 
 /**
+ * 작업지시서 2026-12-05 — 날 단위로 나뉜 최종 코스에 사전 기준 중복을 한 번 더 건다(앵커 보강·식사 보장·재배치 뒤에 들어온 스팟까지).
+ * ① 사전 대표 명소 본 장소가 코스에 있으면 그 "부분 지점"(왓아룬 조망 골목 등)을 뺀다 ② 별칭 묶음·단지 경내 건물(보롬피만 궁전)을 뺀다(dedupeSamePlaceByDictionary).
+ * 하루가 통째로 비게 되는 제거는 하지 않는다. 새 후보 조회는 없다 — 빈 자리는 호출부의 기존 채우기 단계가 메운다.
+ */
+export function dedupeFinalDayGroupsByDictionary<T extends GeoPoint & { name?: string; category: string }>(dayGroups: T[][], region: string): T[][] {
+  const named = dayGroups.map((g) => g.filter((s): s is T & { name: string } => typeof s.name === "string"));
+  const flat = named.flat();
+  const keep = new Set<T>(dedupeSamePlaceByDictionary(flat));
+  const dict = REQUIRED_LANDMARK_NAMES[region] ?? [];
+  const presentLandmarks = dict.filter((d) => flat.some((s) => matchesLandmarkName(s.name, d)));
+  const isPart = (s: T & { name: string }) => presentLandmarks.some((d) => isPartOfLandmark(s.name, d));
+  return dayGroups.map((g) => {
+    const kept = g.filter((s) => typeof s.name !== "string" || (keep.has(s) && !isPart(s as T & { name: string })));
+    return kept.length > 0 ? kept : g;
+  });
+}
+
+/**
  * 이름은 달라도 좌표상 사실상 같은 장소를 걸러낸다 — 작업지시서
  * 2026-09-06 "일자 배분" §4-2: dedupeWithinList/dedupeCrossDay는 이름
  * 겹침이 있어야만 중복으로 보는데, "하루카스 300"(전망대)과 "아베노
@@ -2401,8 +2419,14 @@ export async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (i
 // 작업지시서 2026-10-30 §2⑤ — 종단 접두어: "대한불교조계종 석굴암" · "대한불교조계종 제11교구 본사 불국사" · "대한불교조계종 (제11교구 본사) 불국사" · "대한불교천태종 …" 모두 떼면 장소 이름만 남는다.
 const ORDER_PREFIX = /^\s*(?:대한불교\s?[가-힣]{1,4}종|한국불교\s?[가-힣]{1,4}종)\s*(?:\(?\s*제\s*\d+\s*교구\s*(?:본사|말사)\s*\)?\s*)?/;
 export function cleanDisplayName(name: string): string {
-  const stripped = stripKeywordStuffing(name.replace(ORDER_PREFIX, "").trim());
+  const stripped = stripOverseasRegionTail(stripKeywordStuffing(name.replace(ORDER_PREFIX, "").trim()));
   return stripped || name;
+}
+
+/** 작업지시서 2026-12-05 — 끝의 " - {해외 지역명}" 꼬리("3D 아트 인 파래다이스 뮤지엄 - 다낭")를 뗀다. 해외 지역명일 때만, 앞부분이 남을 때만. */
+export function stripOverseasRegionTail(name: string): string {
+  const m = name.match(/^(.*\S)\s+[-–—]\s+(\S+)\s*$/);
+  return m && OVERSEAS_LOCALITY_NAMES.has(m[2]) ? m[1] : name;
 }
 
 // 작업지시서 2026-10-13 Search Console "리뷰 스니펫" §4 — 검색어를 이어 붙인 상호명("경주 용황 광 옛날통닭 치킨 맥주 호프 저녁 야식")이
@@ -4951,7 +4975,8 @@ export async function buildBrief(
   // 하루 단위로 순서를 다시 계산한다(평점 있는 스팟을 1번으로 두는 선호(§3-b)는 최적 길이와 거의 같을 때만 반영).
   // 작업지시서 2026-10-21 "#333 검증" §3 — 하루 카페 최대 1을 재배치·앵커·보충이 끝난 뒤 한 번 더 건다(앞선 캡 뒤에 다른 날 카페가 옮겨 와 같은 날 카페가 둘이 된다: 칭다오 2일차).
   landmarkTrace.stage("anchored", anchoredDayGroups.flat().map((x) => x.name ?? ""));
-  let capped = capDayRules(markNightViewStops(anchoredDayGroups, region), minViable);
+  // 작업지시서 2026-12-05 — 앵커 보강 뒤 부분 지점(왓아룬 조망 골목)·단지 경내 건물(보롬피만 궁전)을 먼저 걸러, 아래 채우기 단계(최소 랜드마크·식사)가 빈 자리를 메우게 한다.
+  let capped = dedupeFinalDayGroupsByDictionary(capDayRules(markNightViewStops(anchoredDayGroups, region), minViable), region);
   landmarkTrace.stage("day-rules(dedupe·compactness·composition)", capped.flat().map((x) => x.name ?? ""), "dedupe|compactness|composition");
   if (indexedCourse) {
     // 색인 코스 마무리 — 대표 명소 최소 보장(도시형) → 하루 식사 최소 1. 라우팅 전 마지막 단계다.
@@ -4970,6 +4995,7 @@ export async function buildBrief(
       fetchAreaCandidates(region, center, ((scope === "domestic" ? spreadKm : 8) * 1000) / 2, kind, onCandidateFetchFailure),
     );
   }
+  capped = dedupeFinalDayGroupsByDictionary(capped, region); // 채우기 단계가 들인 스팟까지 마지막으로 한 번 더
   const finalDayGroups = orderDaysWithLog(`${scope}/${region}`, markNightViewStops(indexedCourse ? moveFacilityDayOffLast(capped) : capped, region), (s) => hasRatingHint(scope, region, s));
   console.log(`[courseBrief] path=composed ${scope}/${region} counts=${counts(finalDayGroups)}`);
   await annotateLandmarkRanks(scope, region, finalDayGroups, onCandidateFetchFailure);
@@ -5003,6 +5029,7 @@ export async function buildBrief(
         region,
       );
     }
+    rebalanced = dedupeFinalDayGroupsByDictionary(rebalanced, region); // 라우팅 뒤 재배치·식사 보강으로 들어온 스팟까지(2026-12-05)
     // 구성이 바뀐 날만 순서를 다시 계산한다(같은 구성의 날은 이미 라우팅된 순서 그대로 — 재라우팅 방지).
     const sameMembers = (a: FinalStop[], b: FinalStop[]) => a.length === b.length && a.every((s) => b.some((o) => o.id === s.id));
     if (scope === "domestic" && isStrictSpanRegion(region)) logDaySpan(region, rebalanced, spreadKm);
