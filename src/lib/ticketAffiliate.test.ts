@@ -18,6 +18,14 @@ describe("ticketAffiliate", () => {
     expect(hasTicketLink({ category: "음식점", name: "이치란" })).toBe(false);
     expect(hasTicketLink({ category: "공원", name: "오호리 공원" })).toBe(false);
   });
+  it("부분 지점(조망·골목·입구)은 본 사원 이름이 들어 있어도 링크 제외, 본 사원은 유지 (2026-12-05)", () => {
+    const t = (name: string) => hasTicketLink({ category: "관광지", name }, "방콕");
+    expect(t("왓아룬 조망 골목(골목뷰)")).toBe(false);
+    expect(t("왓 포 동쪽 입구")).toBe(false);
+    expect(t("아룬 사원(왓 아룬)")).toBe(true);
+    expect(t("왓 포")).toBe(true);
+    expect(plannerTicketLinkUrl({ category: "관광지", name: "왓아룬 조망 골목(골목뷰)" }, "방콕", env)).toBeNull();
+  });
   it("해외 코스는 대표 유료 명소·박물원·호핑/크루즈도 대상", () => {
     const t = (name: string, region: string, category = "관광지") => hasTicketLink({ category, name }, region);
     expect(t("방콕 왕궁", "방콕")).toBe(true);

@@ -31,6 +31,23 @@ const compactLandmark = (s: string) => s.toLowerCase().replace(/\s+/g, "");
 /** 사전 이름 뒤·앞에 입구·조망 같은 부분 지점 표현이 붙은 이름("왓 포 동쪽 입구", "왓아룬 조망 골목") — 본 장소가 아니다. */
 const PART_ONLY_SUFFIX = /입구|출구|조망|골목|\bgate\b|\bentrance\b|주차|매표|정류장|정거장|^역(?!사)/i;
 
+/** 이름 자체가 입구·출구·조망·골목 같은 부분 지점 표현을 담고 있으면 true — 입장권 링크 제외 판정(ticketAffiliate)에 쓴다. */
+export function isPartOnlyName(name: string): boolean {
+  return PART_ONLY_SUFFIX.test(compactLandmark(name));
+}
+
+/**
+ * 작업지시서 2026-12-05 — 이름이 사전 명소(또는 별칭)를 포함하되 입구·조망 골목 같은 부분 지점 표현이 붙은 이름이면 true.
+ * ("왓아룬 조망 골목(골목뷰)" ↔ "왓 아룬"). 본 장소(matchesLandmarkName)와 정확히 반대 쪽 판정이다.
+ */
+export function isPartOfLandmark(name: string, dictName: string): boolean {
+  const c = compactLandmark(name);
+  return [dictName, ...(LANDMARK_ALIASES[dictName] ?? [])].some((n) => {
+    const d = compactLandmark(n);
+    return c.includes(d) && PART_ONLY_SUFFIX.test(c.replace(d, ""));
+  });
+}
+
 /** 이름이 사전 이름을 포함하되(공백·대소문자 무시) 입구·조망 골목 같은 부분 지점이 아니면 true. */
 export function matchesLandmarkName(name: string, dictName: string): boolean {
   return matchesLandmarkNameDirect(name, dictName) || (LANDMARK_ALIASES[dictName] ?? []).some((a) => matchesLandmarkNameDirect(name, a));
