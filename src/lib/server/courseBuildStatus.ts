@@ -172,7 +172,7 @@ export async function recordRebuildEvent(event: RebuildEvent, now = new Date()):
 }
 
 /** 워밍 크론 실행 결과를 상태 행에 합친다. */
-/** 워밍 호출 출처 — Vercel 크론(05:00 UTC, UA `vercel-cron/…`) · GitHub Actions(17:00 UTC, `X-Warm-Source: gh-actions`) · 그 밖의 수동 호출. */
+/** 워밍 호출 출처 — Vercel 크론(08:00 UTC = 17:00 KST, UA `vercel-cron/…`) · gh-actions(과거 GitHub Actions 워밍, 폐지됨 — 옛 기록용) · 그 밖의 수동 호출. */
 export type WarmSource = "vercel-cron" | "gh-actions" | "manual";
 export function warmSourceFrom(userAgent: string | null | undefined, warmSourceHeader: string | null | undefined): WarmSource {
   if (/^vercel-cron\//i.test(userAgent ?? "")) return "vercel-cron";
@@ -265,7 +265,7 @@ export interface CourseBuildHealth {
   lastRebuildOkAt: string | null;
   lastWarmAt: string | null;
   lastWarmResult: string | null;
-  /** 마지막 워밍을 부른 쪽 — "vercel-cron"(05:00 UTC) · "gh-actions"(17:00 UTC) · "manual". */
+  /** 마지막 워밍을 부른 쪽 — "vercel-cron"(08:00 UTC) · "gh-actions"(과거·폐지) · "manual". */
   lastWarmSource: WarmSource | null;
   lastAnchorReport: AnchorReportRecord | null;
   /** 오늘(태평양 시간) 직전 버전을 내보낸 요청 수. */

@@ -64,6 +64,7 @@ const WARM_CONCURRENCY = 3; // 지시서 §A-3 권장값
 const WARM_DAILY_MAX_DEFAULT = 12; // 2026-10-23 "#338 검증" §2② — 2 → 10. 사이트맵 코스 절반이 비어 있어 하루 2지역으로는 줄지 않았다(워밍 몫 = 오늘 상한의 50% 안에서만 돈다)
 // 캐시 TTL 26시간, 크론은 하루 1회(24h 간격) — 22h 기준이면 크론 직후 2시간 뒤에 생긴 캐시가 건너뛰어져 만료→missing 이 반복됐다(#357 A안, 동근님 승인).
 // 2시간 미만으로 막 갱신된 것만 건너뛰고 나머지는 매 크론 갱신한다.
+// 2026-12-07: 크론이 구글 하루 몫 리셋 직후(08:00 UTC = 17:00 KST) 실행이라 워밍이 그날 몫을 먼저 쓴다(예전 05:00 UTC 는 몫이 거의 소진된 뒤라 pacing 실패 반복).
 const WARM_MIN_AGE_MS = 2 * 60 * 60 * 1000;
 function warmDailyMax(): number {
   const n = Number(process.env.WARM_DAILY_MAX);
