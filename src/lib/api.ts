@@ -1524,6 +1524,8 @@ export async function setUserBanned(userId: number, isBanned: boolean): Promise<
 
 export interface AdminStats {
   core: import("@/lib/server/adminCoreMetrics").AdminCoreMetrics | null;
+  /** 못 불러온 핵심 지표 조각("이름: 짧은 오류"). */
+  coreErrors?: string[];
   totalUsers: number;
   newUsers: { today: number; last7: number; last30: number };
   activeUsers: { last1: number; last7: number; last30: number };

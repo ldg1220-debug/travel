@@ -126,7 +126,8 @@ function spanNote(windowDays: number, recordedDays: number): string {
   return recordedDays > 0 && recordedDays < windowDays ? ` (${recordedDays}일치)` : "";
 }
 
-function SummaryTile({ title, desc, s, sub }: { title: string; desc: string; s: NonNullable<AdminStats["core"]>["summary"]["humanVisits"]; sub?: string }) {
+function SummaryTile({ title, desc, s, sub }: { title: string; desc: string; s: NonNullable<NonNullable<AdminStats["core"]>["summary"]["humanVisits"]>| null; sub?: string }) {
+  if (!s) return <FailedTile title={title} />;
   let delta: React.ReactNode;
   if (!s.comparable) delta = <span className="text-slate-500">비교 전</span>;
   else if (s.change == null) delta = <span className="text-slate-500">지난 7일 0</span>;
@@ -142,6 +143,19 @@ function SummaryTile({ title, desc, s, sub }: { title: string; desc: string; s: 
       <p className="mt-1 break-keep text-[12px] leading-snug text-slate-500">{desc}</p>
     </div>
   );
+}
+
+function FailedTile({ title }: { title: string }) {
+  return (
+    <div className="min-w-0 rounded-2xl border border-rose-200 bg-white p-3 dark:border-rose-900 dark:bg-slate-900">
+      <p className="text-[12px] font-medium text-slate-500">{title}</p>
+      <p className="mt-2 text-[13px] font-semibold text-rose-500">불러오기 실패</p>
+    </div>
+  );
+}
+
+function FailedNote() {
+  return <p className="py-1 text-[13px] font-semibold text-rose-500">불러오기 실패</p>;
 }
 
 function RecordingNote({ core }: { core: NonNullable<AdminStats["core"]> }) {
@@ -176,13 +190,14 @@ function Row({ label, cols }: { label: string; cols: (string | number)[] }) {
 }
 
 /** 핵심 지표 — 사람 방문(로봇 제외)·유입 경로·제휴 클릭·저장 퍼널·Google 무료 사용량. */
-function CoreMetricsSection({ core }: { core: NonNullable<AdminStats["core"]> }) {
-  const max = Math.max(1, ...core.humanVisits.trend.map((t) => t.count));
-  const vt = core.humanVisits.visitorTotals;
-  const vStart = core.visitorRecordingStart;
+function CoreMetricsSection({ core, errors }: { core: AdminStats["core"]; errors: string[] }) {
+  const hv = core?.humanVisits ?? null;
+  const max = Math.max(1, ...(hv?.trend ?? []).map((t) => t.count));
+  const vt = hv?.visitorTotals ?? null;
+  const vStart = core?.visitorRecordingStart ?? null;
   const visitorNote = (windowDays: number) => {
     if (!vStart) return "방문자 기록 전";
-    const days = recordedDayCount(vStart, core.humanVisits.trend[core.humanVisits.trend.length - 1].date);
+    const days = hv ? recordedDayCount(vStart, hv.trend[hv.trend.length - 1].date) : 0;
     return days < windowDays ? `방문자 ${days}일치` : "";
   };
 
@@ -190,20 +205,26 @@ function CoreMetricsSection({ core }: { core: NonNullable<AdminStats["core"]> })
     <section>
       <h2 className="mb-2 text-[13px] font-semibold text-slate-500">핵심 지표</h2>
       <p className="-mt-1 mb-2 text-[12px] text-slate-500">최근 7일, 지난 7일과 비교한 숫자예요.</p>
+      {errors.length > 0 && (
+        <p role="alert" className="mb-2 rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-[12px] leading-snug text-rose-600 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+          일부 지표를 못 불러왔어요: {errors.join(" · ")}
+        </p>
+      )}
       <div className="mb-2.5 grid grid-cols-3 gap-2">
-        <SummaryTile title="사람 방문 (7일)" desc="방문 = 탭을 열 때마다 · 방문자 = 같은 사람은 1명. 많을수록 좋음" s={core.summary.humanVisits} sub={vStart ? `방문자 ${core.visitors7.toLocaleString()}` : "방문자 기록 전"} />
-        <SummaryTile title="일정 저장 (7일)" desc="코스를 내 일정으로 담아간 수" s={core.summary.planSaved} />
-        <SummaryTile title="제휴 클릭 (7일)" desc="숙소·eSIM·입장권·항공권 링크 클릭 합계" s={core.summary.affiliate} />
+        <SummaryTile title="사람 방문 (7일)" desc="방문 = 탭을 열 때마다 · 방문자 = 같은 사람은 1명. 많을수록 좋음" s={core?.summary.humanVisits ?? null} sub={core?.visitors7 == null ? undefined : vStart ? `방문자 ${core.visitors7.toLocaleString()}` : "방문자 기록 전"} />
+        <SummaryTile title="일정 저장 (7일)" desc="코스를 내 일정으로 담아간 수" s={core?.summary.planSaved ?? null} />
+        <SummaryTile title="제휴 클릭 (7일)" desc="숙소·eSIM·입장권·항공권 링크 클릭 합계" s={core?.summary.affiliate ?? null} />
       </div>
       <div className="space-y-2.5">
         <CoreCard title="사람 방문 (로봇 제외)" note="방문 = 탭을 열 때마다(하루 1번) · 방문자 = 같은 사람은 1명(같은 브라우저 기준, 로그인하면 기기 달라도 1명). 로봇 제외. 막대는 방문, 진한 막대는 방문자">
+          {!hv || !core ? <FailedNote /> : (<>
           <div className="grid grid-cols-3 gap-2.5">
-            <VisitStatCard label="오늘" visits={core.humanVisits.totals.today} visitors={vStart ? vt.today : null} note={visitorNote(1)} />
-            <VisitStatCard label={`7일${spanNote(7, core.recordedDays)}`} visits={core.humanVisits.totals.last7} visitors={vStart ? vt.last7 : null} note={visitorNote(7)} />
-            <VisitStatCard label={`30일${spanNote(30, core.recordedDays)}`} visits={core.humanVisits.totals.last30} visitors={vStart ? vt.last30 : null} note={visitorNote(30)} />
+            <VisitStatCard label="오늘" visits={hv.totals.today} visitors={vStart && vt ? vt.today : null} note={visitorNote(1)} />
+            <VisitStatCard label={`7일${spanNote(7, core!.recordedDays)}`} visits={hv.totals.last7} visitors={vStart && vt ? vt.last7 : null} note={visitorNote(7)} />
+            <VisitStatCard label={`30일${spanNote(30, core!.recordedDays)}`} visits={hv.totals.last30} visitors={vStart && vt ? vt.last30 : null} note={visitorNote(30)} />
           </div>
           <div className="mt-3 flex h-20 items-end gap-1">
-            {core.humanVisits.trend.map((t) => (
+            {hv.trend.map((t) => (
               <div key={t.date} className="min-w-0 flex-1" title={t.recorded ? `${formatDate(t.date)} · 방문 ${t.count}${t.visitorsRecorded ? ` · 방문자 ${t.visitors}` : ""}` : `${formatDate(t.date)} · 기록 시작 전`}>
                 {t.recorded ? (
                   <div className="relative w-full" style={{ height: `${Math.max(3, (t.count / max) * 80)}px` }}>
@@ -217,22 +238,23 @@ function CoreMetricsSection({ core }: { core: NonNullable<AdminStats["core"]> })
             ))}
           </div>
           <div className="mt-1 flex justify-between text-[10px] text-slate-500">
-            <span>{formatDate(core.humanVisits.trend[0].date)}</span>
-            <span>{formatDate(core.humanVisits.trend[core.humanVisits.trend.length - 1].date)}</span>
+            <span>{formatDate(hv.trend[0].date)}</span>
+            <span>{formatDate(hv.trend[hv.trend.length - 1].date)}</span>
           </div>
           <RecordingNote core={core} />
+          </>)}
         </CoreCard>
 
         <CoreCard title="유입 경로 (사람 방문)" note="어디서 들어왔나 — 검색·블로그 비중이 늘면 노출이 좋아지는 것. 왼쪽 숫자 7일 · 오른쪽 30일">
-          {core.visitSources.map((r) => (
+          {core?.visitSources ? core.visitSources.map((r) => (
             <Row key={r.source} label={SOURCE_LABELS[r.source] ?? r.source} cols={[r.last7, r.last30]} />
-          ))}
+          )) : <FailedNote />}
           <p className="mt-2 border-t border-slate-100 pt-1.5 text-[12px] text-slate-500 dark:border-slate-800">첫 화면 (처음 열린 페이지)</p>
-          {core.visitLandings.map((r) => (
+          {core?.visitLandings ? core.visitLandings.map((r) => (
             <Row key={r.landing} label={LANDING_LABELS[r.landing] ?? r.landing} cols={[r.last7, r.last30]} />
-          ))}
-          <RecordingNote core={core} />
-          {core.recordedDays > 0 && core.recordedDays < 30 && (
+          )) : <FailedNote />}
+          {core && <RecordingNote core={core} />}
+          {core && core.recordedDays > 0 && core.recordedDays < 30 && (
             <p className="text-[12px] text-slate-500">
               7일{spanNote(7, core.recordedDays)} · 30일{spanNote(30, core.recordedDays)}
             </p>
@@ -240,30 +262,30 @@ function CoreMetricsSection({ core }: { core: NonNullable<AdminStats["core"]> })
         </CoreCard>
 
         <CoreCard title="제휴 클릭" note="숙소·eSIM·입장권·항공권 링크를 누른 수 — 수익의 입구(실제 예약은 각 제휴사 화면). 오늘 · 7일 · 30일">
-          {core.affiliate.totals.map((t) => (
+          {!core?.affiliate ? <FailedNote /> : (() => { const affiliate = core.affiliate; return affiliate.totals.map((t) => (
             <details key={t.key} className="border-b border-slate-100 last:border-0 dark:border-slate-800">
               <summary className="cursor-pointer list-none">
                 <Row label={`${AFFILIATE_LABELS[t.key] ?? t.key} ▾`} cols={[t.today, t.last7, t.last30]} />
               </summary>
               <div className="pb-1 pl-3">
-                {core.affiliate.providers.filter((p) => p.key === t.key).length === 0 ? (
+                {affiliate.providers.filter((p) => p.key === t.key).length === 0 ? (
                   <p className="py-1 text-[11px] text-slate-500">클릭 없음</p>
                 ) : (
-                  core.affiliate.providers
+                  affiliate.providers
                     .filter((p) => p.key === t.key)
                     .map((p) => <Row key={p.provider} label={p.provider} cols={[p.today, p.last7, p.last30]} />)
                 )}
               </div>
             </details>
-          ))}
+          )); })()}
         </CoreCard>
 
         {(["last7", "last30"] as const).map((w) => (
-          <CoreCard key={w} title={`코스 → 내 일정 저장 퍼널 (${w === "last7" ? "7일" : "30일"}${spanNote(w === "last7" ? 7 : 30, core.recordedDays)}, 세션 기준)`} note="코스를 보고 내 일정으로 저장하기까지 단계별로 몇 명이 남는지 — %가 낮은 단계가 고칠 곳(앞 단계 대비)">
-            {core.funnel[w].map((st) => (
+          <CoreCard key={w} title={`코스 → 내 일정 저장 퍼널 (${w === "last7" ? "7일" : "30일"}${spanNote(w === "last7" ? 7 : 30, core?.recordedDays ?? 0)}, 세션 기준)`} note="코스를 보고 내 일정으로 저장하기까지 단계별로 몇 명이 남는지 — %가 낮은 단계가 고칠 곳(앞 단계 대비)">
+            {!core?.funnel ? <FailedNote /> : core.funnel[w].map((st) => (
               <Row key={st.key} label={FUNNEL_LABELS[st.key] ?? st.key} cols={[st.sessions, st.percentOfPrev == null ? "–" : `${st.percentOfPrev}%`]} />
             ))}
-            {w === "last30" && (
+            {core?.funnel && w === "last30" && (
               <p className="mt-1.5 text-[12px] text-slate-500">
                 {core.recordingStart ? `첫 단계(코스 페이지 방문)는 ${core.recordingStart}부터 기록돼, 그 전 기간은 %가 실제보다 높게 보일 수 있어요.` : "첫 단계 기록이 아직 없어요."}
               </p>
@@ -271,8 +293,8 @@ function CoreMetricsSection({ core }: { core: NonNullable<AdminStats["core"]> })
           </CoreCard>
         ))}
 
-        <CoreCard title="Google 무료 사용량 (이번 달)" note={`무료 한도 대비 이번 달 사용량 — 80% 넘으면 주의. 다음 리셋 ${core.google.nextResetKst}`}>
-          {core.google.items.map((g) => {
+        <CoreCard title="Google 무료 사용량 (이번 달)" note={`무료 한도 대비 이번 달 사용량 — 80% 넘으면 주의. 다음 리셋 ${core?.google?.nextResetKst ?? "–"}`}>
+          {!core?.google ? <FailedNote /> : core.google.items.map((g) => {
             const pct = g.count == null ? null : Math.round((g.count / g.freeLimit) * 100);
             return (
               <div key={g.sku} className="flex items-center justify-between gap-2 py-1 text-[12.5px]">
@@ -393,7 +415,7 @@ function AdminDashboardContent() {
           <p className="mt-10 text-center text-[13px] text-slate-500">불러오는 중…</p>
         ) : (
           <div className="mt-5 space-y-5">
-            {stats.core && <CoreMetricsSection core={stats.core} />}
+            <CoreMetricsSection core={stats.core} errors={stats.coreErrors ?? []} />
 
             <AnnouncementForm />
 
