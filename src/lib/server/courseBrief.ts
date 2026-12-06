@@ -3,7 +3,7 @@ import { PLACES_CONTENT_TTL_MS, PLACES_LATLNG_TTL_MS } from "@/lib/server/places
 import { currentMapsSource, isBackgroundSource, isMapsBudgetExhausted, isMapsThrottled, reserveMapsOp, runWithMapsRoute, runWithMapsSource } from "@/lib/server/mapsBudget";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
-import { bumpCourseCounter, bumpHumanEntry, type HumanEntry, recordAnchorReport, recordRebuildEvent, recordUserAgent } from "@/lib/server/courseBuildStatus";
+import { bumpCourseCounter, bumpHumanEntry, checkSyncBuildSkip, recordSyncBuildResult, type HumanEntry, recordAnchorReport, recordRebuildEvent, recordUserAgent } from "@/lib/server/courseBuildStatus";
 import { recordDeferredRebuild } from "@/lib/server/courseVisits";
 import { isIndexedCourse } from "@/lib/indexedCourses";
 import type { Place } from "@/lib/types";
@@ -41,7 +41,7 @@ import {
 } from "@/lib/server/courseRecommend";
 import { liveCategoryBucket } from "@/lib/liveCategoryBucket";
 import { LANDMARK_ALIASES, aliasCanonical, complexOf, isCanonicalAliasName, isPartOfLandmark, isSameAliasGroup, matchesLandmarkName } from "@/lib/requiredLandmarkNames";
-import { isCourseBriefThin } from "@/lib/coursePages";
+import { daysToLabel, isCourseBriefThin } from "@/lib/coursePages";
 import { courseSpotCategory } from "./courseSpotCategory";
 import { DOMESTIC_LOCALITY_NAMES, OVERSEAS_LOCALITY_NAMES, resolveRegionAlias, styleForRegion, type RegionStyle } from "@/lib/discoverData";
 import { isDomesticCoordinate } from "@/lib/maps/regionForCoords";
@@ -259,6 +259,17 @@ export class TransientApiFailureError extends Error {
   ) {
     super(`transient API failure while building course for ${region} (${spotCount} spots)`);
     this.name = "TransientApiFailureError";
+  }
+}
+
+/**
+ * 작업지시서 2026-12-06 #611 — 사람 요청 동기 빌드를 쿨다운·하루 몫 상한으로 건너뛴 경우. TransientApiFailureError 의 하위라
+ * API 라우트들은 기존처럼 503/리다이렉트로 답하고, 코스 페이지만 이 타입을 잡아 "preparing"(200, noindex)으로 답한다.
+ */
+export class SyncBuildSkippedError extends TransientApiFailureError {
+  constructor(region: string, public readonly skipReason: "cooldown" | "quota") {
+    super(region, 0);
+    this.name = "SyncBuildSkippedError";
   }
 }
 
@@ -5403,6 +5414,18 @@ export async function getCourseBrief(
     }
   }
   console.log(`[courseBrief] path=cache-miss key=${cacheKey} scope=${scope}`);
+  const syncCourseLabel = `${region}/${daysToLabel(days)}`;
+  const syncVisit = requestSource === "user" ? "human" : requestSource;
+  const isSyncBuild = !options.refresh && !isBackgroundSource(currentMapsSource());
+  // 작업지시서 2026-12-06 #611 — 같은 조합이 최근 동기 빌드에 실패했거나(쿨다운) 오늘 course-sync 몫이 상한을 넘었으면 Google 을 부르지 않고 건너뛴다(워밍 몫을 남긴다).
+  if (isSyncBuild) {
+    const skip = await checkSyncBuildSkip(cacheKey);
+    if (skip) {
+      console.log(`[courseBrief] path=sync-build-skipped key=${cacheKey} reason=${skip}`);
+      await bumpCourseCounter("syncSkipped"); // health courseBuild.syncBuildSkippedToday
+      throw new SyncBuildSkippedError(region, skip);
+    }
+  }
   if (!isBackgroundSource(currentMapsSource())) await bumpCourseCounter("sync"); // 직전 버전이 없어 사용자 요청이 동기로 새 버전을 만든다 — health courseBuild.syncBuildsToday
   if (options.fromBlog && requestSource === "user" && !isBackgroundSource(currentMapsSource())) await bumpCourseCounter("blogLandingSync"); // health courseBuild.blogLandingSyncBuildToday
   // 작업지시서 2026-09-27 "Places API 비용 절감" A-6 — 실패 추적(tracker)과
@@ -5414,6 +5437,17 @@ export async function getCourseBrief(
   // 이 Promise 하나로 모든 동시 대기자에게 동일하게 전달된다.
   // 작업지시서 2026-11-03 "text-pro user 일일 상한 소진" §1① — 사용자 요청이 동기로 만드는 후보 검색은 health todayBySource["user:course-sync"] 로 센다.
   return runWithMapsRoute("course-sync", () => dedupeInFlight(inFlightBriefBuilds, cacheKey, async () => {
+    try {
+      const built = await buildSyncBrief();
+      if (isSyncBuild) await recordSyncBuildResult({ course: syncCourseLabel, cacheKey, visit: syncVisit, ok: true });
+      return built;
+    } catch (err) {
+      if (isSyncBuild) await recordSyncBuildResult({ course: syncCourseLabel, cacheKey, visit: syncVisit, ok: false, reason: err instanceof Error ? err.message : String(err) });
+      throw err;
+    }
+  }));
+
+  async function buildSyncBrief(): Promise<CourseBrief> {
     let hadCandidateFetchFailure = false;
     console.log(`[courseBrief] path=build-start key=${cacheKey}`);
     const { result: brief, stats: poolStats } = await collectPoolStats(() =>
@@ -5428,7 +5462,7 @@ export async function getCourseBrief(
       throw new TransientApiFailureError(region, brief.spots.length);
     }
     return brief;
-  }));
+  }
 }
 
 /**

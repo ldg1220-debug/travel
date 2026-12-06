@@ -12,7 +12,7 @@ import { courseCoverPhoto } from "@/lib/courseCoverPhotos";
 import CourseCover from "@/components/CourseCover";
 import { GoogleAttribution } from "@/components/GoogleAttribution";
 import { applyDisplayNames } from "@/lib/server/placeDisplayNames";
-import { getCourseBrief, peekBrief, resolveScope, UnsupportedRegionError, type CourseBrief, type CourseDays } from "@/lib/server/courseBrief";
+import { getCourseBrief, peekBrief, resolveScope, SyncBuildSkippedError, UnsupportedRegionError, type CourseBrief, type CourseDays } from "@/lib/server/courseBrief";
 import { fetchRelatedTripPosts } from "@/lib/server/coursePageLinks";
 import { CoursePageUnavailableError, judgeCourseBrief, resolveCoursePageRoute } from "@/lib/server/coursePageGate";
 import { fetchConfirmedCoursePages, parentOfRegion, pickRelatedCourseLinks } from "@/lib/server/coursePageIndex";
@@ -184,6 +184,11 @@ const loadCoursePage = cache(async (region: string, daysSegment: string, fromBlo
       brief = await getCourseBrief(route.region, route.days, undefined, { requestSource: visit === "human" ? "user" : visit, userAgent, fromBlog: fromBlog && visit === "human", humanEntry: "page" });
     }
   } catch (err) {
+    // 작업지시서 2026-12-06 #611 — 동기 빌드 쿨다운·하루 몫 상한으로 건너뛴 것: Google 호출 없이 준비 중 화면(200, noindex).
+    if (err instanceof SyncBuildSkippedError) {
+      console.log(`[course-page] path=preparing region=${route.region} days=${route.days} source=${visit} (동기 빌드 건너뜀: ${err.skipReason})`);
+      return { kind: "preparing", region: route.region, days: route.days };
+    }
     console.error(`[course-page] getCourseBrief threw: region=${route.region} days=${route.days}`, err);
     // 지원하지 않는 지역은 존재하지 않는 페이지(영구 404), 그 밖의 예외는 일시적 실패다.
     return { kind: "missing", reason: "brief-threw", permanent: err instanceof UnsupportedRegionError };

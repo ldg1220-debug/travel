@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const queryMock = vi.fn();
 vi.mock("./db", () => ({ pool: { query: (...a: unknown[]) => queryMock(...a) } }));
 
-import { recordHumanOutcome, courseMissingKey, missingReasonCode, humanOutcomeKey, bumpHumanEntry, humanEntryKey, blogLandingCourseKey, recordBlogLandingCourse, bumpCourseCounter, coursePageVisitKey, courseCounterKey, getCourseBuildStatus, getVersionProgress, recordUserAgent, userAgentKey, warmSourceFrom, recordAnchorReport, recordRebuildEvent, recordWarmRun, warmErrorLabel, WARM_PACING_LABEL } from "./courseBuildStatus";
+import { recordHumanOutcome, courseMissingKey, missingReasonCode, humanOutcomeKey, bumpHumanEntry, humanEntryKey, blogLandingCourseKey, recordBlogLandingCourse, bumpCourseCounter, coursePageVisitKey, courseCounterKey, getCourseBuildStatus, getVersionProgress, recordUserAgent, userAgentKey, warmSourceFrom, recordAnchorReport, recordRebuildEvent, recordWarmRun, warmErrorLabel, WARM_PACING_LABEL, SYNC_BUILD_SHARE_OF_DAILY, SYNC_BUILD_FAIL_COOLDOWN_MS, decideSyncBuildSkip, checkSyncBuildSkip, recordSyncBuildResult, aggregateSyncBuilds, syncFailKey } from "./courseBuildStatus";
 
 const NOW = new Date("2026-10-21T12:00:00Z"); // 태평양 10/21
 
@@ -261,5 +261,69 @@ describe("warmErrorLabel", () => {
     expect(warmErrorLabel("transient API failure while building course for 도쿄 (0 spots)", { transient: true, spotCount: 0, throttled: false })).toContain("transient API failure");
     expect(warmErrorLabel("transient API failure x (2 spots)", { transient: true, spotCount: 2, throttled: true })).toContain("transient");
     expect(warmErrorLabel("boom", { transient: false, spotCount: -1, throttled: true })).toBe("boom");
+  });
+});
+
+// 작업지시서 2026-12-06 #611 — 동기 빌드 쿨다운·몫 상한·진단
+describe("sync build guard", () => {
+  beforeEach(() => queryMock.mockReset());
+
+  it("몫 상한은 text-pro 오늘 상한의 40% 로 고정", () => {
+    expect(SYNC_BUILD_SHARE_OF_DAILY).toBe(0.4);
+    expect(SYNC_BUILD_FAIL_COOLDOWN_MS).toBe(60 * 60 * 1000);
+  });
+
+  it("쿨다운 중이면 cooldown", () => {
+    expect(decideSyncBuildSkip({ cooldownActive: true, syncUsedToday: 0, textProLimit: 147 })).toBe("cooldown");
+  });
+
+  it("몫 상한(147×0.4=58) 이상이면 quota, 미만이면 기존 동작(null)", () => {
+    expect(decideSyncBuildSkip({ cooldownActive: false, syncUsedToday: 58, textProLimit: 147 })).toBe("quota");
+    expect(decideSyncBuildSkip({ cooldownActive: false, syncUsedToday: 101, textProLimit: 147 })).toBe("quota");
+    expect(decideSyncBuildSkip({ cooldownActive: false, syncUsedToday: 57, textProLimit: 147 })).toBeNull();
+    expect(decideSyncBuildSkip({ cooldownActive: false, syncUsedToday: 0, textProLimit: 147 })).toBeNull();
+  });
+
+  it("값을 못 읽으면 기존 동작 유지", () => {
+    expect(decideSyncBuildSkip({ cooldownActive: false, syncUsedToday: null, textProLimit: 147 })).toBeNull();
+    expect(decideSyncBuildSkip({ cooldownActive: false, syncUsedToday: 99, textProLimit: null })).toBeNull();
+  });
+
+  it("실패를 기록하면 쿨다운 행을 쓰고, 그 행이 있으면 checkSyncBuildSkip 이 cooldown", async () => {
+    queryMock.mockResolvedValue({ rows: [] });
+    await recordSyncBuildResult({ course: "도쿄/2박3일", cacheKey: "content-brief:overseas:도쿄:3:v1", visit: "human", ok: false, reason: "transient" }, NOW);
+    const keys = queryMock.mock.calls.map((c) => c[1][0]);
+    expect(keys).toContain("course-sync-by:2026-10-21:도쿄/2박3일|human|failed");
+    expect(keys).toContain(syncFailKey("content-brief:overseas:도쿄:3:v1"));
+    queryMock.mockReset();
+    queryMock.mockResolvedValueOnce({ rows: [{ "?column?": 1 }] });
+    expect(await checkSyncBuildSkip("content-brief:overseas:도쿄:3:v1", NOW)).toBe("cooldown");
+    expect(queryMock).toHaveBeenCalledTimes(1); // 쿨다운이면 카운터·상한 조회도 하지 않는다
+  });
+
+  it("성공은 쿨다운 행을 쓰지 않는다", async () => {
+    queryMock.mockResolvedValue({ rows: [] });
+    await recordSyncBuildResult({ course: "도쿄/2박3일", cacheKey: "k", visit: "human", ok: true }, NOW);
+    expect(queryMock.mock.calls.map((c) => c[1][0])).toEqual(["course-sync-by:2026-10-21:도쿄/2박3일|human|ok"]);
+  });
+
+  it("aggregateSyncBuilds: 조합별 ok/failed 합산, 총 횟수 순 최대 10개", () => {
+    const rows = [
+      { key: "도쿄/2박3일|human|failed", n: 4 },
+      { key: "도쿄/2박3일|human|ok", n: 1 },
+      { key: "다낭/3박4일|internal|ok", n: 2 },
+      ...Array.from({ length: 12 }, (_, i) => ({ key: `c${i}|human|ok`, n: 1 })),
+    ];
+    const out = aggregateSyncBuilds(rows);
+    expect(out).toHaveLength(10);
+    expect(out[0]).toEqual({ course: "도쿄/2박3일", visit: "human", ok: 1, failed: 4 });
+    expect(out[1]).toEqual({ course: "다낭/3박4일", visit: "internal", ok: 2, failed: 0 });
+  });
+
+  it("courseBuild 에 syncBuildsTodayBy · syncBuildSkippedToday 필드가 항상 있다", async () => {
+    queryMock.mockImplementation(async () => ({ rows: [] }));
+    const s = await getCourseBuildStatus(45, NOW);
+    expect(s.syncBuildsTodayBy).toEqual([]);
+    expect(s.syncBuildSkippedToday).toBe(0);
   });
 });

@@ -246,7 +246,7 @@ export function dailyPacingLimit(monthLimit: number, usedBeforeToday: number, da
   return Math.max(DAILY_PACING_MIN, Math.floor((monthLimit - usedBeforeToday) / Math.max(1, daysRemaining)));
 }
 
-async function readCounter(key: string): Promise<number | null> {
+export async function readCounter(key: string): Promise<number | null> {
   try {
     const r = await pool.query<{ n: number | null }>(`select (payload->>'count')::int as n from place_candidate_cache where cache_key = $1`, [key]);
     return r.rows[0]?.n ?? 0;
