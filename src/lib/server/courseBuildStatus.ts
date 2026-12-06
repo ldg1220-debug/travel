@@ -1,5 +1,5 @@
 import { pool } from "./db";
-import { ptDateString } from "./mapsBudget";
+import { mapsRouteDayKey, ptDateString, readCounter, todayLimitFor } from "./mapsBudget";
 import { daysToLabel } from "@/lib/coursePages";
 import type { CourseDays } from "./courseBrief";
 
@@ -11,7 +11,7 @@ import type { CourseDays } from "./courseBrief";
 const STATUS_KEY = "course-build:status";
 
 /** human/bot=방문, stale=직전 버전 서빙, sync=직전 버전이 없어 사용자 요청이 동기로 새 버전을 만든 횟수, botRebuild=검색 로봇 요청이 재생성을 일으킨 횟수(설계상 항상 0). */
-export type CourseCounterKind = "human" | "bot" | "internal" | "api" | "stale" | "sync" | "botRebuild" | "blogLanding" | "blogLandingSync";
+export type CourseCounterKind = "human" | "bot" | "internal" | "api" | "stale" | "sync" | "botRebuild" | "blogLanding" | "blogLandingSync" | "syncSkipped";
 export function courseCounterKey(kind: CourseCounterKind, now = new Date()): string {
   return `course-build-day:${kind}:${ptDateString(now)}`;
 }
@@ -144,7 +144,7 @@ export async function recordBlogLandingCourse(path: string, now = new Date()): P
 /** 이틀 넘은 User-Agent·코스 페이지 방문 카운터를 지운다(워밍 크론이 부른다). */
 export async function purgeOldUserAgents(): Promise<void> {
   try {
-    await pool.query(`delete from place_candidate_cache where (cache_key like 'course-ua:%' or cache_key like 'course-human-entry:%' or cache_key like 'course-page:%' or cache_key like 'course-human-outcome:%' or cache_key like 'course-missing:%' or cache_key like 'course-blog-page:%') and created_at < now() - interval '2 days'`);
+    await pool.query(`delete from place_candidate_cache where (cache_key like 'course-ua:%' or cache_key like 'course-human-entry:%' or cache_key like 'course-page:%' or cache_key like 'course-human-outcome:%' or cache_key like 'course-missing:%' or cache_key like 'course-blog-page:%' or cache_key like 'course-sync-by:%') and created_at < now() - interval '2 days'`);
   } catch (err) {
     console.error("[courseBuildStatus] ua purge failed:", err);
   }
@@ -298,6 +298,10 @@ export interface CourseBuildHealth {
   humanByOutcomeToday: Array<{ outcome: HumanOutcome; count: number }> | null;
   /** 오늘 사람 방문이 missing 으로 끝난 주소 상위 10(path = "지역/일수", reason = 짧은 사유 코드). 읽기 실패 시 null. */
   missingCoursePagesToday: Array<{ path: string; reason: string; count: number }> | null;
+  /** 오늘 동기 빌드 결과 — 조합(지역/일수 라벨)·방문 분류별 성공/실패 수, 상위 10. 읽기 실패 시 null. */
+  syncBuildsTodayBy: Array<{ course: string; visit: string; ok: number; failed: number }> | null;
+  /** 오늘 쿨다운·몫 상한으로 동기 빌드를 건너뛴(preparing 으로 답한) 횟수. */
+  syncBuildSkippedToday: number | null;
   /** 오늘 User-Agent(앞 120자) 상위 10. */
   topUserAgents: Array<{ userAgent: string; count: number }> | null;
 }
@@ -386,13 +390,23 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
       return null;
     }
   };
+  const syncBuildsBy = async (): Promise<CourseBuildHealth["syncBuildsTodayBy"]> => {
+    try {
+      const prefix = `course-sync-by:${ptDateString(now)}:`;
+      const r = await pool.query<{ cache_key: string; n: number | null }>(`select cache_key, (payload->>'count')::int as n from place_candidate_cache where cache_key like $1`, [`${prefix}%`]);
+      return aggregateSyncBuilds(r.rows.map((row) => ({ key: row.cache_key.slice(prefix.length), n: row.n ?? 0 })));
+    } catch (err) {
+      console.error("[courseBuildStatus] sync builds by failed:", err);
+      return null;
+    }
+  };
   const blog7d = async (): Promise<number | null> => {
     const dates = [...new Set(Array.from({ length: 7 }, (_, i) => ptDateString(new Date(now.getTime() - i * 24 * 3600_000))))];
     const rows = await Promise.all(dates.map((d) => read(`course-build-day:blogLanding:${d}`)));
     if (rows.some((p) => p == null)) return null;
     return rows.reduce((sum, p) => sum + (typeof p?.count === "number" ? p.count : 0), 0);
   };
-  const [status, stale, human, bot, sync, botRebuild, versionProgress, internal, api, blogLanding, topUserAgents, topCoursePagesToday, blogLanding7d, blogLandingByCourseToday, blogLandingSync, humanByEntryToday, humanByOutcomeToday, missingCoursePagesToday] = await Promise.all([
+  const [status, stale, human, bot, sync, botRebuild, versionProgress, internal, api, blogLanding, topUserAgents, topCoursePagesToday, blogLanding7d, blogLandingByCourseToday, blogLandingSync, humanByEntryToday, humanByOutcomeToday, missingCoursePagesToday, syncBuildsTodayBy, syncSkipped] = await Promise.all([
     read(STATUS_KEY),
     read(courseCounterKey("stale", now)),
     read(courseCounterKey("human", now)),
@@ -411,6 +425,8 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     humanByEntry(),
     humanByOutcome(),
     missingPages(),
+    syncBuildsBy(),
+    read(courseCounterKey("syncSkipped", now)),
   ]);
   const str = (v: unknown) => (typeof v === "string" ? v : null);
   const count = (p: Record<string, unknown> | null) => (p == null ? null : typeof p.count === "number" ? p.count : 0);
@@ -441,6 +457,8 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     humanByEntryToday,
     humanByOutcomeToday,
     missingCoursePagesToday,
+    syncBuildsTodayBy,
+    syncBuildSkippedToday: count(syncSkipped),
     topUserAgents,
   };
 }
@@ -450,4 +468,79 @@ export const WARM_PACING_LABEL = "워밍 몫 소진(pacing)";
 export function warmErrorLabel(message: string, opts: { transient: boolean; spotCount: number; throttled: boolean; skus?: string[] }): string {
   if (opts.transient && opts.spotCount === 0 && opts.throttled) return opts.skus && opts.skus.length > 0 ? `${WARM_PACING_LABEL}:${opts.skus.join("+")}` : WARM_PACING_LABEL;
   return message.slice(0, 60);
+}
+
+// ------------------------------------------------------------------------------------------------
+// 작업지시서 2026-12-06 "색인 코스 동기 빌드 실패 쿨다운·몫 상한·진단" (#611)
+
+/** 같은 조합의 사람 요청 동기 빌드가 실패한 뒤 다시 동기 빌드하지 않는 시간. */
+export const SYNC_BUILD_FAIL_COOLDOWN_MS = 60 * 60 * 1000;
+/** `user:course-sync`(text-pro)가 오늘 상한에서 차지할 수 있는 최대 비율 — 넘으면 그날은 동기 빌드 대신 preparing(워밍 몫을 남긴다). */
+export const SYNC_BUILD_SHARE_OF_DAILY = 0.4;
+
+export type SyncSkipReason = "cooldown" | "quota";
+
+/** 동기 빌드를 건너뛸지 — 쿨다운 중이면 cooldown, 오늘 course-sync 사용이 몫 상한 이상이면 quota, 아니면 null. 값을 못 읽으면(null) 기존 동작(빌드) 유지. */
+export function decideSyncBuildSkip(input: { cooldownActive: boolean; syncUsedToday: number | null; textProLimit: number | null }): SyncSkipReason | null {
+  if (input.cooldownActive) return "cooldown";
+  const { syncUsedToday, textProLimit } = input;
+  if (syncUsedToday != null && textProLimit != null && syncUsedToday >= Math.floor(textProLimit * SYNC_BUILD_SHARE_OF_DAILY)) return "quota";
+  return null;
+}
+
+export function syncFailKey(cacheKey: string): string {
+  return `course-sync-fail:${cacheKey}`;
+}
+function syncByKey(course: string, visit: string, outcome: "ok" | "failed", now: Date): string {
+  return `course-sync-by:${ptDateString(now)}:${course.replace(/\|/g, "")}|${visit}|${outcome}`;
+}
+
+/** 이 조합이 쿨다운 중인가(최근 SYNC_BUILD_FAIL_COOLDOWN_MS 안에 동기 빌드 실패 기록). 조회 실패면 false. */
+export async function isSyncBuildCoolingDown(cacheKey: string): Promise<boolean> {
+  try {
+    const r = await pool.query(`select 1 from place_candidate_cache where cache_key = $1 and created_at > now() - ($2 || ' milliseconds')::interval`, [syncFailKey(cacheKey), String(SYNC_BUILD_FAIL_COOLDOWN_MS)]);
+    return r.rows.length > 0;
+  } catch (err) {
+    console.error("[courseBuildStatus] sync cooldown read failed:", err);
+    return false;
+  }
+}
+
+/** 지금 이 동기 빌드를 건너뛸지 DB 값으로 판단한다. */
+export async function checkSyncBuildSkip(cacheKey: string, now = new Date()): Promise<SyncSkipReason | null> {
+  const cooldownActive = await isSyncBuildCoolingDown(cacheKey);
+  if (cooldownActive) return "cooldown";
+  const [syncUsedToday, textProLimit] = await Promise.all([readCounter(mapsRouteDayKey("text-pro", "course-sync", now)), todayLimitFor("text-pro", now).catch(() => null)]);
+  return decideSyncBuildSkip({ cooldownActive, syncUsedToday, textProLimit });
+}
+
+/** 동기 빌드 결과를 남긴다(조합·방문 분류별 성공/실패). 실패면 쿨다운 행도 갱신한다. 기록 실패는 빌드를 막지 않는다. */
+export async function recordSyncBuildResult(input: { course: string; cacheKey: string; visit: string; ok: boolean; reason?: string }, now = new Date()): Promise<void> {
+  await bumpKey(syncByKey(input.course, input.visit, input.ok ? "ok" : "failed", now), "sync build");
+  if (input.ok) return;
+  try {
+    await pool.query(
+      `insert into place_candidate_cache (cache_key, payload) values ($1, $2::jsonb)
+       on conflict (cache_key) do update set payload = excluded.payload, created_at = now()`,
+      [syncFailKey(input.cacheKey), JSON.stringify({ reason: (input.reason ?? "unknown").slice(0, 120) })],
+    );
+  } catch (err) {
+    console.error("[courseBuildStatus] sync fail record failed:", err);
+  }
+}
+
+/** `{course}|{visit}|{ok|failed}` 행들을 조합·방문 분류별로 합쳐 총 횟수 순 상위 10개로 돌려준다. */
+export function aggregateSyncBuilds(rows: Array<{ key: string; n: number }>): Array<{ course: string; visit: string; ok: number; failed: number }> {
+  const map = new Map<string, { course: string; visit: string; ok: number; failed: number }>();
+  for (const { key, n } of rows) {
+    const parts = key.split("|");
+    if (parts.length !== 3) continue;
+    const [course, visit, outcome] = parts;
+    const id = `${course}|${visit}`;
+    const e = map.get(id) ?? { course, visit, ok: 0, failed: 0 };
+    if (outcome === "ok") e.ok += n;
+    else e.failed += n;
+    map.set(id, e);
+  }
+  return [...map.values()].sort((a, b) => b.ok + b.failed - (a.ok + a.failed)).slice(0, 10);
 }
