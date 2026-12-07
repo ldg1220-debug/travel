@@ -44,7 +44,7 @@ import { CordixIcon } from "@/components/icons/CordixIcon";
 import { AffiliateDisclosureNote } from "@/components/AffiliateDisclosureNote";
 import { bookingProviders, hasAffiliateLink } from "@/lib/affiliates";
 import { PlannerFlightSection } from "@/components/PlannerFlightSection";
-import { planFlightDates } from "@/lib/flightDates";
+import { flightDatesForPlan } from "@/lib/flightDates";
 import { PlannerEsimSection } from "@/components/PlannerEsimSection";
 import { resolveLodgingCity, lodgingAffiliateProviders, mergeLodgingProviders, nextIsoDate, stayDatesFromItems } from "@/lib/lodgingAffiliate";
 import { Badge } from "@/components/ui/badge";
@@ -236,7 +236,6 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
   const lodgingCity = resolveLodgingCity({ viewerMode: viewerModeActive, viewerTitle: viewerPlanTitle, currentCity }) ?? "";
   const setActiveDate = useItineraryStore((s) => s.setActiveDate);
   const items = useItineraryStore((s) => s.items);
-  const flightPlanDates = useMemo(() => planFlightDates(items, todayISODate()), [items]);
   const isHourTaken = useItineraryStore((s) => s.isHourTaken);
   const hasConflictStore = useItineraryStore((s) => s.hasConflict);
   const addItem = useItineraryStore((s) => s.addItem);
@@ -979,6 +978,12 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
     const open = st.activePlanId ? st.savedPlans.find((p) => p.id === st.activePlanId) : st.draft;
     return open?.shareToken === shareToken;
   });
+  // 시스템 코스 계획(비소유자)의 날짜는 빌드 시점 자리표시일 — 항공 칸에 넘기지 않는다(날짜 없는 조회).
+  const flightPlanDates = useMemo(
+    () => flightDatesForPlan(items, todayISODate(), { isContentPlan: sharedData?.isContentPlan === true, isOwner: sharedData?.isOwner === true }),
+    [items, sharedData?.isContentPlan, sharedData?.isOwner],
+  );
+
   const isViewerMode = Boolean(shareToken) && sharedData != null && (!sharedData.isOwner || !ownerMatchesOpenPlan);
 
   useEffect(() => {

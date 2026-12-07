@@ -8,7 +8,7 @@ import type { CourseDays } from "./courseBrief";
 import { INDEXED_COURSES } from "../indexedCourses";
 import { FLIGHT_CITIES, flightCityFor } from "../flightCodes";
 import { buildFlightLink, TRIP_FLIGHT_RESULTS_URL, TRIP_FLIGHT_SEARCH_URL } from "../flightLinks";
-import { parseFlightDates, planFlightDates } from "../flightDates";
+import { flightDatesForPlan, parseFlightDates, planFlightDates } from "../flightDates";
 import { isTripComAffiliateUrl, normalizeTripSub1, tripComAffiliateUrl } from "../tripComAffiliate";
 import { activePromoCodes, PROMO_CODES } from "../promoCodes";
 
@@ -177,5 +177,22 @@ describe("기본 날짜(계획 날짜)", () => {
   });
   it("시작일이 이미 지났으면 오늘로 당긴다", () => {
     expect(planFlightDates([{ date: "2026-11-30" }, { date: "2026-12-03" }], today)).toEqual({ depart: "2026-12-01", ret: "2026-12-03" });
+  });
+});
+
+describe("flightDatesForPlan", () => {
+  const today = "2026-12-07";
+  const placeholder = [{ date: "2026-12-06" }, { date: "2026-12-08" }];
+  it("시스템 코스 계획 · 비소유자 → null", () => {
+    expect(flightDatesForPlan(placeholder, today, { isContentPlan: true, isOwner: false })).toBeNull();
+    expect(flightDatesForPlan(placeholder, today, { isContentPlan: true })).toBeNull();
+  });
+  it("일반 계획 → planFlightDates 그대로", () => {
+    const items = [{ date: "2027-04-29" }, { date: "2027-05-01" }];
+    expect(flightDatesForPlan(items, today, { isContentPlan: false, isOwner: true })).toEqual(planFlightDates(items, today));
+    expect(flightDatesForPlan(items, today)).toEqual({ depart: "2027-04-29", ret: "2027-05-01" });
+  });
+  it("날짜 미정 계획 → null", () => {
+    expect(flightDatesForPlan([{ date: "2027-04-29", dayNumber: 1 }], today, { isOwner: true })).toBeNull();
   });
 });

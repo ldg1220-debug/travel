@@ -41,3 +41,17 @@ export function planFlightDates(items: { date: string; dayNumber?: number }[] | 
   if (ret < today || !isFlightDateInRange(depart < today ? today : depart, today)) return null;
   return { depart: depart < today ? today : depart, ret };
 }
+
+/**
+ * 항공 칸에 넘길 계획 날짜 — 날짜가 정해지지 않은 계획이면 null(날짜 없는 조회·검색 링크).
+ * 시스템 코스 계획을 비소유자가 볼 때의 날짜는 빌드 시점 자리표시일 뿐이라 쓰지 않는다.
+ * 날짜 미정으로 담은 계획(항목에 dayNumber)은 planFlightDates 가 이미 null 을 돌려준다.
+ */
+export function flightDatesForPlan(
+  items: { date: string; dayNumber?: number }[] | null | undefined,
+  today: string,
+  opts: { isContentPlan?: boolean; isOwner?: boolean } = {},
+): { depart: string; ret: string } | null {
+  if (opts.isContentPlan === true && opts.isOwner !== true) return null;
+  return planFlightDates(items, today);
+}
