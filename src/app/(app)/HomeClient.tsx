@@ -9,6 +9,7 @@ import { Calendar, Check, ChevronRight, Heart, Plus, Search, Sparkles, X } from 
 import { CordixIcon } from "@/components/icons/CordixIcon";
 import { Input } from "@/components/ui/input";
 import { useItineraryStore } from "@/store/itineraryStore";
+import { ReviewThumb } from "@/components/ReviewThumb";
 import { HeroPicture } from "./HeroPicture";
 import { HERO_BUTTON_ROW_CLASS, HERO_H1_CLASS, HERO_P_CLASS, HeroPlaceholder, shouldRenderLatestFeed } from "./HeroLayout";
 import { fetchFeed, fetchMyTripPosts, type FeedPost } from "@/lib/api";
@@ -642,8 +643,7 @@ function LatestFeedSection() {
               className="group flex items-center gap-3 rounded-2xl border border-slate-200/70 bg-white p-3 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900"
             >
               {post.images[0] ? (
-                // eslint-disable-next-line @next/next/no-img-element -- uploaded blob URL
-                <img src={post.images[0]} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover" />
+                <ReviewThumb src={post.images[0]} size={64} className="h-16 w-16 shrink-0 rounded-xl object-cover" />
               ) : (
                 <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-pink-500 text-white">
                   <CordixIcon name="feed-announce" size={18} stroke="#fff" />
