@@ -4,13 +4,18 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { isRootAdmin } from "@/lib/server/rootAdmin";
 
-/** 관리자 화면 상단 링크 줄 — 대시보드 · 신고 관리 · 관리자 지정(루트 관리자만). */
-export function AdminSubNav({ current }: { current: "dashboard" | "reports" | "users" }) {
+/** 관리자 화면 상단 링크 줄 — 대시보드 · 신고 관리 · 사용자 계획·관리자 지정(루트 관리자만). */
+export function AdminSubNav({ current }: { current: "dashboard" | "reports" | "plans" | "users" }) {
   const { data: session } = useSession();
   const items = [
     { key: "dashboard", label: "대시보드", href: "/admin" },
     { key: "reports", label: "신고 관리", href: "/admin/reports" },
-    ...(isRootAdmin(session?.user?.email) ? [{ key: "users", label: "관리자 지정", href: "/admin?tab=users" }] : []),
+    ...(isRootAdmin(session?.user?.email)
+      ? [
+          { key: "plans", label: "사용자 계획", href: "/admin?tab=plans" },
+          { key: "users", label: "관리자 지정", href: "/admin?tab=users" },
+        ]
+      : []),
   ] as const;
   return (
     <nav aria-label="관리자 메뉴" className="mb-4 flex gap-1.5 text-[12.5px] font-semibold">

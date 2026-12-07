@@ -8,6 +8,7 @@ import { isRootAdmin } from "@/lib/server/rootAdmin";
 import { recordedDayCount, usageLevel, type UsageLevel } from "@/lib/adminMetrics";
 import { AdminSubNav } from "@/components/admin/AdminSubNav";
 import { AdminUsersSection } from "@/components/admin/AdminUsersSection";
+import { AdminUserPlansSection } from "@/components/admin/AdminUserPlansSection";
 import { ANNOUNCEMENT_MAX_LENGTH } from "@/lib/announcement";
 import { CORE_METRIC_EVENTS, FEATURE_EVENT_LABELS } from "@/lib/featureEventLabels";
 
@@ -105,7 +106,7 @@ function StatCard({ label, value, sub }: { label: string; value: number; sub?: s
 
 
 const SOURCE_LABELS: Record<string, string> = { blog: "블로그", search: "검색", social: "SNS", direct: "직접", other: "기타" };
-const LANDING_LABELS: Record<string, string> = { home: "홈", course: "코스", discover: "발견", planner: "플래너", other: "기타" };
+const LANDING_LABELS: Record<string, string> = { home: "홈", course: "코스", discover: "탐색", planner: "플래너", other: "기타" };
 const AFFILIATE_LABELS: Record<string, string> = { lodging_click: "숙소", esim_click: "eSIM", ticket_click: "입장권", flight_click: "항공권" };
 const FUNNEL_LABELS: Record<string, string> = {
   course_visit: "코스 페이지 방문",
@@ -115,6 +116,18 @@ const FUNNEL_LABELS: Record<string, string> = {
   plan_copy_completed: "담아가기 완료",
 };
 const USAGE_COLOR: Record<UsageLevel, string> = { ok: "text-slate-900 dark:text-white", warn: "text-orange-500", danger: "text-rose-600" };
+
+const SKU_LABELS: Record<string, string> = {
+  "text-pro": "장소 검색(코스용)",
+  "text-enterprise": "장소 검색(사용자)",
+  "details-enterprise": "장소 상세 정보",
+  "details-pro": "장소 상세(기본)",
+  photos: "장소 사진",
+  static: "지도 그림",
+  routes: "길찾기 경로",
+};
+const USAGE_WORD: Record<UsageLevel, string> = { ok: "여유", warn: "보통", danger: "주의" };
+const USAGE_BAR: Record<UsageLevel, string> = { ok: "bg-brand-600", warn: "bg-orange-500", danger: "bg-rose-600" };
 
 const HATCH_STYLE: React.CSSProperties = {
   height: "20px",
@@ -130,6 +143,7 @@ function SummaryTile({ title, desc, s, sub }: { title: string; desc: string; s: 
   if (!s) return <FailedTile title={title} />;
   let delta: React.ReactNode;
   if (!s.comparable) delta = <span className="text-slate-500">비교 전</span>;
+  else if (s.last7 < 5 && s.prev7 < 5) delta = <span className="text-slate-500">지난주 {s.prev7} → 이번주 {s.last7}</span>;
   else if (s.change == null) delta = <span className="text-slate-500">지난 7일 0</span>;
   else if (s.change === 0) delta = <span className="text-slate-500">– 변화 없음</span>;
   else if (s.change > 0) delta = <span className="font-semibold text-success-600">▲ {s.change}%</span>;
@@ -281,7 +295,7 @@ function CoreMetricsSection({ core, errors }: { core: AdminStats["core"]; errors
         </CoreCard>
 
         {(["last7", "last30"] as const).map((w) => (
-          <CoreCard key={w} title={`코스 → 내 일정 저장 퍼널 (${w === "last7" ? "7일" : "30일"}${spanNote(w === "last7" ? 7 : 30, core?.recordedDays ?? 0)}, 세션 기준)`} note="코스를 보고 내 일정으로 저장하기까지 단계별로 몇 명이 남는지 — %가 낮은 단계가 고칠 곳(앞 단계 대비)">
+          <CoreCard key={w} title={`코스 → 내 일정 저장 퍼널 (${w === "last7" ? "7일" : "30일"}${spanNote(w === "last7" ? 7 : 30, core?.recordedDays ?? 0)}, 방문한 사람 수 기준(같은 브라우저는 1명))`} note="코스를 보고 내 일정으로 저장하기까지 단계별로 몇 명이 남는지 — %가 낮은 단계가 고칠 곳(앞 단계 대비)">
             {!core?.funnel ? <FailedNote /> : core.funnel[w].map((st) => (
               <Row key={st.key} label={FUNNEL_LABELS[st.key] ?? st.key} cols={[st.sessions, st.percentOfPrev == null ? "–" : `${st.percentOfPrev}%`]} />
             ))}
@@ -296,12 +310,20 @@ function CoreMetricsSection({ core, errors }: { core: AdminStats["core"]; errors
         <CoreCard title="Google 무료 사용량 (이번 달)" note={`무료 한도 대비 이번 달 사용량 — 80% 넘으면 주의. 다음 리셋 ${core?.google?.nextResetKst ?? "–"}`}>
           {!core?.google ? <FailedNote /> : core.google.items.map((g) => {
             const pct = g.count == null ? null : Math.round((g.count / g.freeLimit) * 100);
+            const level = usageLevel(g.count, g.freeLimit);
             return (
-              <div key={g.sku} className="flex items-center justify-between gap-2 py-1 text-[12.5px]">
-                <span className="min-w-0 flex-1 truncate text-slate-700 dark:text-slate-200">{g.sku}</span>
-                <span className={`shrink-0 tabular-nums font-semibold ${USAGE_COLOR[usageLevel(g.count, g.freeLimit)]}`}>
-                  {g.count == null ? "–" : g.count.toLocaleString()} / {g.freeLimit.toLocaleString()} ({pct == null ? "–" : `${pct}%`})
-                </span>
+              <div key={g.sku} className="py-1.5 text-[12.5px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 flex-1 truncate text-slate-700 dark:text-slate-200">
+                    {SKU_LABELS[g.sku] ?? g.sku} <span className="text-[10px] text-slate-400">{g.sku}</span>
+                  </span>
+                  <span className={`shrink-0 tabular-nums font-semibold ${USAGE_COLOR[level]}`}>
+                    {USAGE_WORD[level]} · {g.count == null ? "–" : g.count.toLocaleString()} / {g.freeLimit.toLocaleString()} ({pct == null ? "–" : `${pct}%`})
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" role="img" aria-label={`${SKU_LABELS[g.sku] ?? g.sku} ${pct ?? 0}%`}>
+                  <div className={`h-full rounded-full ${USAGE_BAR[level]}`} style={{ width: `${Math.min(100, pct ?? 0)}%` }} />
+                </div>
               </div>
             );
           })}
@@ -354,7 +376,7 @@ function AdminDashboardContent() {
   const [loading, setLoading] = useState(true);
   const searchParams = useSearchParams();
   const isRoot = isRootAdmin(session?.user?.email);
-  const [tab, setTab] = useState<"dashboard" | "users">(searchParams.get("tab") === "users" ? "users" : "dashboard");
+  const [tab, setTab] = useState<"dashboard" | "plans" | "users">(searchParams.get("tab") === "users" ? "users" : searchParams.get("tab") === "plans" ? "plans" : "dashboard");
   const isNonAdmin = status !== "loading" && !session?.user?.isAdmin;
 
   useEffect(() => {
@@ -379,7 +401,7 @@ function AdminDashboardContent() {
   return (
     <div className="min-h-full bg-slate-50 px-4 pb-24 pt-6 dark:bg-slate-950 sm:px-6">
       <div className="mx-auto max-w-3xl">
-        <AdminSubNav current={tab === "users" && isRoot ? "users" : "dashboard"} />
+        <AdminSubNav current={isRoot && tab !== "dashboard" ? tab : "dashboard"} />
         <h1 className="text-xl font-bold text-slate-900 dark:text-white">관리자 대시보드</h1>
         <p className="mt-0.5 text-[12.5px] text-slate-500">
           유입(가입)과 활성 사용자, 서비스 이용량을 확인할 수 있어요. 비로그인 방문 수는 대략적인 집계치예요(더
@@ -391,6 +413,7 @@ function AdminDashboardContent() {
             {(
               [
                 ["dashboard", "대시보드"],
+                ["plans", "사용자 계획"],
                 ["users", "관리자 지정"],
               ] as const
             ).map(([key, label]) => (
@@ -407,7 +430,11 @@ function AdminDashboardContent() {
           </div>
         )}
 
-        {tab === "users" && isRoot ? (
+        {tab === "plans" && isRoot ? (
+          <div className="mt-5">
+            <AdminUserPlansSection />
+          </div>
+        ) : tab === "users" && isRoot ? (
           <div className="mt-5">
             <AdminUsersSection />
           </div>
@@ -451,10 +478,12 @@ function AdminDashboardContent() {
 
             {/* 방문자 — 비로그인 상태로 앱을 연 횟수. 로그인 사용자는 위 활성 사용자에 이미 잡히므로 겹치지 않는다. */}
             <section>
-              <h2 className="mb-2 text-[13px] font-semibold text-slate-500">
-                앱 열기 횟수
-                <span className="ml-1.5 font-normal text-slate-500">(비로그인·로봇 포함, 예전 방식)</span>
-              </h2>
+              <details>
+              <summary className="mb-2 cursor-pointer text-[13px] font-semibold text-slate-500">
+                <span className="mb-2 text-[13px] font-semibold text-slate-500">
+                앱 열기 횟수(예전 방식)</span>
+                <span className="ml-1.5 font-normal text-slate-500">(비로그인·로봇 포함)</span>
+              </summary>
               <p className="mb-2 text-[12px] text-slate-500">
                 로그인하지 않고 앱을 연 횟수예요(검색 로봇도 섞여요). 위 &quot;사람 방문&quot;과 다른 숫자라 서로 달라도 정상이에요.
               </p>
@@ -463,6 +492,7 @@ function AdminDashboardContent() {
                 <StatCard label="최근 7일" value={stats.anonymousVisits.last7} />
                 <StatCard label="최근 30일" value={stats.anonymousVisits.last30} />
               </div>
+              </details>
             </section>
 
             {/* 서비스 이용량 */}
@@ -481,9 +511,9 @@ function AdminDashboardContent() {
             <section>
               <h2 className="mb-2 text-[13px] font-semibold text-slate-500">
                 기능 사용
-                <span className="ml-1.5 font-normal text-slate-500">(비로그인 포함 세션 기준, 최근 90일까지만 보관)</span>
+                <span className="ml-1.5 font-normal text-slate-500">(비로그인 포함, 방문한 사람 수 기준(같은 브라우저는 1명) · 최근 90일까지만 보관)</span>
               </h2>
-              <p className="mb-2 text-[12px] text-slate-500">기능별로 몇 번 눌렸는지, 서로 다른 세션(사람·기기)이 몇 개인지 보여줘요.</p>
+              <p className="mb-2 text-[12px] text-slate-500">기능별로 몇 번 눌렸는지, 서로 다른 사람(같은 브라우저는 1명)이 몇 명인지 보여줘요.</p>
               <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
                 {stats.featureEvents.map((f) => (
                   <div key={f.event} className={`flex items-center justify-between gap-3 px-4 py-2.5 ${CORE_METRIC_EVENTS.has(f.event) ? "opacity-60" : ""}`}>
@@ -494,11 +524,11 @@ function AdminDashboardContent() {
                     <div className="flex shrink-0 gap-4 text-right">
                       <div>
                         <p className="text-[13px] font-semibold tabular-nums text-slate-900 dark:text-white">{f.last7.toLocaleString()}</p>
-                        <p className="text-[12px] text-slate-500">7일 · 세션 {f.uniqueSessions7.toLocaleString()}</p>
+                        <p className="text-[12px] text-slate-500">7일 · {f.uniqueSessions7.toLocaleString()}명</p>
                       </div>
                       <div>
                         <p className="text-[13px] font-semibold tabular-nums text-slate-900 dark:text-white">{f.last30.toLocaleString()}</p>
-                        <p className="text-[12px] text-slate-500">30일 · 세션 {f.uniqueSessions30.toLocaleString()}</p>
+                        <p className="text-[12px] text-slate-500">30일 · {f.uniqueSessions30.toLocaleString()}명</p>
                       </div>
                     </div>
                   </div>
