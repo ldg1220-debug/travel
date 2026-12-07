@@ -74,9 +74,9 @@ export function HomePage({ popularSlot }: { popularSlot?: ReactNode } = {}) {
           />
         </form>
 
-        <OnboardingStepper />
-        {/* 처음 온 방문자(저장된 계획 없음)에겐 4단계 안내 바로 아래, 기존 사용자는 맨 아래(예전 순서). 한 곳에만 그린다. */}
+        {/* 처음 온 방문자(저장된 계획 없음)에겐 4단계 안내 위(2026-12-07 popular-courses-design), 기존 사용자는 맨 아래(예전 순서). 한 곳에만 그린다. */}
         {isFirstVisit && popularSlot}
+        <OnboardingStepper />
         <TripListSection />
         <LatestFeedSection />
         {!isFirstVisit && popularSlot}
