@@ -192,8 +192,31 @@ export interface AnchorReportRecord {
   zeroMealDays?: number[];
   mealGapReasons?: Array<{ day: number; facility: boolean; candidatesWithin3km: number; nearestRestaurantKm: number | null; donorDays: number }>;
 }
+/** 지역·일수별 마지막 빌드의 식사 요약 — health courseBuild.mealsByRegion. */
+export interface MealsSummary {
+  days: number;
+  mealsPerDay: number[];
+  facilityDays: boolean[];
+  zeroMealDays: number[];
+}
+/** 마지막 보고 1건 + 지역별 식사 요약을 한 번의 쓰기로 저장한다(mealsByRegion 은 jsonb 안에서 키별로 합쳐 다른 지역 값을 지우지 않는다). */
 export async function recordAnchorReport(report: AnchorReportRecord): Promise<void> {
-  await mergeStatus({ lastAnchorReport: report });
+  if (!report.mealsPerDay || !report.facilityDays) {
+    await mergeStatus({ lastAnchorReport: report });
+    return;
+  }
+  const summary: MealsSummary = { days: report.days, mealsPerDay: report.mealsPerDay, facilityDays: report.facilityDays, zeroMealDays: report.zeroMealDays ?? [] };
+  try {
+    await pool.query(
+      `insert into place_candidate_cache (cache_key, payload) values ($1, jsonb_build_object('lastAnchorReport', $2::jsonb, 'mealsByRegion', $3::jsonb))
+       on conflict (cache_key) do update set payload = place_candidate_cache.payload
+         || jsonb_build_object('lastAnchorReport', $2::jsonb, 'mealsByRegion', coalesce(place_candidate_cache.payload->'mealsByRegion', '{}'::jsonb) || $3::jsonb),
+         created_at = now()`,
+      [STATUS_KEY, JSON.stringify(report), JSON.stringify({ [`${report.region}:${report.days}`]: summary })],
+    );
+  } catch (err) {
+    console.error("[courseBuildStatus] status write failed:", err);
+  }
 }
 
 export async function recordWarmRun(summary: string, now = new Date(), source: WarmSource = "manual"): Promise<void> {
@@ -268,6 +291,8 @@ export interface CourseBuildHealth {
   /** 마지막 워밍을 부른 쪽 — "vercel-cron"(08:00 UTC) · "gh-actions"(과거·폐지) · "manual". */
   lastWarmSource: WarmSource | null;
   lastAnchorReport: AnchorReportRecord | null;
+  /** 색인 코스별(`지역:일수`) 마지막 빌드의 날별 식사 수·시설 날·식사 0 날(1-기반). */
+  mealsByRegion: Record<string, MealsSummary> | null;
   /** 오늘(태평양 시간) 직전 버전을 내보낸 요청 수. */
   staleServedToday: number | null;
   /** 오늘 사람 방문(검색 로봇 제외)과 로봇 요청 수 — course-brief · 코스 페이지 · 지도 · 열기 요청의 getCourseBrief 호출 기준. */
@@ -439,6 +464,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     lastRebuildOkAt: str(status?.lastRebuildOkAt),
     lastWarmAt: str(status?.lastWarmAt),
     lastWarmResult: str(status?.lastWarmResult),
+    mealsByRegion: ((v) => (v && typeof v === "object" ? (v as Record<string, MealsSummary>) : null))(status?.mealsByRegion),
     lastAnchorReport: ((v) => (v && typeof v === "object" ? (v as AnchorReportRecord) : null))(status?.lastAnchorReport),
     lastWarmSource: ((v) => (v === "vercel-cron" || v === "gh-actions" || v === "manual" ? v : null))(status?.lastWarmSource),
     staleServedToday: count(stale),
