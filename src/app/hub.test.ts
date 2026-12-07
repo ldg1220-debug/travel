@@ -89,8 +89,27 @@ describe("인기 여행 코스 섹션 (홈·/discover·/course)", () => {
       expect(img).toContain("sizes=");
       expect(img).toContain("srcSet=");
       expect(img).toMatch(/src="\/_next\/image\?/);
-      expect(img).toContain("aspect-video");
+      expect(img).not.toContain("aspect-video");
     }
+  });
+
+  it("선정된 카드 모두 대표 명소 줄·사진 출처 줄이 있고, 사진 위 겹침 출처·거르기 개수·전체 N개 버튼이 실제 데이터로 나온다", async () => {
+    // info(reps) 없는 12개 — 표지 사진 spot 으로 대표 명소 줄을 채운다
+    const names = ["도쿄", "오사카", "후쿠오카", "방콕", "다낭", "하노이", "타이베이", "부산", "제주", "홍콩", "경주"];
+    confirmedMock.mockResolvedValue(names.flatMap((n) => ([1, 2, 3] as const).map((d) => ({ region: n, days: d, lastModified: new Date("2026-12-01T00:00:00Z") }))));
+    const html = renderToStaticMarkup(await PopularCoursesSection({ embedded: true }));
+    expect(hrefs(html).filter((h) => /^\/course\/[^/]+\/[^/]+$/.test(h))).toHaveLength(11);
+    expect(html.match(/ 등 대표 명소/g)).toHaveLength(11);
+    expect(html.match(/사진 [^<]+ · (CC0 \/ Public domain|CC BY[^<]*)/g)).toHaveLength(11);
+    expect(html).not.toContain("backdrop-blur-sm");
+    expect(html).toContain("전체 33개 코스 보기");
+    expect(html).toContain("해외 8");
+    expect(html).toContain("국내 3");
+  });
+
+  it("homeFeature 기본(enabled:false)이면 시안 B 문구가 나오지 않는다", async () => {
+    confirmedMock.mockResolvedValue(SAMPLE);
+    expect(renderToStaticMarkup(await PopularCoursesSection({ embedded: true }))).not.toContain("이 코스로 일정 만들기");
   });
 
   it("확인된 조합이 없으면 아무것도 그리지 않는다", async () => {
