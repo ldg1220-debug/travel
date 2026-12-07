@@ -103,6 +103,19 @@ export function runWithMapsSource<T>(source: MapsCallSource, fn: () => Promise<T
   return sourceContext.run(source, fn);
 }
 
+const fullShareContext = new AsyncLocalStorage<boolean>();
+/**
+ * 작업지시서 2026-12-08 §1-1 — fn 안의 백그라운드(warm) 호출은 워밍 몫(WARM_SHARE_OF_DAILY) 대신 오늘 상한 100%까지 쓸 수 있다.
+ * 저장본이 없는 색인 코스를 워밍할 때만 쓴다(그대로 두면 사용자 방문이 500/일시 화면을 받는다). 월 한도 가드·콘솔 하루 상한(90%)·429 표시는 그대로 적용된다.
+ */
+export function runWithFullWarmShare<T>(fn: () => Promise<T>): Promise<T> {
+  return fullShareContext.run(true, fn);
+}
+/** 백그라운드 출처가 쓸 수 있는 하루 몫 — 기본은 상한의 WARM_SHARE_OF_DAILY, runWithFullWarmShare 안에서는 상한 전부. */
+function backgroundCap(limit: number): number {
+  return fullShareContext.getStore() ? limit : warmCap(limit);
+}
+
 /**
  * 사용자 출처("user") 호출의 경로 — 작업지시서 2026-11-03 "text-pro user 일일 상한 소진" §1①. health todayBySource 에 `user:{경로}` 로 나뉘어 나온다.
  *  search=/api/places/search(검색창·내 주변·장소 탐색) · spot-photo=/api/discover/spot-photo(명소 사진 조회) · course-sync=코스 페이지/API 가 직전 버전 없이 동기로 만든 후보 검색 ·
@@ -332,7 +345,7 @@ export async function reserveMapsOp(sku: MapsSku, now = new Date()): Promise<{ a
         // 워밍·재생성은 자기 사용분(warm+rebuild)이 오늘 상한의 WARM_SHARE_OF_DAILY 안일 때만, 사용자는 총 사용이 오늘 상한 안일 때만 — 사용자 요청이 먼저 쌓여도 백그라운드 몫은 그대로 남는다.
         const bg = isBackgroundSource(sourceContext.getStore());
         const bgUsed = bg ? ((await readBackgroundToday(sku, now)) ?? 0) : 0;
-        const cap = bg ? warmCap(todayLimit) : todayLimit;
+        const cap = bg ? backgroundCap(todayLimit) : todayLimit;
         if ((bg ? bgUsed : today) >= cap || today >= todayLimit) {
           console.warn(`[mapsBudget] sku=${sku} today=${today} bgUsed=${bgUsed} todayLimit=${todayLimit} cap=${cap} source=${sourceContext.getStore() ?? "user"} action=pacing`);
           return { allowed: false, count: month, limit };
@@ -390,7 +403,7 @@ export async function reserveAggregate(agg: MapsDailyAgg, now = new Date()): Pro
       return false;
     }
     const bgSource = isBackgroundSource(sourceContext.getStore());
-    const bgCap = warmCap(limit);
+    const bgCap = backgroundCap(limit);
     if (bgSource && ((await readBackgroundToday(agg, now)) ?? 0) >= bgCap) {
       console.warn(`[mapsBudget] agg=${agg} limit=${limit} bgCap=${bgCap} source=${sourceContext.getStore()} action=skip (워밍·재생성 몫)`);
       return false;
@@ -492,7 +505,7 @@ export async function isMapsThrottled(sku: MapsSku, now = new Date()): Promise<b
       if (aggToday != null && aggToday >= aggLimit(agg)) return true;
       if (isBackgroundSource(currentMapsSource())) {
         const aggBg = await readBackgroundToday(agg, now);
-        if (aggBg != null && aggBg >= warmCap(aggLimit(agg))) return true;
+        if (aggBg != null && aggBg >= backgroundCap(aggLimit(agg))) return true;
       }
     }
     const month = await readMapsOps(sku, now);
@@ -504,7 +517,7 @@ export async function isMapsThrottled(sku: MapsSku, now = new Date()): Promise<b
         if (today >= todayLimit) return true;
         if (isBackgroundSource(currentMapsSource())) {
           const bgUsed = await readBackgroundToday(sku, now);
-          return bgUsed != null && bgUsed >= warmCap(todayLimit);
+          return bgUsed != null && bgUsed >= backgroundCap(todayLimit);
         }
         return false;
       }

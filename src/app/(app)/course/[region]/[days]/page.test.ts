@@ -39,11 +39,12 @@ vi.mock("@/lib/server/coursePageIndex", async (importOriginal) => {
   return { ...actual, fetchConfirmedCoursePages: vi.fn().mockResolvedValue([]) };
 });
 
+const bumpCounterMock = vi.fn();
 const recordPageVisitMock = vi.fn();
 const recordOutcomeMock = vi.fn();
 vi.mock("@/lib/server/courseBuildStatus", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/server/courseBuildStatus")>();
-  return { ...actual, recordCoursePageVisit: (...a: unknown[]) => recordPageVisitMock(...a), bumpCourseCounter: vi.fn(), recordBlogLandingCourse: vi.fn(), recordHumanOutcome: (...a: unknown[]) => recordOutcomeMock(...a) };
+  return { ...actual, recordCoursePageVisit: (...a: unknown[]) => recordPageVisitMock(...a), bumpCourseCounter: (...a: unknown[]) => bumpCounterMock(...a), recordBlogLandingCourse: vi.fn(), recordHumanOutcome: (...a: unknown[]) => recordOutcomeMock(...a) };
 });
 
 const recordVisitMock = vi.fn();
@@ -163,10 +164,11 @@ describe("generateMetadata와 CoursePage가 같은 입력에 대해 항상 일�
     await expect(CoursePage({ params })).rejects.toThrow();
   });
 
+  // 색인 대상이 아닌 경주 1박2일(days=2)로 기존 동작을 확인한다 — 색인 코스(경주 2박3일)는 아래 "색인 코스 저장본 없음" 블록.
   it("getCourseBrief가 어떤 에러를 던지든(LLM/외부 API 일시 장애 등) 페이지가 정체불명으로 죽는 대신 제어된 '못 찾음'으로 내려간다 (작업지시서 2026-09-22 '이번엔 라우트 자체가 인식되지 않습니다' §5)", async () => {
     getCourseBriefMock.mockRejectedValue(new Error("anthropic 500"));
     const { generateMetadata, default: CoursePage } = await import("./page");
-    const params = Promise.resolve({ region: "경주", days: "2박3일" });
+    const params = Promise.resolve({ region: "경주", days: "1박2일" });
 
     const metadata = await generateMetadata({ params });
     // 작업지시서 2026-10-15 장애 §2③ — 일시적 실패는 404 가 아니다(색인 보호): "준비 중" 메타 + 제어된 일시 오류.
@@ -179,7 +181,7 @@ describe("generateMetadata와 CoursePage가 같은 입력에 대해 항상 일�
   it("얇은 콘텐츠(스팟<5)는 404 가 아니라 일시 오류로 일치한다 (작업지시서 2026-10-15 장애 §2③)", async () => {
     getCourseBriefMock.mockResolvedValue(thickBrief({ spots: [spot(), spot(), spot()] }));
     const { generateMetadata, default: CoursePage } = await import("./page");
-    const params = Promise.resolve({ region: "경주", days: "2박3일" });
+    const params = Promise.resolve({ region: "경주", days: "1박2일" });
 
     const metadata = await generateMetadata({ params });
     expect(titleOf(metadata)).toBe("코스를 준비하고 있어요 - 트레쥴");
@@ -188,7 +190,7 @@ describe("generateMetadata와 CoursePage가 같은 입력에 대해 항상 일�
 
   it("평점이 없는 코스도 스팟 수만 충분하면 200 이다 · 스팟이 모자라면 얇다 (작업지시서 2026-10-20 평점은 장소를 눌렀을 때만 §1②)", async () => {
     const { default: CoursePage } = await import("./page");
-    const params = Promise.resolve({ region: "경주", days: "2박3일" });
+    const params = Promise.resolve({ region: "경주", days: "1박2일" });
     getCourseBriefMock.mockResolvedValue(thickBrief());
     await expect(CoursePage({ params })).resolves.toBeTruthy();
     getCourseBriefMock.mockResolvedValue(thickBrief({ spots: Array.from({ length: 3 }, (_, i) => spot({ order: i + 1 })) }));
@@ -253,7 +255,7 @@ describe("generateMetadata와 CoursePage가 같은 입력에 대해 항상 일�
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     getCourseBriefMock.mockResolvedValue(thickBrief({ spots: [spot(), spot(), spot()] }));
     const { default: CoursePage } = await import("./page");
-    await expect(CoursePage({ params: Promise.resolve({ region: "경주", days: "2박3일" }) })).rejects.toThrow("course-page-unavailable");
+    await expect(CoursePage({ params: Promise.resolve({ region: "경주", days: "1박2일" }) })).rejects.toThrow("course-page-unavailable");
     expect(warn.mock.calls.some((c) => String(c[0]).includes("[course-page]") && String(c[0]).includes("reason=thin"))).toBe(true);
     warn.mockRestore();
   });
@@ -472,8 +474,62 @@ describe("사람 방문 집계는 코스 페이지 1회 렌더에 1회", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const { default: CoursePage } = await import("./page");
-    await CoursePage({ params: Promise.resolve({ region: "경주", days: "2박3일" }) }).catch(() => {});
-    expect(recordOutcomeMock).toHaveBeenCalledWith("missing", { path: "경주/2박3일", reason: "brief-threw" });
+    // 경주 1박2일(days=2)은 색인 대상이 아니다 — 기존 동작(예외 → 5xx 경계) 그대로.
+    await CoursePage({ params: Promise.resolve({ region: "경주", days: "1박2일" }) }).catch(() => {});
+    expect(recordOutcomeMock).toHaveBeenCalledWith("missing", { path: "경주/1박2일", reason: "brief-threw" });
     expect(recordPageVisitMock).not.toHaveBeenCalled();
+  });
+});
+
+// 작업지시서 2026-12-08 "색인 코스 500" §1-2 — 색인 코스는 저장본이 없고 빌드도 실패해도 500 을 내지 않는다(200 안내 · noindex 없음). 비색인 코스는 기존 동작.
+describe("색인 코스 저장본 없음 + 빌드 실패", () => {
+  beforeEach(() => {
+    getCourseBriefMock.mockReset();
+    bumpCounterMock.mockReset();
+    recordOutcomeMock.mockReset();
+    uaRef.value = HUMAN_UA;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => {});
+  });
+
+  it("색인 코스(경주 2박3일)는 던지지 않고 안내 화면 · indexedUnavailable 을 센다 · 메타데이터에 noindex 없음", async () => {
+    getCourseBriefMock.mockRejectedValue(new Error("transient"));
+    const { generateMetadata, default: CoursePage } = await import("./page");
+    const params = Promise.resolve({ region: "경주", days: "2박3일" });
+    const metadata = await generateMetadata({ params });
+    expect(titleOf(metadata)).toContain("새로 고치는 중");
+    expect(metadata.robots).toBeUndefined();
+    const el = await CoursePage({ params });
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const html = renderToStaticMarkup(el as React.ReactElement);
+    expect(html).toContain("코스를 새로 고치는 중이에요 — 잠시 후 다시 열어 주세요");
+    expect(bumpCounterMock).toHaveBeenCalledWith("indexedUnavailable");
+  });
+
+  it("색인 코스가 동기 빌드 건너뜀(SyncBuildSkippedError)이어도 noindex 없는 안내", async () => {
+    const { SyncBuildSkippedError } = await import("@/lib/server/courseBrief");
+    getCourseBriefMock.mockRejectedValue(new SyncBuildSkippedError("경주", "quota"));
+    const { generateMetadata, default: CoursePage } = await import("./page");
+    const params = Promise.resolve({ region: "경주", days: "2박3일" });
+    expect((await generateMetadata({ params })).robots).toBeUndefined();
+    await expect(CoursePage({ params })).resolves.toBeTruthy();
+    expect(bumpCounterMock).toHaveBeenCalledWith("indexedUnavailable");
+  });
+
+  it("비색인 코스(경주 1박2일)는 예외 그대로 — 안내 화면·카운터 없음", async () => {
+    getCourseBriefMock.mockRejectedValue(new Error("transient"));
+    const { default: CoursePage } = await import("./page");
+    await expect(CoursePage({ params: Promise.resolve({ region: "경주", days: "1박2일" }) })).rejects.toThrow(/course-page-unavailable/);
+    expect(bumpCounterMock).not.toHaveBeenCalledWith("indexedUnavailable");
+  });
+
+  it("비색인 코스를 봇이 열고 캐시가 없으면 기존처럼 preparing(noindex)", async () => {
+    uaRef.value = "Googlebot/2.1";
+    peekBriefMock.mockResolvedValue(null);
+    const { generateMetadata } = await import("./page");
+    const metadata = await generateMetadata({ params: Promise.resolve({ region: "경주", days: "1박2일" }) });
+    expect(metadata.robots).toMatchObject({ index: false });
+    uaRef.value = HUMAN_UA;
   });
 });

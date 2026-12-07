@@ -136,6 +136,8 @@ type LoadedCoursePage =
   | { kind: "ok"; brief: CourseBrief; region: string; days: CourseDays; /** 색인 대상(indexedCourses.json) 여부 — 아니면 noindex·JSON-LD 없음. */ indexed: boolean }
   /** 색인 대상이 아닌 코스를 봇·직접 호출이 열었는데 캐시가 없다 — Google 을 부르지 않고 가벼운 200(noindex)으로 답한다. */
   | { kind: "preparing"; region: string; days: CourseDays }
+  /** 색인 대상 코스인데 저장본이 없고 그 자리 빌드도 못 했다 — 500 대신 "새로 고치는 중" 안내(200, noindex 없음). */
+  | { kind: "refreshing"; region: string; days: CourseDays; reason: string }
   | { kind: "redirect"; to: string }
   | { kind: "missing"; reason: string; /** 존재하지 않는 지역·일수(영구 404) — false 면 일시적으로 못 만든 것(503 대신 5xx 로 색인 보호). */ permanent: boolean };
 
@@ -186,12 +188,16 @@ const loadCoursePage = cache(async (region: string, daysSegment: string, fromBlo
   } catch (err) {
     // 작업지시서 2026-12-06 #611 — 동기 빌드 쿨다운·하루 몫 상한으로 건너뛴 것: Google 호출 없이 준비 중 화면(200, noindex).
     if (err instanceof SyncBuildSkippedError) {
+      if (indexed) return { kind: "refreshing", region: route.region, days: route.days, reason: `sync-skipped(${err.skipReason})` };
       console.log(`[course-page] path=preparing region=${route.region} days=${route.days} source=${visit} (동기 빌드 건너뜀: ${err.skipReason})`);
       return { kind: "preparing", region: route.region, days: route.days };
     }
     console.error(`[course-page] getCourseBrief threw: region=${route.region} days=${route.days}`, err);
     // 지원하지 않는 지역은 존재하지 않는 페이지(영구 404), 그 밖의 예외는 일시적 실패다.
-    return { kind: "missing", reason: "brief-threw", permanent: err instanceof UnsupportedRegionError };
+    const permanent = err instanceof UnsupportedRegionError;
+    // 작업지시서 2026-12-08 — 색인 코스는 5xx 를 내지 않는다(5xx 가 이어지면 Google 이 색인에서 뺀다).
+    if (indexed && !permanent) return { kind: "refreshing", region: route.region, days: route.days, reason: "brief-threw" };
+    return { kind: "missing", reason: "brief-threw", permanent };
   }
   // 작업지시서 2026-09-28 §2-② · 2026-09-29 "#277 검증" §2 — API(course-brief route.ts)·사이트맵과 같은
   // 기준(judgeCourseBrief: minViableSpots · 얇은 콘텐츠 · 휴양형 해변)을 쓴다.
@@ -200,6 +206,7 @@ const loadCoursePage = cache(async (region: string, daysSegment: string, fromBlo
     console.warn(`[course-page] brief rejected: region=${route.region} days=${route.days} reason=${rejected}`);
     // 작업지시서 2026-10-16 ⑤ — 후보 풀 출처(cache|google)와 후보 수를 사유에 함께 남긴다.
     const pool = brief.poolStats ? ` pool=cache:${brief.poolStats.cache}/google:${brief.poolStats.google} candidates=${brief.poolStats.candidates}` : "";
+    if (indexed) return { kind: "refreshing", region: route.region, days: route.days, reason: `${rejected}${pool}` };
     return { kind: "missing", reason: `${rejected}${pool}`, permanent: false };
   }
   // 작업지시서 2026-11-22 ①② — 캐시된 브리프는 그대로 두고 표시 단계에서 이름만 정리·한글 병기한다.
@@ -211,6 +218,8 @@ export async function generateMetadata({ params, searchParams }: { params: Promi
   const raw = await params;
   const loaded = await loadCoursePage(normalizeParam(raw.region), normalizeParam(raw.days), isBlogUtm(await searchParams));
   if (loaded.kind === "preparing") return { title: "코스를 준비하고 있어요 - 트레쥴", robots: { index: false, follow: true } };
+  // 색인된 페이지가 빠지지 않게 robots 를 넣지 않는다(noindex 금지) — 정본 주소만 알려 준다.
+  if (loaded.kind === "refreshing") return { title: "코스를 새로 고치는 중이에요 - 트레쥴", alternates: { canonical: courseCanonicalPath(loaded.region, loaded.days) } };
   if (loaded.kind === "missing" && !loaded.permanent) return { title: "코스를 준비하고 있어요 - 트레쥴", robots: { index: false, follow: true } };
   if (loaded.kind !== "ok") return { title: "코스를 찾을 수 없어요 - 트레쥴", robots: { index: false, follow: true } };
   const { brief, region, days, indexed } = loaded;
@@ -243,6 +252,17 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   const raw = await params;
   const loaded = await loadCoursePage(normalizeParam(raw.region), normalizeParam(raw.days), isBlogUtm(await searchParams));
   // DIRECTION.md 백로그 — 블로그(maeilg.com) CTA 의 utm_source=maeilg 로 들어온 사람 방문을 health courseBuild.blogLandingToday 로 센다.
+  if (loaded.kind === "refreshing") {
+    // health courseBuild.indexedUnavailableToday — 봇(Googlebot 포함)도 센다. 5xx 대신 이 화면으로 나간 횟수다.
+    console.warn(`[course-page] indexed-unavailable: region=${loaded.region} days=${loaded.days} reason=${loaded.reason}`);
+    try {
+      await bumpCourseCounter("indexedUnavailable");
+      const h = await headers();
+      if (classifyVisit(h.get("user-agent"), h.get("accept-language"), "page") === "human") await recordHumanOutcome("missing", { path: `${loaded.region}/${normalizeParam(raw.days)}`, reason: "indexed-unavailable" });
+    } catch {
+      // 집계 실패는 페이지를 막지 않는다
+    }
+  }
   if (loaded.kind === "ok" || loaded.kind === "preparing" || loaded.kind === "missing") {
     try {
       const h = await headers();
@@ -263,6 +283,37 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
     }
   }
   if (loaded.kind === "redirect") permanentRedirect(withSearchParams(loaded.to, await searchParams));
+  if (loaded.kind === "refreshing") {
+    // 이 Next.js 의 App Router 페이지는 상태 코드를 직접 못 정한다 — 503 대신 200 + 안내 화면(noindex 없음). 선택 이유는 PR 본문.
+    const label = dayDisplayLabel(loaded.region, loaded.days);
+    const confirmed = await fetchConfirmedCoursePages().catch(() => []);
+    const related = pickRelatedCourseLinks({ region: loaded.region, days: loaded.days }, confirmed, parentOfRegion);
+    const others = [...related.sameRegion, ...related.sameCountry, ...related.otherDestinations].slice(0, 6);
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-10 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-6">
+        <nav aria-label="breadcrumb" className="text-[12px] text-slate-500">
+          <Link href="/" className="hover:underline">트레쥴</Link> › <Link href={COURSE_HUB_PATH} className="hover:underline">여행 코스 모음</Link> › <Link href={courseRegionHubPath(loaded.region)} className="hover:underline">{loaded.region}</Link> › <span>{label}</span>
+        </nav>
+        <h1 className="mt-3 text-2xl font-bold text-slate-900 dark:text-slate-100">{loaded.region} {label} 코스를 새로 고치는 중이에요</h1>
+        <p className="mt-2 text-[13.5px] text-slate-600 dark:text-slate-300">코스를 새로 고치는 중이에요 — 잠시 후 다시 열어 주세요.</p>
+        <Link href={courseRegionHubPath(loaded.region)} className="mt-5 flex h-11 w-full items-center justify-center rounded-2xl bg-brand-700 text-[14px] font-semibold text-white transition-colors hover:bg-brand-800">
+          {loaded.region} 코스 모아 보기
+        </Link>
+        {others.length > 0 && (
+          <nav aria-label="다른 코스" className="mt-8 border-t border-slate-100 pt-4 dark:border-slate-800">
+            <p className="text-[13px] font-semibold text-slate-800 dark:text-slate-100">다른 코스 둘러보기</p>
+            <ul className="mt-2 space-y-1.5">
+              {others.map((p) => (
+                <li key={`${p.region}-${p.days}`}>
+                  <Link href={courseCanonicalPath(p.region, p.days)} className="text-[13.5px] text-brand-700 hover:underline">{p.region} {dayDisplayLabel(p.region, p.days)} 코스</Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+      </div>
+    );
+  }
   if (loaded.kind === "preparing") {
     const label = dayDisplayLabel(loaded.region, loaded.days);
     return (
