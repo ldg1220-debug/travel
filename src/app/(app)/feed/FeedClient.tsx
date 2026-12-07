@@ -1,5 +1,6 @@
 "use client";
 
+import { ReviewThumb } from "@/components/ReviewThumb";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -238,8 +239,7 @@ function FeedCard({ post, onOpen, onOpenProfile }: { post: FeedPost; onOpen: () 
           <p className="mt-1 line-clamp-2 text-[12.5px] leading-relaxed text-slate-500">{preview}</p>
         </div>
         {post.images[0] && (
-          // eslint-disable-next-line @next/next/no-img-element -- uploaded blob URL
-          <img src={post.images[0]} alt="" loading="lazy" className="h-[76px] w-[76px] shrink-0 rounded-2xl object-cover" />
+          <ReviewThumb src={post.images[0]} size={76} className="h-[76px] w-[76px] shrink-0 rounded-2xl object-cover" />
         )}
       </div>
     </div>
