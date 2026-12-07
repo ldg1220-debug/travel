@@ -11,7 +11,7 @@ import type { CourseDays } from "./courseBrief";
 const STATUS_KEY = "course-build:status";
 
 /** human/bot=방문, stale=직전 버전 서빙, sync=직전 버전이 없어 사용자 요청이 동기로 새 버전을 만든 횟수, botRebuild=검색 로봇 요청이 재생성을 일으킨 횟수(설계상 항상 0). */
-export type CourseCounterKind = "human" | "bot" | "internal" | "api" | "stale" | "sync" | "botRebuild" | "blogLanding" | "blogLandingSync" | "syncSkipped";
+export type CourseCounterKind = "human" | "bot" | "internal" | "api" | "stale" | "sync" | "botRebuild" | "blogLanding" | "blogLandingSync" | "syncSkipped" | "indexedUnavailable";
 export function courseCounterKey(kind: CourseCounterKind, now = new Date()): string {
   return `course-build-day:${kind}:${ptDateString(now)}`;
 }
@@ -327,6 +327,8 @@ export interface CourseBuildHealth {
   syncBuildsTodayBy: Array<{ course: string; visit: string; ok: number; failed: number }> | null;
   /** 오늘 쿨다운·몫 상한으로 동기 빌드를 건너뛴(preparing 으로 답한) 횟수. */
   syncBuildSkippedToday: number | null;
+  /** 오늘 색인 코스 페이지를 저장본·동기 빌드 없이 "새로 고치는 중" 화면으로 낸 횟수(500 대신 — 작업지시서 2026-12-08). 봇 포함. 읽기 실패 시 null. */
+  indexedUnavailableToday: number | null;
   /** 오늘 User-Agent(앞 120자) 상위 10. */
   topUserAgents: Array<{ userAgent: string; count: number }> | null;
 }
@@ -431,7 +433,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     if (rows.some((p) => p == null)) return null;
     return rows.reduce((sum, p) => sum + (typeof p?.count === "number" ? p.count : 0), 0);
   };
-  const [status, stale, human, bot, sync, botRebuild, versionProgress, internal, api, blogLanding, topUserAgents, topCoursePagesToday, blogLanding7d, blogLandingByCourseToday, blogLandingSync, humanByEntryToday, humanByOutcomeToday, missingCoursePagesToday, syncBuildsTodayBy, syncSkipped] = await Promise.all([
+  const [status, stale, human, bot, sync, botRebuild, versionProgress, internal, api, blogLanding, topUserAgents, topCoursePagesToday, blogLanding7d, blogLandingByCourseToday, blogLandingSync, humanByEntryToday, humanByOutcomeToday, missingCoursePagesToday, syncBuildsTodayBy, syncSkipped, indexedUnavailable] = await Promise.all([
     read(STATUS_KEY),
     read(courseCounterKey("stale", now)),
     read(courseCounterKey("human", now)),
@@ -452,6 +454,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     missingPages(),
     syncBuildsBy(),
     read(courseCounterKey("syncSkipped", now)),
+    read(courseCounterKey("indexedUnavailable", now)),
   ]);
   const str = (v: unknown) => (typeof v === "string" ? v : null);
   const count = (p: Record<string, unknown> | null) => (p == null ? null : typeof p.count === "number" ? p.count : 0);
@@ -485,8 +488,14 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     missingCoursePagesToday,
     syncBuildsTodayBy,
     syncBuildSkippedToday: count(syncSkipped),
+    indexedUnavailableToday: count(indexedUnavailable),
     topUserAgents,
   };
+}
+
+/** `색인 코스 저장본 없음: 세부/4, 타이베이/3` — 없으면 null. */
+export function indexedMissingWarning(missingList: ReadonlyArray<{ region: string; days: number }>): string | null {
+  return missingList.length > 0 ? `색인 코스 저장본 없음: ${missingList.map((c) => `${c.region}/${c.days}`).join(", ")}` : null;
 }
 
 /** 워밍 실패 사유 문구 — 워밍 몫(pacing)이 바닥나 후보 0개로 건너뛴 것은 API 장애(transient)와 구분해 보인다(health lastWarmResult). */

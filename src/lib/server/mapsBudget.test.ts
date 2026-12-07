@@ -23,6 +23,7 @@ import {
   runWithMapsRoute,
   placesFieldTier,
   reserveMapsOp,
+  runWithFullWarmShare,
   runWithMapsSource,
   settleGuarded,
   stripEnterpriseFields,
@@ -167,6 +168,15 @@ describe("일 단위 페이싱", () => {
     // 오늘 이전 사용 = 271 − 28 = 243 → 상한 floor(657/17) = 38
     expect((await runWithMapsSource("warm", () => reserveMapsOp("text-enterprise", NOW))).allowed).toBe(false); // 워밍 상한 floor(38×0.75)=28 도달
     expect((await reserveMapsOp("text-enterprise", NOW)).allowed).toBe(true); // 사용자는 38 까지
+  });
+  // 작업지시서 2026-12-08 §1-1 — 저장본 없는 색인 코스 워밍은 워밍 몫이 다 차도 오늘 상한 100%까지(월 가드는 그대로).
+  it("runWithFullWarmShare 안의 워밍은 워밍 몫(75%)이 차도 오늘 상한까지 허용, 오늘 상한에 닿으면 거절", async () => {
+    const monthKey = mapsOpsKey("text-enterprise", NOW);
+    const dayKey = mapsDayKey("text-enterprise", NOW);
+    fakeStore({ [monthKey]: 271, [dayKey]: 28, [mapsSourceDayKey("text-enterprise", "warm", NOW)]: 28 });
+    expect((await runWithMapsSource("warm", () => runWithFullWarmShare(() => reserveMapsOp("text-enterprise", NOW)))).allowed).toBe(true);
+    fakeStore({ [monthKey]: 281, [dayKey]: 38, [mapsSourceDayKey("text-enterprise", "warm", NOW)]: 38 });
+    expect((await runWithMapsSource("warm", () => runWithFullWarmShare(() => reserveMapsOp("text-enterprise", NOW)))).allowed).toBe(false);
   });
   it("오늘 상한에 닿으면 사용자도 거절", async () => {
     fakeStore({ [mapsOpsKey("text-enterprise", NOW)]: 281, [mapsDayKey("text-enterprise", NOW)]: 38 });

@@ -68,3 +68,12 @@ describe("GET /api/health", () => {
     expect(body.warnings.some((w: string) => w.startsWith("maps pacing"))).toBe(false);
   });
 });
+
+// 작업지시서 2026-12-08 "색인 코스 500" §1-3 — 저장본 없는 색인 코스는 warnings 에 바로 올린다.
+describe("indexedMissingWarning", () => {
+  it("문구 형식 · 없으면 null", async () => {
+    const { indexedMissingWarning } = await import("@/lib/server/courseBuildStatus");
+    expect(indexedMissingWarning([{ region: "세부", days: 4 }, { region: "타이베이", days: 3 }])).toBe("색인 코스 저장본 없음: 세부/4, 타이베이/3");
+    expect(indexedMissingWarning([])).toBeNull();
+  });
+});
