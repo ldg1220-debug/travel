@@ -3101,6 +3101,19 @@ export function capResortSpaSpotsTotal(dayStops: FinalStop[][], days: number): F
  * 안에서 가장 인기 있는(평점*리뷰수) 하나만 남기고 뺀다(대체하지 않음 —
  * 위와 같은 원칙).
  */
+/** 한글이 하나도 없는 이름(영문 업체·지점명) — 작업지시서 2026-12-07: 세부 "Thai Royale Spa Cebu City Branch" 가 장소로 노출됐다. */
+export function isLatinOnlyName(name: string | undefined): boolean {
+  return !/[\uAC00-\uD7A3\u3131-\u318E]/.test(name ?? "");
+}
+
+/** 영문만인 스파·마사지 업체는 관광 장소 칸에서 뺀다(대체하지 않음 — 뒤 단계가 빈 자리를 채운다). 하루에 다른 스팟이 없으면 그대로 둔다. */
+export function dropLatinOnlySpas(dayGroups: FinalStop[][]): FinalStop[][] {
+  return dayGroups.map((stops) => {
+    const kept = stops.filter((s) => !(isSpa(s) && isLatinOnlyName(s.name)));
+    return kept.length === 0 ? stops : kept;
+  });
+}
+
 export function capResortSpaSpotsPerDay(dayGroups: FinalStop[][]): FinalStop[][] {
   return dayGroups.map((stops) => {
     const spaIdxs = stops.reduce<number[]>((acc, s, idx) => (isSpa(s) ? [...acc, idx] : acc), []);
@@ -3455,7 +3468,7 @@ export async function composeResortDays(
   const snapshot = (stage: string, groups: FinalStop[][]) =>
     console.log(`[courseBrief] resort compose ${deps.label} ${stage}: ${groups.map((d) => `[${d.map((s) => `${s.name}(${s.category})`).join(" / ")}]`).join(" ")}`);
   const minTotal = Math.max(MIN_VIABLE_SPOTS, 2 * geoOrdered.length);
-  const spaCapped = capResortSpaSpotsPerDay(geoOrdered);
+  const spaCapped = capResortSpaSpotsPerDay(dropLatinOnlySpas(geoOrdered));
   const { kept: jettyPruned, removed } = splitOrphanJetties(spaCapped);
   // 작업지시서 2026-10-06 "#293 검증" §3 — 원거리 스팟(카와산 폭포)은 앵커·재배분이 얇아진 날을 채우기 전에 뺀다.
   const { days: kept, dropped: remote } = dropRemoteResortStops(jettyPruned, minTotal);
@@ -3664,14 +3677,17 @@ export async function ensureDayMeals(
   diag?: MealDiag,
 ): Promise<FinalStop[][]> {
   const days = dayGroups.map((d) => [...d]);
+  const seenPool = new Map<string, Place>(); // 이미 받은 식당 후보 — 다른 날 검색 결과도 재사용한다(새 검색 없음)
   for (const [dayIdx, day] of days.entries()) {
     if (day.length === 0 || day.some(isRestaurantStop)) continue;
     // 종일시설 날은 "시설 + 저녁 1곳" — 시설에서 3km 안 식당 1곳(작업지시서 2026-10-30 §3 경주월드). 그 밖의 날은 그 날 권역 안.
     const facility = day.find(isDayFacility);
     const radiusKm = facility ? FACILITY_COMPANION_MAX_KM : maxKm;
-    const center = facility ? { lat: facility.lat, lng: facility.lng } : centroidOf(day);
     const all = days.flat();
-    const list = await fetchArea(center, "restaurant").catch(() => []);
+    const center = facility ? { lat: facility.lat, lng: facility.lng } : mealSearchCenter(day, maxKm);
+    const fetched = await fetchArea(center, "restaurant").catch(() => []);
+    for (const p of fetched) seenPool.set(p.id ?? `${p.name}|${p.lat}|${p.lng}`, p);
+    const list = [...seenPool.values()];
     // 영문 primaryType 뿐 아니라 한글 분류("음식점")·이름 음식 신호도 식당 후보로 본다(분류가 비어 후보가 전부 탈락해 코스 전체가 식당 0곳이 되는 것을 막는다).
     const isFoodPlace = (p: Place) =>
       isEatingPlaceType((p.category ?? "").toLowerCase()) || liveCategoryBucket(p.category ?? "") === "음식점" || courseSpotCategory({ category: p.category ?? "", name: p.name ?? "" }) === "음식점";
@@ -3763,6 +3779,16 @@ export async function ensureDayMeals(
     console.log(`[day-meals] region=${region} day=${dayIdx + 1} action=added name=${pick.name}${facility ? " (facility-dinner)" : ""}${relaxed ? " (relaxed-near-spot)" : ""}${overflow ? " (over-limit-6)" : ""}`);
   }
   return days;
+}
+
+/**
+ * 식당 검색 중심 — 보통은 하루 스팟의 무게중심. 섬+본섬 날처럼 무게중심이 바다 한가운데(어느 스팟과도 maxKm/2 보다 멀다)면 검색 반경 안에 식당이 없으므로
+ * 무게중심에 가장 가까운 스팟 위치를 쓴다. 무게중심이 스팟 근처인 날은 기존 그대로(캐시 키 불변).
+ */
+export function mealSearchCenter(day: FinalStop[], maxKm: number): { lat: number; lng: number } {
+  const c = centroidOf(day);
+  const nearest = [...day].sort((a, b) => haversineKm(a, c) - haversineKm(b, c))[0];
+  return nearest && haversineKm(nearest, c) > maxKm / 2 ? { lat: nearest.lat, lng: nearest.lng } : c;
 }
 
 /** ensureDayMeals 진단 — 식사를 못 채운 날의 이유(숫자만)와 "시설 안 식사"로 표시한 날(1-기반). */

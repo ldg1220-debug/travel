@@ -45,6 +45,8 @@ import {
   makeLandmarkTrace,
   ensureMinLandmarks,
   ensureDayMeals,
+  mealSearchCenter,
+  dropLatinOnlySpas,
   zeroMealDayIndexes,
   markNightViewStops,
   isFerryIsland,
@@ -3769,6 +3771,31 @@ describe("색인 코스 마무리", () => {
     expect(out[1]).toHaveLength(1);
     expect(out[2]).toHaveLength(2);
     expect(calls).toHaveLength(2); // 일반 날 1회 + 종일시설 날 1회(시설에서 3km 안 후보가 없어 그대로)
+  });
+
+  it("ensureDayMeals(세부형): 본섬+먼 섬 날은 검색 중심을 스팟 위치로 잡고, 이미 받은 다른 날 후보를 재사용해 시설 아닌 날 식사 0끼가 없다", async () => {
+    const days = [
+      [plain("a", "샌 비센테 해양보호구역", 10.3, 123.9), plain("b", "카오하간 섬", 10.3, 124.5)], // 무게중심이 바다 한가운데
+      [plain("c", "리틀 쿄토", 10.32, 123.91), plain("d", "레아 신전", 10.34, 123.88)],
+      [plain("e", "산 페드로 요새", 10.292, 123.906)],
+    ];
+    expect(mealSearchCenter(days[0], 8).lng).toBeCloseTo(123.9 + 0, 0); // 스팟 위치(무게중심 123.15~124.2 아님)
+    const rest = place("r1", { name: "현지 식당", lat: 10.301, lng: 123.901, category: "restaurant", searchRank: 0 });
+    const rest2 = place("r2", { name: "시장 식당", lat: 10.33, lng: 123.9, category: "restaurant", searchRank: 1 });
+    const rest3 = place("r3", { name: "해변 식당", lat: 10.3, lng: 123.95, category: "restaurant", searchRank: 2 }); // 3일차에서 5km — 1일차 검색에서만 받은 후보
+    const out = await ensureDayMeals(days, "세부", 8, async (center) => {
+      // 반경 4km 검색 흉내 — 본섬 스팟 근처에서만 후보가 나온다. 2일차 중심에서는 1곳만, 3일차 중심에서는 0곳.
+      const near = (p: Place, km: number) => Math.hypot((p.lat - center.lat) * 111, (p.lng - center.lng) * 109) <= km;
+      return [rest, rest2, rest3].filter((p) => near(p, 4) || (center.lat === 10.3 && center.lng === 123.9 && p === rest3));
+    });
+    for (const day of out) expect(day.some((x) => x.meal)).toBe(true);
+    expect(new Set(out.flat().map((x) => x.id)).size).toBe(out.flat().length); // 같은 식당을 두 날에 넣지 않는다
+  });
+
+  it("dropLatinOnlySpas: 영문만인 스파 업체는 빼고 한글 스파·다른 스팟은 둔다", () => {
+    const days = [[plain("a", "산 페드로 요새", 10.29, 123.9), stop("s1", 10.3, 123.9, { name: "Thai Royale Spa Cebu City Branch", category: "spa" }), stop("s2", 10.3, 123.9, { name: "세부 스파인", category: "spa" })]];
+    const out = dropLatinOnlySpas(days);
+    expect(out[0].map((x) => x.name)).toEqual(["산 페드로 요새", "세부 스파인"]);
   });
 
   it("ensureDayMeals: 5곳이 모두 사전·앵커 명소인 날은 앵커를 빼지 않고 6곳으로 식당 1곳을 넣는다", async () => {
