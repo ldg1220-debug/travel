@@ -1,5 +1,5 @@
 import { pool } from "./db";
-import { mapsRouteDayKey, ptDateString, readCounter, todayLimitFor } from "./mapsBudget";
+import { mapsRouteDayKey, ptDateString, readCounter, todayLimitFor, WARM_SHARE_OF_DAILY } from "./mapsBudget";
 import { daysToLabel } from "@/lib/coursePages";
 import type { CourseDays } from "./courseBrief";
 
@@ -223,6 +223,63 @@ export async function recordWarmRun(summary: string, now = new Date(), source: W
   await mergeStatus({ lastWarmAt: now.toISOString(), lastWarmResult: summary.slice(0, 200), lastWarmSource: source });
 }
 
+/** 워밍 1회에서 색인 코스 한 건이 쓴 text-pro(워밍 출처 예약 − 환불). ok=false 면 중간에 멈춘 부분 사용량이라 평균에서 뺀다. */
+export interface WarmCourseUsage {
+  region: string;
+  days: number;
+  textPro: number;
+  ok: boolean;
+}
+export interface WarmRunUsage {
+  at: string;
+  courses: WarmCourseUsage[];
+}
+export const WARM_RUN_HISTORY = 7;
+
+/** 최근 WARM_RUN_HISTORY 회만 남기도록 새 실행 기록을 뒤에 붙인다. 코스가 0건인 실행은 기록하지 않는다. */
+export function appendWarmRun(prev: unknown, run: WarmRunUsage): WarmRunUsage[] {
+  const list = Array.isArray(prev) ? (prev as WarmRunUsage[]).filter((r) => r && Array.isArray(r.courses)) : [];
+  if (run.courses.length === 0) return list.slice(-WARM_RUN_HISTORY);
+  return [...list, run].slice(-WARM_RUN_HISTORY);
+}
+
+/** 워밍 실행별 코스 사용량을 상태 행에 남긴다(최근 7회). 쓰기 실패는 워밍을 막지 않는다. */
+export async function recordWarmUsage(courses: WarmCourseUsage[], now = new Date()): Promise<void> {
+  try {
+    const r = await pool.query<{ payload: Record<string, unknown> }>(`select payload from place_candidate_cache where cache_key = $1`, [STATUS_KEY]);
+    await mergeStatus({ warmRuns: appendWarmRun(r.rows[0]?.payload?.warmRuns, { at: now.toISOString(), courses }) });
+  } catch (err) {
+    console.error("[courseBuildStatus] warm usage record failed:", err);
+  }
+}
+
+export interface WarmBudgetFit {
+  /** 최근 워밍 색인 코스 1건당 평균 text-pro(성공한 빌드만). 기록 없으면 null. */
+  warmTextProPerCourse: number | null;
+  /** 평균 × 색인 코스 수 = 12개를 매일 새로 만들 때 필요한 text-pro. */
+  warmDailyNeed: number | null;
+  /** 오늘 text-pro 상한 × WARM_SHARE_OF_DAILY. */
+  warmDailyShare: number | null;
+  /** 평균에 쓴 워밍 실행 수 · 코스 건수. */
+  warmSampleRuns: number;
+  warmSampleBuilds: number;
+}
+
+export function computeWarmBudgetFit(runs: readonly WarmRunUsage[], indexedTotal: number, todayLimit: number | null): WarmBudgetFit {
+  const ok = runs.flatMap((r) => r.courses.filter((c) => c.ok && c.textPro > 0));
+  const usedRuns = runs.filter((r) => r.courses.some((c) => c.ok && c.textPro > 0)).length;
+  const share = todayLimit == null ? null : Math.floor(todayLimit * WARM_SHARE_OF_DAILY);
+  if (ok.length === 0) return { warmTextProPerCourse: null, warmDailyNeed: null, warmDailyShare: share, warmSampleRuns: 0, warmSampleBuilds: 0 };
+  const avg = Math.round((ok.reduce((s, c) => s + c.textPro, 0) / ok.length) * 10) / 10;
+  return { warmTextProPerCourse: avg, warmDailyNeed: Math.round(avg * indexedTotal), warmDailyShare: share, warmSampleRuns: usedRuns, warmSampleBuilds: ok.length };
+}
+
+/** `워밍 몫 부족: 필요 약 130 / 몫 114` — 필요량이 몫을 넘을 때만. 값이 없으면 null. */
+export function warmBudgetWarning(fit: Pick<WarmBudgetFit, "warmDailyNeed" | "warmDailyShare">): string | null {
+  const { warmDailyNeed: need, warmDailyShare: share } = fit;
+  return need != null && share != null && need > share ? `워밍 몫 부족: 필요 약 ${need} / 몫 ${share}` : null;
+}
+
 async function mergeStatus(patch: Record<string, unknown>): Promise<void> {
   try {
     await pool.query(
@@ -291,6 +348,14 @@ export interface CourseBuildHealth {
   /** 마지막 워밍을 부른 쪽 — "vercel-cron"(08:00 UTC) · "gh-actions"(과거·폐지) · "manual". */
   lastWarmSource: WarmSource | null;
   lastAnchorReport: AnchorReportRecord | null;
+  /** 최근 워밍 7회의 코스별 text-pro 사용량(오래된 것부터). */
+  warmRuns: WarmRunUsage[];
+  /** 색인 코스 1건당 워밍 text-pro 평균 · 12개 일일 필요량 · 오늘 워밍 몫 — 필요량 > 몫이면 warnings 에 "워밍 몫 부족". */
+  warmTextProPerCourse: number | null;
+  warmDailyNeed: number | null;
+  warmDailyShare: number | null;
+  warmSampleRuns: number;
+  warmSampleBuilds: number;
   /** 색인 코스별(`지역:일수`) 마지막 빌드의 날별 식사 수·시설 날·식사 0 날(1-기반). */
   mealsByRegion: Record<string, MealsSummary> | null;
   /** 오늘(태평양 시간) 직전 버전을 내보낸 요청 수. */
@@ -458,8 +523,11 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
   ]);
   const str = (v: unknown) => (typeof v === "string" ? v : null);
   const count = (p: Record<string, unknown> | null) => (p == null ? null : typeof p.count === "number" ? p.count : 0);
+  const warmRuns = appendWarmRun(status?.warmRuns, { at: "", courses: [] });
   return {
     currentVersion,
+    warmRuns,
+    ...computeWarmBudgetFit(warmRuns, indexed.length, null),
     lastRebuildAt: str(status?.lastRebuildAt),
     lastRebuildKey: str(status?.lastRebuildKey),
     lastRebuildResult: str(status?.lastRebuildResult),

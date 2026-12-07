@@ -1,8 +1,8 @@
 import { purgeExpiredPlacesCache } from "@/lib/server/placesRetention";
 import { groupTasksByRegion } from "@/lib/server/courseVisits";
 import { INDEXED_COURSES } from "@/lib/indexedCourses";
-import { purgeOldUserAgents, recordWarmRun, warmErrorLabel, warmSourceFrom } from "@/lib/server/courseBuildStatus";
-import { isMapsThrottled, runWithFullWarmShare, runWithMapsSource, throttledSkus } from "@/lib/server/mapsBudget";
+import { purgeOldUserAgents, recordWarmRun, recordWarmUsage, type WarmCourseUsage, warmErrorLabel, warmSourceFrom } from "@/lib/server/courseBuildStatus";
+import { isMapsThrottled, runWithFullWarmShare, runWithMapsSource, runWithTextProTally, throttledSkus, type TextProTally } from "@/lib/server/mapsBudget";
 import { orderWarmTasks, usesFullDailyShare, warmTaskKey, withTransientRetry } from "@/lib/server/warmPlan";
 import { NextRequest, NextResponse } from "next/server";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
@@ -100,6 +100,7 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
 
   const startedAt = Date.now();
   let skipped = 0;
+  const usage: WarmCourseUsage[] = []; // 코스별 text-pro 사용량(작업지시서 2026-12-08 "워밍 몫") — 새 호출 없이 예약 경로의 메모리 tally 만 읽는다
   // 지역끼리는 병렬(WARM_CONCURRENCY), 한 지역의 일수는 순서대로 — 같은 후보 풀을 동시에 두 번 만들지 않는다. 워밍 호출은 mapsBudget 에서 "warm" 출처로 센다.
   const results = await runWithMapsSource("warm", () =>
     mapWithConcurrency(regionGroups, WARM_CONCURRENCY, async (group) => {
@@ -110,7 +111,8 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
           continue;
         }
         const full = usesFullDailyShare({ region, days }, missingKeys);
-        const build = () => getCourseBrief(region, days, PER_REGION_ENRICH_BUDGET_MS, { refresh: true }); // refresh 없이 부르면 캐시 히트로 created_at 이 안 바뀌어 26h 뒤 만료 → 색인 missing (2026-11-16)
+        const tally: TextProTally = { textPro: 0 };
+        const build = () => runWithTextProTally(tally, () => getCourseBrief(region, days, PER_REGION_ENRICH_BUDGET_MS, { refresh: true })); // refresh 없이 부르면 캐시 히트로 created_at 이 안 바뀌어 26h 뒤 만료 → 색인 missing (2026-11-16)
         try {
           // transient 실패는 같은 실행 안에서 1회만 다시 시도한다(시간 예산 안 · 오늘 몫이 막혀 있지 않을 때만).
           const { value: brief } = await withTransientRetry(() => (full ? runWithFullWarmShare(build) : build()), {
@@ -118,9 +120,11 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
             canRetry: async () => Date.now() - startedAt < WARM_START_DEADLINE_MS && !(await (full ? runWithFullWarmShare(() => isMapsThrottled("text-pro")) : isMapsThrottled("text-pro"))),
             onRetry: (e) => console.warn(`[warm-course-brief] ${region}(${days}일) transient → 1회 재시도:`, e instanceof Error ? e.message : e),
           });
+          usage.push({ region, days, textPro: tally.textPro, ok: true });
           out.push({ region, days, ok: true, spots: brief.spots.length, cacheable: isFreshBriefPayload(brief) }); // cacheable=false 면 캐시에 저장되지 않아 색인 missing 으로 남는다
         } catch (err) {
           console.error(`[warm-course-brief] ${region}(${days}일) 실패:`, err);
+          usage.push({ region, days, textPro: tally.textPro, ok: false });
           const transient = err instanceof TransientApiFailureError;
           const throttled = transient ? await (full ? runWithFullWarmShare(() => isMapsThrottled("text-pro")) : isMapsThrottled("text-pro")) : false; // 워밍 출처 안이라 워밍 몫까지 본다
           const skus = throttled ? await throttledSkus() : []; // 어느 SKU 가 막혔는지(진단)
@@ -140,6 +144,7 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
     warmed.map((w) => `${w.region}(${w.days}일)${w.ok ? `✓ rated=${w.rated}/${w.spots}` : "✗"}`).join(", "),
   );
 
+  await recordWarmUsage(usage); // health courseBuild.warmRuns / warmTextProPerCourse
   await purgeOldUserAgents(); // 이틀 넘은 User-Agent 카운터 정리
   const source = warmSourceFrom(request.headers.get("user-agent"), request.headers.get("x-warm-source"));
   await recordWarmRun(`처리 ${warmed.length}건(성공 ${warmed.filter((w) => w.ok).length} · 저장대상 ${warmed.filter((w) => w.cacheable).length}) · 색인 대상 ${indexedTasks.length} · 갱신 대상 ${expiring.length} · 지역 ${regionGroups.length}${warmFailureSummary(warmed)}`, new Date(), source); // health courseBuild.lastWarm*

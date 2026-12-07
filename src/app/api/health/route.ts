@@ -4,7 +4,7 @@ import { pool } from "@/lib/server/db";
 import { getMapsUsage, PACED_SKUS } from "@/lib/server/mapsBudget";
 import { briefCacheKey, COURSE_ALGO_VERSION, resolveScope } from "@/lib/server/courseBrief";
 import { INDEXED_COURSES } from "@/lib/indexedCourses";
-import { getCourseBuildStatus, indexedMissingWarning } from "@/lib/server/courseBuildStatus";
+import { getCourseBuildStatus, computeWarmBudgetFit, indexedMissingWarning, warmBudgetWarning } from "@/lib/server/courseBuildStatus";
 import { getFlightsHealth } from "@/lib/server/flightPrices";
 import { getAffiliateClickStats } from "@/lib/server/affiliateClickStats";
 import { BLOB_ADVANCED_MONTHLY_LIMIT, getBlobAdvancedOps, isBlobLimitError } from "@/lib/server/blobBudget";
@@ -44,12 +44,14 @@ async function checkDb(): Promise<{ status: "ok" | "error"; message?: string }> 
 }
 
 export async function GET() {
-  const [blob, db, maps, affiliateClicks, flights, courseBuild] = await Promise.all([checkBlob(), checkDb(), getMapsUsage(), getAffiliateClickStats(), getFlightsHealth(), getCourseBuildStatus(
+  const [blob, db, maps, affiliateClicks, flights, courseBuildBase] = await Promise.all([checkBlob(), checkDb(), getMapsUsage(), getAffiliateClickStats(), getFlightsHealth(), getCourseBuildStatus(
       COURSE_ALGO_VERSION,
       new Date(),
       undefined,
       INDEXED_COURSES.map((c) => ({ region: c.region, days: c.days, currentKey: briefCacheKey(resolveScope(c.region), c.region, c.days) })),
     )]);
+  // 작업지시서 2026-12-08 "워밍 몫" — 색인 코스 1건당 워밍 text-pro · 12개 일일 필요량 · 오늘 워밍 몫(text-pro 상한 × WARM_SHARE_OF_DAILY).
+  const courseBuild = { ...courseBuildBase, ...computeWarmBudgetFit(courseBuildBase.warmRuns, INDEXED_COURSES.length, maps["text-pro"].todayLimit) };
   const ok = db.status === "ok";
   const warnings: string[] = [];
   if (blob.status === "limit" || blob.status === "error") warnings.push(`blob ${blob.status}: ${blob.message ?? ""}`.trim());
@@ -61,6 +63,8 @@ export async function GET() {
   // 작업지시서 2026-12-08 §1-3 — 색인 코스에 현재 버전·직전 버전 저장본이 없으면(=페이지가 일시 화면/5xx) 바로 보이게 올린다.
   const missingWarning = indexedMissingWarning(courseBuild.versionProgress?.missingList ?? []);
   if (missingWarning) warnings.push(missingWarning);
+  const warmWarning = warmBudgetWarning(courseBuild);
+  if (warmWarning) warnings.push(warmWarning);
   return NextResponse.json(
     {
       ok,
