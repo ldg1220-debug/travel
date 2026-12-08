@@ -3755,6 +3755,18 @@ describe("색인 코스 마무리", () => {
     expect(out[1]).toHaveLength(1); // 종일시설 날에는 넣지 않는다
   });
 
+  it("ensureDayMeals(해외): 같은 반경 안이면 한글 이름 후보를 영문 후보보다 먼저 고르고, 한글 후보가 없으면 영문 후보를 쓴다", async () => {
+    const mk = () => [[plain("a", "융캉제", 25.03, 121.53)]];
+    const en = place("e", { name: "Taihodien Restaurant", lat: 25.0301, lng: 121.5301, category: "restaurant", searchRank: 0 });
+    const ko = place("k", { name: "딘타이펑 본점", lat: 25.032, lng: 121.532, category: "taiwanese_restaurant", searchRank: 1 });
+    const both = await ensureDayMeals(mk(), "타이베이", 8, async () => [en, ko], undefined, { overseas: true });
+    expect(both[0].find((x) => x.meal)?.name).toBe("딘타이펑 본점");
+    const onlyEn = await ensureDayMeals(mk(), "타이베이", 8, async () => [en], undefined, { overseas: true });
+    expect(onlyEn[0].find((x) => x.meal)?.name).toBe("Taihodien Restaurant");
+    const domestic = await ensureDayMeals(mk(), "타이베이", 8, async () => [en, ko]);
+    expect(domestic[0].find((x) => x.meal)?.name).toBe("Taihodien Restaurant");
+  });
+
   it("ensureDayMeals: 식당이 없는 날(종일시설 날 제외)에 그 날 권역 식당 1곳을 넣는다", async () => {
     const days = [
       [plain("a", "성산일출봉", 33.458, 126.943), plain("b", "섭지코지", 33.424, 126.931)],

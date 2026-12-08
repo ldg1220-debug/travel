@@ -1,6 +1,7 @@
 import { pool } from "./db";
 import { mapsRouteDayKey, ptDateString, readCounter, todayLimitFor, WARM_SHARE_OF_DAILY } from "./mapsBudget";
 import { daysToLabel } from "@/lib/coursePages";
+import { hasHangul } from "@/lib/placeDisplayName";
 import type { CourseDays } from "./courseBrief";
 
 /**
@@ -206,6 +207,12 @@ export interface MealsSummary {
   facilityDays: boolean[];
   zeroMealDays: number[];
   mealPlaces?: MealPlaceRecord[];
+  /** 한글이 하나도 없는 식사 장소 이름(작업지시서 2026-12-08 meal-english-only-names). */
+  nonHangulMealNames?: string[];
+}
+/** 한글이 없는 식사 장소 이름 목록 — 중복 제거. */
+export function nonHangulMealNames(places: MealPlaceRecord[]): string[] {
+  return [...new Set(places.filter((m) => !hasHangul(m.name)).map((m) => m.name))];
 }
 /** 마지막 보고 1건 + 지역별 식사 요약을 한 번의 쓰기로 저장한다(mealsByRegion 은 jsonb 안에서 키별로 합쳐 다른 지역 값을 지우지 않는다). */
 export async function recordAnchorReport(report: AnchorReportRecord): Promise<void> {
@@ -213,7 +220,7 @@ export async function recordAnchorReport(report: AnchorReportRecord): Promise<vo
     await mergeStatus({ lastAnchorReport: report });
     return;
   }
-  const summary: MealsSummary = { days: report.days, mealsPerDay: report.mealsPerDay, facilityDays: report.facilityDays, zeroMealDays: report.zeroMealDays ?? [], ...(report.mealPlaces ? { mealPlaces: report.mealPlaces } : {}) };
+  const summary: MealsSummary = { days: report.days, mealsPerDay: report.mealsPerDay, facilityDays: report.facilityDays, zeroMealDays: report.zeroMealDays ?? [], ...(report.mealPlaces ? { mealPlaces: report.mealPlaces, nonHangulMealNames: nonHangulMealNames(report.mealPlaces) } : {}) };
   try {
     await pool.query(
       `insert into place_candidate_cache (cache_key, payload) values ($1, jsonb_build_object('lastAnchorReport', $2::jsonb, 'mealsByRegion', $3::jsonb))
