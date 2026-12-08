@@ -33,6 +33,7 @@ import {
   groupSpotsByDay,
   withSearchParams,
 } from "@/lib/coursePages";
+import { CourseWebVitals } from "@/components/CourseWebVitals";
 import { CourseCtaLink } from "@/components/CourseCtaLink";
 import { TravelpayoutsDriveScript } from "@/components/TravelpayoutsDriveScript";
 import { LodgingAffiliateLinks } from "@/components/LodgingAffiliateLinks";
@@ -376,6 +377,8 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
 
       {/* 작업지시서 2026-10-08 "#300 검증" §2 — /course/** 도 Drive 로드(공유 토큰이 URL에 없다). */}
       <TravelpayoutsDriveScript />
+      {/* 작업지시서 2026-12-09 — 실제 방문자 LCP·INP·CLS 계측(사람만, 화면 변화 없음). */}
+      {indexed && <CourseWebVitals />}
       <nav aria-label="breadcrumb" className="text-[12px] text-slate-500">
         <Link href="/" className="hover:underline">트레쥴</Link> › <Link href={COURSE_HUB_PATH} className="hover:underline">여행 코스 모음</Link> › <Link href={courseRegionHubPath(region)} className="hover:underline">{region}</Link> › <span>{daysLabel}</span>
       </nav>

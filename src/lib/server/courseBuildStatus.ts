@@ -3,6 +3,7 @@ import { mapsRouteDayKey, ptDateString, readCounter, todayLimitFor, WARM_SHARE_O
 import { daysToLabel } from "@/lib/coursePages";
 import { hasHangul } from "@/lib/placeDisplayName";
 import type { CourseDays } from "./courseBrief";
+import { summarizeWebVitals, type WebVitalsHealth } from "@/lib/webVitals";
 
 /**
  * 코스 생성(재생성) 상태 — 작업지시서 2026-10-21 "긴급: 새 버전(v44) 코스가 만들어지지 않음" §2④⑤. Cowork 이 `/api/health` 의 `courseBuild` 만 보고 "재생성이 예약됐는지 ·
@@ -351,6 +352,24 @@ export async function getVersionProgress(ttlMs: number, indexed: readonly Indexe
   }
 }
 
+/** 실제 방문자 속도(feature_events.web_vital) 오늘(KST)·최근 7일 — 표본 수와 LCP·INP·CLS p75(표본 5 미만이면 표본 수만). 읽기 실패 시 null. */
+export async function getWebVitals(): Promise<WebVitalsHealth | null> {
+  try {
+    const r = await pool.query<{ metric: string; value: string | number; today: boolean }>(
+      `select props->>'metric' as metric, (props->>'value')::float8 as value,
+              (created_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date as today
+         from feature_events
+        where event = 'web_vital' and created_at >= now() - interval '7 days'
+        order by created_at desc limit 20000`,
+    );
+    const rows = r.rows.map((x) => ({ metric: x.metric, value: Number(x.value), today: x.today })).filter((x) => Number.isFinite(x.value));
+    return { today: summarizeWebVitals(rows.filter((x) => x.today)), last7d: summarizeWebVitals(rows) };
+  } catch (err) {
+    console.error("[courseBuildStatus] web vitals failed:", err);
+    return null;
+  }
+}
+
 export interface CourseBuildHealth {
   currentVersion: number;
   lastRebuildAt: string | null;
@@ -411,6 +430,8 @@ export interface CourseBuildHealth {
   indexedUnavailableToday: number | null;
   /** 오늘 User-Agent(앞 120자) 상위 10. */
   topUserAgents: Array<{ userAgent: string; count: number }> | null;
+  /** 색인 코스 페이지 실제 방문자 속도(작업지시서 2026-12-09) — 오늘·7일 표본 수와 LCP·INP(ms)·CLS p75. 표본 5 미만이면 samples 만. */
+  webVitals: WebVitalsHealth | null;
 }
 
 export async function getCourseBuildStatus(currentVersion: number, now = new Date(), ttlMs = 26 * 60 * 60 * 1000, indexed: readonly IndexedCourseKey[] = []): Promise<CourseBuildHealth> {
@@ -513,7 +534,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     if (rows.some((p) => p == null)) return null;
     return rows.reduce((sum, p) => sum + (typeof p?.count === "number" ? p.count : 0), 0);
   };
-  const [status, stale, human, bot, sync, botRebuild, versionProgress, internal, api, blogLanding, topUserAgents, topCoursePagesToday, blogLanding7d, blogLandingByCourseToday, blogLandingSync, humanByEntryToday, humanByOutcomeToday, missingCoursePagesToday, syncBuildsTodayBy, syncSkipped, indexedUnavailable] = await Promise.all([
+  const [status, stale, human, bot, sync, botRebuild, versionProgress, internal, api, blogLanding, topUserAgents, topCoursePagesToday, blogLanding7d, blogLandingByCourseToday, blogLandingSync, humanByEntryToday, humanByOutcomeToday, missingCoursePagesToday, syncBuildsTodayBy, syncSkipped, indexedUnavailable, webVitals] = await Promise.all([
     read(STATUS_KEY),
     read(courseCounterKey("stale", now)),
     read(courseCounterKey("human", now)),
@@ -535,6 +556,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     syncBuildsBy(),
     read(courseCounterKey("syncSkipped", now)),
     read(courseCounterKey("indexedUnavailable", now)),
+    getWebVitals(),
   ]);
   const str = (v: unknown) => (typeof v === "string" ? v : null);
   const count = (p: Record<string, unknown> | null) => (p == null ? null : typeof p.count === "number" ? p.count : 0);
@@ -573,6 +595,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     syncBuildSkippedToday: count(syncSkipped),
     indexedUnavailableToday: count(indexedUnavailable),
     topUserAgents,
+    webVitals,
   };
 }
 

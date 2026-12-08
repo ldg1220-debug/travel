@@ -8,6 +8,7 @@ import { isRobotVisit } from "@/lib/robotVisit";
 import { classifyVisit } from "@/lib/botUserAgent";
 import { isVisitLanding, isVisitSource } from "@/lib/visitSource";
 import { sanitizeVisitorId } from "@/lib/visitorId";
+import { sanitizeWebVitalProps } from "@/lib/webVitals";
 import { FEATURE_EVENT_NAMES, FEATURE_EVENT_SURFACES } from "@/lib/featureEvents";
 
 // 임의 문자열이 그대로 컬럼에 들어가므로(event/surface는 자유 텍스트가
@@ -59,6 +60,17 @@ export const POST = withApiErrorHandling(async (request: NextRequest) => {
       landing: isVisitLanding(props.landing) ? props.landing : "other",
       ...(vid ? { vid } : {}),
     };
+  }
+
+  // web_vital — 사람 방문만(site_visit 과 같은 판정), 코스 화면에서 온 것만, props 는 {metric, value} 로 정제(자유 입력 저장 금지).
+  if (body.event === "web_vital") {
+    const ua = request.headers.get("user-agent");
+    if (isRobotVisit(ua) || classifyVisit(ua, request.headers.get("accept-language"), "page") !== "human") {
+      return NextResponse.json({ ok: true });
+    }
+    const clean = sanitizeWebVitalProps(props);
+    if (!clean || body.surface !== "course") return NextResponse.json({ ok: true });
+    props = clean;
   }
 
   const session = await auth();

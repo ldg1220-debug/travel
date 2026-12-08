@@ -28,6 +28,7 @@ export const FEATURE_EVENT_LABELS: Record<FeatureEventName, string> = {
   login_provider_click: "로그인 버튼 클릭",
   transit_link_click: "대중교통 경로 링크 클릭",
   site_visit: "사람 방문(로봇 제외)",
+  web_vital: "코스 페이지 속도 측정(LCP·INP·CLS)",
 };
 
 /** 화면 맨 위 "핵심 지표"에 이미 나오는 이벤트(제휴 클릭·방문·저장 퍼널) — 기능 사용 표에서 회색으로 표시. */
