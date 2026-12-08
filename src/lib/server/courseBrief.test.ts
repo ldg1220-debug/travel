@@ -4120,6 +4120,19 @@ describe("moveFacilityDayOffLast · 별칭 중복 (작업지시서 2026-12-02 in
     expect(out[1].some((x) => x.meal)).toBe(true);
   });
 
+  it("ensureDayMeals(opts.overseas): 한식당 후보는 고르지 않고 현지 음식점을 고른다 · 현지 한글 음역은 통과 · 국내는 한식당도 고른다", async () => {
+    const mk = () => [[plain("a", "탕롱황성", 21.0367, 105.8404), plain("b", "호찌민 묘소", 21.0368, 105.8346)]];
+    const pool = async (center: { lat: number; lng: number }) => [
+      place("k", { name: "HanCook 한국식당", lat: center.lat, lng: center.lng, category: "restaurant", searchRank: 0 }),
+      place("g", { name: "성수동석갈비", lat: center.lat, lng: center.lng, category: "restaurant", searchRank: 1 }),
+      place("l", { name: "팀호완", lat: center.lat + 0.002, lng: center.lng, category: "chinese_restaurant", searchRank: 2 }),
+    ];
+    const over = await ensureDayMeals(mk(), "하노이", 8, pool, undefined, { overseas: true });
+    expect(over[0].filter((x) => x.meal).map((x) => x.name)).toEqual(["팀호완"]);
+    const dom = await ensureDayMeals(mk(), "하노이", 8, pool);
+    expect(dom[0].filter((x) => x.meal).map((x) => x.name)).not.toEqual(["팀호완"]);
+  });
+
   it("ensureDayMeals: 하노이형(앞 이틀 0식) — 이름 음식 신호('분보')가 있는 '기타' 후보도 식당으로 채운다", async () => {
     const days = [
       [plain("a", "탕롱황성", 21.0367, 105.8404), plain("b", "호찌민 묘소", 21.0368, 105.8346)],

@@ -3665,6 +3665,11 @@ export async function topUpDaysFromAreas(
   return days;
 }
 
+/** 해외 색인 코스 마지막 안전망 — 식사 채우기 직전에 한식당 식사 스톱을 한 번 더 뺀다(0끼가 된 날은 뒤따르는 ensureDayMeals 가 현지 후보로 채운다). */
+export function dropOverseasKoreanMeals(dayGroups: FinalStop[][]): FinalStop[][] {
+  return dayGroups.map((d) => d.filter((s) => !(isRestaurantStop(s) && isKoreanRestaurant(s))));
+}
+
 /**
  * 하루 식사 최소 1 — 식당이 없는 날(종일시설 날 제외)은 그 날 권역 후보(#344 권역 검색)에서 가까운 식당 1곳을 넣는다. 섬 날도 섬 근처 1곳. 날이 가득(5곳)이면 앵커·사전이 아닌 가장 인기 낮은 명소를
  * 대신 뺀다(명소가 2곳 이하면 넣지 않는다). 작업지시서 2026-10-30 §3⑥.
@@ -3675,6 +3680,7 @@ export async function ensureDayMeals(
   maxKm: number,
   fetchArea: (center: { lat: number; lng: number }, kind: "restaurant") => Promise<Place[]>,
   diag?: MealDiag,
+  opts?: { overseas?: boolean },
 ): Promise<FinalStop[][]> {
   const days = dayGroups.map((d) => [...d]);
   const seenPool = new Map<string, Place>(); // 이미 받은 식당 후보 — 다른 날 검색 결과도 재사용한다(새 검색 없음)
@@ -3691,7 +3697,8 @@ export async function ensureDayMeals(
     // 영문 primaryType 뿐 아니라 한글 분류("음식점")·이름 음식 신호도 식당 후보로 본다(분류가 비어 후보가 전부 탈락해 코스 전체가 식당 0곳이 되는 것을 막는다).
     const isFoodPlace = (p: Place) =>
       isEatingPlaceType((p.category ?? "").toLowerCase()) || liveCategoryBucket(p.category ?? "") === "음식점" || courseSpotCategory({ category: p.category ?? "", name: p.name ?? "" }) === "음식점";
-    const eligible = list.filter((p) => isFoodPlace(p) && !isCafePlace(p) && !isAlreadyInCourse(p, all) && !all.some((o) => isDuplicateStop(o, p as FinalStop, region)));
+    // 해외는 현지 음식이 목적 — 한식당은 후보에서 뺀다(capOverseasKoreanRestaurants 뒤에 도는 이 단계가 한식당을 다시 들이던 문제, 작업지시서 2026-12-08). 국내는 그대로.
+    const eligible = list.filter((p) => isFoodPlace(p) && !(opts?.overseas && isKoreanRestaurant(p)) && !isCafePlace(p) &&!isAlreadyInCourse(p, all) && !all.some((o) => isDuplicateStop(o, p as FinalStop, region)));
     let pick = eligible
       .filter((p) => day.every((o) => haversineKm(o, p) <= radiusKm))
       .sort((a, b) => haversineKm(a, center) - haversineKm(b, center) || popularityOf(b) - popularityOf(a))[0];
@@ -5062,8 +5069,11 @@ export async function buildBrief(
       );
       landmarkTrace.stage("ensure-min-landmarks", capped.flat().map((x) => x.name ?? ""), "ensure-min-landmarks");
     }
+    if (scope === "overseas") capped = dropOverseasKoreanMeals(capped);
     capped = await ensureDayMeals(capped, region, scope === "domestic" ? spreadKm : 8, (center, kind) =>
       fetchAreaCandidates(region, center, ((scope === "domestic" ? spreadKm : 8) * 1000) / 2, kind, onCandidateFetchFailure),
+      undefined,
+      { overseas: scope === "overseas" },
     );
   }
   capped = dedupeFinalDayGroupsByDictionary(capped, region); // 채우기 단계가 들인 스팟까지 마지막으로 한 번 더
@@ -5096,8 +5106,9 @@ export async function buildBrief(
     let rebalanced = capDayRules(style === "resort" ? rebalanceResortDays(before) : balanceCityDayGroups(before, minViable, region), minViable);
     // 재배치·상한 정리가 식사를 빼서 식당이 0 인 날이 다시 생길 수 있다 — 색인 코스는 마지막으로 한 번 더 채운다(구성이 바뀐 날은 아래에서 다시 순서·경로를 잡는다). 작업지시서 2026-10-30 §2④.
     if (indexedCourse) {
+      if (scope === "overseas") rebalanced = dropOverseasKoreanMeals(rebalanced);
       rebalanced = markNightViewStops(
-        await ensureDayMeals(rebalanced, region, scope === "domestic" ? spreadKm : 8, (center, kind) => fetchAreaCandidates(region, center, ((scope === "domestic" ? spreadKm : 8) * 1000) / 2, kind, onCandidateFetchFailure), mealDiag),
+        await ensureDayMeals(rebalanced, region, scope === "domestic" ? spreadKm : 8, (center, kind) => fetchAreaCandidates(region, center, ((scope === "domestic" ? spreadKm : 8) * 1000) / 2, kind, onCandidateFetchFailure), mealDiag, { overseas: scope === "overseas" }),
         region,
       );
     }
@@ -5193,7 +5204,8 @@ export async function buildBrief(
     const zeroMealDays = zeroMealDayIndexes(mealsPerDay, facilityDays).map((i) => i + 1);
     if (zeroMealDays.length > 0) console.warn(`[day-meals] WARN region=${region} 종일시설 아닌 날 식사 0: day=[${zeroMealDays.join(",")}] mealsPerDay=[${mealsPerDay.join(",")}]`);
     const mealGapReasons = mealDiag.gaps.filter((g) => mealsPerDay[g.day - 1] === 0);
-    void recordAnchorReport({ ...landmarkTrace.finish(allSpots.map((x) => x.name)), mealsPerDay, facilityDays, ...(zeroMealDays.length > 0 ? { zeroMealDays } : {}), ...(mealGapReasons.length > 0 ? { mealGapReasons } : {}) }); // health courseBuild.lastAnchorReport
+    const mealPlaces = scope === "overseas" ? routedDays.flatMap((d, i) => d.stops.filter(isRestaurantStop).map((x) => ({ day: i + 1, name: String(x.name ?? "").slice(0, 40), category: String(x.category ?? "") }))) : [];
+    void recordAnchorReport({ ...landmarkTrace.finish(allSpots.map((x) => x.name)), mealsPerDay, facilityDays, ...(mealPlaces.length > 0 ? { mealPlaces } : {}), ...(zeroMealDays.length > 0 ? { zeroMealDays } : {}), ...(mealGapReasons.length > 0 ? { mealGapReasons } : {}) }); // health courseBuild.lastAnchorReport
   }
   console.log(`[courseBrief] path=assembled ${scope}/${region} dayCounts=[${dayTotals.map((d) => d.spotCount).join(",")}] spots=${allSpots.length} km=${round1(totalDistanceKm)} cacheable=${isCacheableBrief(allSpots, style, days)}`);
   if (isCacheableBrief(allSpots, style, days)) {

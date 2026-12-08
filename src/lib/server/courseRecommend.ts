@@ -1249,9 +1249,13 @@ export function isTransitFacility(p: Place): boolean {
 const KOREAN_NAME_PATTERN = /korean|korea\b|k-?bbq|한식|한국|한인|코리안|김치|韓国/i;
 const KOREAN_LIKE_TYPES: ReadonlySet<string> = new Set(["restaurant", "food", "chicken_restaurant", "barbecue_restaurant", "korean_barbecue"]);
 const HANGUL_PATTERN = /[가-힣]/;
+// 2026-12-08 — 한식 메뉴 단어(갈비·삼겹·불고기 등). 분류가 한글 라벨("음식점")이어도 한글 이름에 이 단어가 있으면 한식당. 현지 음역(팀호완·매텀팟타이·분보남보)에는 없는 단어만 넣는다.
+const KOREAN_MENU_PATTERN = /갈비|삼겹|불고기|곱창|막창|족발|보쌈|냉면|국밥|찜닭|닭갈비|순대|감자탕|설렁탕|칼국수|막걸리|포차|숯불구이|고기집|돼지고기구이/;
+const GENERIC_FOOD_LABELS: ReadonlySet<string> = new Set(["음식점", "식당", "기타", ""]);
 export function isKoreanRestaurant(p: Place): boolean {
   const category = p.category?.toLowerCase() ?? "";
   if (category === "korean_restaurant" || KOREAN_NAME_PATTERN.test(p.name)) return true;
+  if (KOREAN_MENU_PATTERN.test(p.name) && (KOREAN_LIKE_TYPES.has(category) || GENERIC_FOOD_LABELS.has(category))) return true;
   return HANGUL_PATTERN.test(p.name) && KOREAN_LIKE_TYPES.has(category);
 }
 
