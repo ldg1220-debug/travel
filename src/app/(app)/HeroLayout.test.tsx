@@ -18,7 +18,7 @@ describe("홈 히어로 CLS 방지", () => {
     expect(newText).toContain(`<h1 class="${HERO_H1_CLASS}">`);
     expect(newText).toContain(`<p class="${HERO_P_CLASS}">`);
     expect(placeholder).toContain(`class="${HERO_BUTTON_PLACEHOLDER_CLASS}"`);
-    expect(HERO_BUTTON_PLACEHOLDER_CLASS).toContain("min-h-11");
+    expect(HERO_BUTTON_PLACEHOLDER_CLASS).toContain("min-h-12");
   });
 
   it("후기: 불러오는 중이거나 0건이면 자리를 차지하지 않는다", () => {

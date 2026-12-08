@@ -5,13 +5,16 @@ import Link from "next/link";
 import { navigateByDocumentIfNeeded, pushSafely } from "@/lib/documentNavigation";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { Calendar, Check, ChevronRight, Heart, Plus, Search, Sparkles, X } from "lucide-react";
+import { ArrowRight, Calendar, Check, ChevronRight, Heart, MapPin, Plus, Search, Sparkles, X } from "lucide-react";
 import { CordixIcon } from "@/components/icons/CordixIcon";
 import { Input } from "@/components/ui/input";
 import { useItineraryStore } from "@/store/itineraryStore";
 import { ReviewThumb } from "@/components/ReviewThumb";
-import { HeroPicture } from "./HeroPicture";
-import { HERO_BUTTON_ROW_CLASS, HERO_H1_CLASS, HERO_P_CLASS, HeroPlaceholder, shouldRenderLatestFeed } from "./HeroLayout";
+import { HeroCollage } from "./HeroCollage";
+import { HERO_BUTTON_ROW_CLASS, HERO_PRIMARY_BTN_CLASS, HERO_SECONDARY_BTN_CLASS, HeroPlaceholder, HeroText, NewVisitorHeroText, shouldRenderLatestFeed } from "./HeroLayout";
+import { INDEXED_COURSES } from "@/lib/indexedCourses";
+import { COURSE_HUB_PATH, courseCanonicalPath } from "@/lib/coursePages";
+import type { CourseDays } from "@/lib/server/courseBrief";
 import { fetchFeed, fetchMyTripPosts, type FeedPost } from "@/lib/api";
 import { formatDateLabel } from "@/lib/timeline";
 import { suppressStaleActiveDateCorrection } from "@/lib/plannerSession";
@@ -47,32 +50,38 @@ export function HomePage({ popularSlot }: { popularSlot?: ReactNode } = {}) {
     router.push(`/discover?q=${encodeURIComponent(trimmed)}`);
   };
 
-  return (
-    <div className="min-h-full bg-slate-50 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <div className="mx-auto max-w-3xl px-4 pb-24 pt-5 sm:px-6 lg:max-w-5xl xl:max-w-6xl">
-        <HomeHero nickname={nickname} />
+  const search = (
+    // 바로 검색어를 치면 /discover로 넘어가 그 검색을 이어서 실행(discover 의 ?q= 복원 로직).
+    <form
+      role="search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submitHomeSearch();
+      }}
+      className="relative mt-6 max-w-[34rem]"
+    >
+      <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-gh-muted" />
+      <Input
+        value={homeQuery}
+        onChange={(e) => setHomeQuery(e.target.value)}
+        placeholder="여행지, 맛집, 숙소를 검색해보세요"
+        aria-label="여행지, 맛집, 숙소 검색"
+        className="h-14 rounded-full border-gh-line bg-white pl-12 pr-16 text-[15px] shadow-[0_8px_24px_-14px_rgba(53,28,66,0.25)] dark:border-slate-800 dark:bg-slate-900"
+      />
+      <button
+        type="submit"
+        aria-label="검색"
+        className="absolute right-1.5 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-[image:var(--sunset-gradient-strong)] text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gh-plum"
+      >
+        <ArrowRight size={18} aria-hidden="true" />
+      </button>
+    </form>
+  );
 
-        {/* ── HOME SEARCH ── 바로 검색어를 치면 /discover로 넘어가 그 검색을
-            이어서 실행. discover 페이지의 ?q= 복원 로직을 그대로 탄다.
-            칩은 "실제 동작하는 것만" 원칙(작업지시서 2-3) — AI 코스는 /course로
-            바로 연결되는 실제 기능이라 남겼고, 목업의 "인스타 핫플"·"지금 문
-            연 곳"·"내 주변"은 대응하는 화면/트리거가 없어(내 주변은 discover
-            검색 결과 안의 정렬 옵션일 뿐 독립된 진입점이 아님) 뺐다. */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            submitHomeSearch();
-          }}
-          className="relative mb-3"
-        >
-          <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
-          <Input
-            value={homeQuery}
-            onChange={(e) => setHomeQuery(e.target.value)}
-            placeholder="여행지, 맛집, 숙소를 검색해보세요"
-            className="h-14 rounded-2xl border-slate-200/70 bg-white pl-11 text-[15px] shadow-sm dark:border-slate-800 dark:bg-slate-900"
-          />
-        </form>
+  return (
+    <div className="min-h-full bg-gh-cream bg-[radial-gradient(ellipse_70%_45%_at_85%_0%,#fde9ef_0%,transparent_70%),radial-gradient(ellipse_50%_35%_at_0%_0%,#fff3e5_0%,transparent_70%)] bg-no-repeat font-sans text-gh-ink dark:bg-slate-950 dark:bg-none dark:text-slate-100">
+      <div className="mx-auto max-w-3xl px-4 pb-24 pt-6 sm:px-6 sm:pt-10 lg:max-w-5xl xl:max-w-6xl">
+        <HomeHero nickname={nickname} search={search} />
 
         {/* 처음 온 방문자(저장된 계획 없음)에겐 4단계 안내 위(2026-12-07 popular-courses-design), 기존 사용자는 맨 아래(예전 순서). 한 곳에만 그린다. */}
         {isFirstVisit && popularSlot}
@@ -82,6 +91,50 @@ export function HomePage({ popularSlot }: { popularSlot?: ReactNode } = {}) {
         {!isFirstVisit && popularSlot}
       </div>
     </div>
+  );
+}
+
+/** 히어로 아래 "빠른 목적지" — 실제 색인 코스 페이지로 바로 가는 링크(검색·지도 호출 없음). */
+const QUICK_COURSES = INDEXED_COURSES.filter((c) => ["도쿄", "오사카", "다낭", "제주", "부산"].includes(c.region));
+const INDEXED_REGION_COUNT = new Set(INDEXED_COURSES.map((c) => c.region)).size;
+
+function QuickCourseChips() {
+  return (
+    <nav aria-label="요즘 인기 여행지 코스" className="mt-5 flex flex-wrap items-center gap-2">
+      <span className="mr-1 text-[13px] font-semibold text-gh-muted dark:text-slate-400">요즘 인기</span>
+      {QUICK_COURSES.map((c) => (
+        <Link
+          key={c.region}
+          href={courseCanonicalPath(c.region, c.days as CourseDays)}
+          className="inline-flex min-h-9 items-center gap-1 rounded-full border border-gh-line bg-white/80 px-3 text-[13px] font-semibold text-gh-ink transition-colors hover:border-gh-coral/50 hover:text-gh-plum focus-visible:outline-2 focus-visible:outline-gh-plum dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+        >
+          <MapPin size={13} aria-hidden="true" className="text-gh-coral" />
+          {c.region}
+        </Link>
+      ))}
+      <Link href={COURSE_HUB_PATH} className="inline-flex min-h-9 items-center gap-0.5 px-1 text-[13px] font-bold text-gh-ink underline-offset-4 hover:underline dark:text-slate-100">
+        전체 보기 <ArrowRight size={13} aria-hidden="true" />
+      </Link>
+    </nav>
+  );
+}
+
+/** 에디토리얼 숫자 띠 — 숫자는 실제 값(색인 도시 수, 온보딩 4단계)만. */
+function HeroStats() {
+  return (
+    <dl className="mt-8 flex flex-wrap items-baseline gap-x-8 gap-y-3 border-t border-gh-line pt-5 dark:border-slate-800">
+      <div className="flex items-baseline gap-2">
+        <dt className="sr-only">큐레이션 코스</dt>
+        <dd className="font-editorial text-[40px] leading-none text-gh-ink dark:text-slate-100">{INDEXED_REGION_COUNT}</dd>
+        <dd className="text-[13px] text-gh-muted dark:text-slate-400">개 도시 큐레이션 코스</dd>
+      </div>
+      <div className="flex items-baseline gap-2">
+        <dt className="sr-only">일정 완성 단계</dt>
+        <dd className="font-editorial text-[40px] leading-none text-gh-ink dark:text-slate-100">4</dd>
+        <dd className="text-[13px] text-gh-muted dark:text-slate-400">단계면 일정 완성</dd>
+      </div>
+      <p className="ml-auto hidden font-editorial text-[18px] text-gh-plum sm:block dark:text-brand-300">“계획은 여기서, 설렘은 그대로.”</p>
+    </dl>
   );
 }
 
@@ -144,7 +197,7 @@ function useHeroState(): HeroState | null {
  * 텍스트·CTA만 사용자 상태에 따라 바뀐다. 각 CTA 클릭은 `home_hero_cta`로
  * 계측한다(#169 인프라 재사용) — 개편 전후 전환율을 비교하기 위함.
  */
-function HomeHero({ nickname }: { nickname?: string | null }) {
+function HomeHero({ nickname, search }: { nickname?: string | null; search: ReactNode }) {
   const router = useRouter();
   const state = useHeroState();
   const setActiveDate = useItineraryStore((s) => s.setActiveDate);
@@ -175,33 +228,44 @@ function HomeHero({ nickname }: { nickname?: string | null }) {
   };
 
   return (
-    <section className="relative mb-4 overflow-hidden sm:mb-6 rounded-3xl bg-gradient-to-br from-brand-400 to-brand-pink-400 shadow-sm sm:h-80">
-      <div className="relative z-10 px-6 pb-4 pt-6 sm:flex sm:h-full sm:flex-col sm:justify-center sm:px-8 sm:py-0">
+    // Golden Hour Editorial 1단계(2026-12-08) — 비대칭 스플릿: 왼쪽 글·검색·버튼(55) / 오른쪽 사진 콜라주(45, PC 전용).
+    <section className="mb-10 grid items-center gap-8 lg:mb-14 lg:grid-cols-[minmax(0,55fr)_minmax(0,45fr)] lg:gap-10">
+      <div className="min-w-0">
+        <p className="mb-5 inline-flex items-center gap-1.5 rounded-full border border-gh-line bg-white/80 px-3 py-1.5 text-[12.5px] font-semibold text-gh-ink-2 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+          <Sparkles size={13} aria-hidden="true" className="text-gh-coral" /> AI 여행 플래너 · 지도로 짜는 일정
+        </p>
+
         {!state && <HeroPlaceholder nickname={nickname} />}
 
         {state?.kind === "active" && (
           <>
-            <h1 className={HERO_H1_CLASS}>
+            <HeroText
+              title={
+                <>
+                  {state.trip.city} 여행,
+                  <br />
+                  {state.trip.kind === "ongoing" ? (
+                    <>
+                      <span className="text-sunset">지금</span> 여행 중이에요
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-sunset">{state.trip.daysUntil}일</span> 남았어요
+                    </>
+                  )}
+                </>
+              }
+            >
               {nickname ? `${nickname}님, ` : ""}
-              {state.trip.city} 여행{" "}
-              {state.trip.kind === "ongoing" ? "중이에요" : `${state.trip.daysUntil}일 남았어요`}
-            </h1>
-            <p className={HERO_P_CLASS}>
               {state.trip.kind === "ongoing"
-                ? `오늘, Day ${state.trip.dayNumber} 일정을 확인해보세요`
-                : `Day ${state.trip.dayNumber}을 마저 짜볼까요? · ${state.trip.stopCount}곳 담김`}
-            </p>
+                ? `오늘, Day ${state.trip.dayNumber} 일정을 확인해보세요.`
+                : `Day ${state.trip.dayNumber}을 마저 짜볼까요? 지금 ${state.trip.stopCount}곳 담겨 있어요.`}
+            </HeroText>
             <div className={HERO_BUTTON_ROW_CLASS}>
-              <button
-                onClick={() => goToPlan(state.trip)}
-                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-brand-700 transition-colors hover:bg-brand-50"
-              >
-                {state.trip.kind === "ongoing" ? "오늘 일정 보기" : "이어서 짜기"} <ChevronRight size={14} />
+              <button onClick={() => goToPlan(state.trip)} className={HERO_PRIMARY_BTN_CLASS}>
+                {state.trip.kind === "ongoing" ? "오늘 일정 보기" : "이어서 짜기"} <ChevronRight size={16} aria-hidden="true" />
               </button>
-              <button
-                onClick={goToNewPlan}
-                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white/40 px-3.5 py-1.5 text-[12.5px] font-semibold text-slate-900 backdrop-blur-sm transition-colors hover:bg-white/60"
-              >
+              <button onClick={goToNewPlan} className={HERO_SECONDARY_BTN_CLASS}>
                 새 여행 시작
               </button>
             </div>
@@ -210,38 +274,25 @@ function HomeHero({ nickname }: { nickname?: string | null }) {
 
         {state?.kind === "returning" && (
           <>
-            <h1 className={HERO_H1_CLASS}>
-              다음 여행은 어디로 떠날까요?
-            </h1>
-            {/* state.lastPlan은 savedPlans의 한 원소(스냅샷) — 전역
-                itineraryStore.currentCity가 아니다. 탐색이 오염시킬 수
-                있는 건 그 전역 필드뿐이라(작업지시서 2026-08-26, "탐색이
-                진행 중인 계획을 덮어쓰는 문제") 여기는 원래부터 안전하다.
-                같은 작업지시서 후속판(2026-08-26, "PR #216 검증 + 후속
-                2건") 3항이 "전역 currentCity 소비처가 남아있다"고
-                지목했는데, 재확인 결과 이 자리는 아니었다 — 혼동 방지용
-                주석. */}
-            <p className={HERO_P_CLASS}>
-              최근 여행: {state.lastPlan.currentCity || state.lastPlan.name} · {state.lastPlan.items.length}곳 다녀왔어요
-            </p>
-            {/* AI 코스를 기본(주 버튼)으로 — "새로운 여행을 시작한다"는 의도는
-                아래 "new" 상태와 다르지 않은데, 그쪽은 이미 AI 코스를 주
-                버튼으로 두고 있어(233행 부근) 여기만 반대였다(빈 플래너로
-                바로 보내는 "새 여행 만들기"가 주 버튼). 사용자 피드백:
-                "새 여행 만들기 눌렀을 때 지금의 AI 코스가 되는 게 맞지
-                않냐" — 두 상태의 버튼 위계를 통일한다. */}
+            {/* state.lastPlan은 savedPlans의 한 원소(스냅샷) — 전역 currentCity가 아니라 탐색 오염과 무관(2026-08-26). */}
+            <HeroText
+              title={
+                <>
+                  다음 여행은
+                  <br />
+                  <span className="text-sunset">어디로</span> 떠날까요?
+                </>
+              }
+            >
+              최근 여행: {state.lastPlan.currentCity || state.lastPlan.name} · {state.lastPlan.items.length}곳 다녀왔어요. 새 코스를 추천받거나 직접 짜보세요.
+            </HeroText>
+            {/* AI 코스가 주 버튼 — "new" 상태와 버튼 위계 통일(사용자 피드백). */}
             <div className={HERO_BUTTON_ROW_CLASS}>
-              <button
-                onClick={goToCourse}
-                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-brand-700 transition-colors hover:bg-brand-50"
-              >
-                <Sparkles size={13} /> AI 코스 추천받기
+              <button onClick={goToCourse} className={HERO_PRIMARY_BTN_CLASS}>
+                <Sparkles size={15} aria-hidden="true" /> AI 코스 추천받기
               </button>
-              <button
-                onClick={goToNewPlan}
-                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white/40 px-3.5 py-1.5 text-[12.5px] font-semibold text-slate-900 backdrop-blur-sm transition-colors hover:bg-white/60"
-              >
-                직접 계획 짜기 <ChevronRight size={14} />
+              <button onClick={goToNewPlan} className={HERO_SECONDARY_BTN_CLASS}>
+                <MapPin size={15} aria-hidden="true" /> 직접 계획 짜기
               </button>
             </div>
           </>
@@ -249,32 +300,24 @@ function HomeHero({ nickname }: { nickname?: string | null }) {
 
         {state?.kind === "new" && (
           <>
-            <h1 className={HERO_H1_CLASS}>
-              {nickname ? `안녕하세요, ${nickname}님` : "안녕하세요"}
-            </h1>
-            <p className={HERO_P_CLASS}>
-              첫 여행 계획, AI 추천으로 시작할까요, 직접 짜볼까요?
-            </p>
+            <NewVisitorHeroText nickname={nickname} />
             <div className={HERO_BUTTON_ROW_CLASS}>
-              <button
-                onClick={goToCourse}
-                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-brand-700 transition-colors hover:bg-brand-50"
-              >
-                <Sparkles size={13} /> AI 코스 추천받기
+              <button onClick={goToCourse} className={HERO_PRIMARY_BTN_CLASS}>
+                <Sparkles size={15} aria-hidden="true" /> AI 코스 추천받기
               </button>
-              <button
-                onClick={goToDiscover}
-                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white/40 px-3.5 py-1.5 text-[12.5px] font-semibold text-slate-900 backdrop-blur-sm transition-colors hover:bg-white/60"
-              >
-                직접 계획 짜기 <ChevronRight size={14} />
+              <button onClick={goToDiscover} className={HERO_SECONDARY_BTN_CLASS}>
+                <MapPin size={15} aria-hidden="true" /> 직접 계획 짜기
               </button>
             </div>
           </>
         )}
+
+        {search}
+        <QuickCourseChips />
+        <HeroStats />
       </div>
 
-      {/* 그림은 PC(640px 이상) 전용 — 휴대폰은 글자만(그림 요청 0). 섹션 높이를 sm:h-80 으로 고정해 CLS 없음. */}
-      <HeroPicture />
+      <HeroCollage courseCount={INDEXED_REGION_COUNT} />
     </section>
   );
 }

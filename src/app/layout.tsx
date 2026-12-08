@@ -1,13 +1,20 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Gaegu } from "next/font/google";
+import { Geist_Mono, Gaegu, Instrument_Serif } from "next/font/google";
 import { Providers } from "./providers";
 import { SplashScreen } from "@/components/SplashScreen";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// 본문 글꼴은 Pretendard(한글·영문) — globals.css 가 동적 서브셋 CSS 를 불러온다(필요한 글자 묶음만 내려받음).
+// 2026-12-08 Golden Hour Editorial 리디자인 1단계. 예전 Geist(영문 전용)는 한글을 시스템 글꼴로 대신 그렸다.
+
+// 에디토리얼 강조용 세리프 이탤릭 — 영문 소제목·큰 숫자 전용(본문·버튼엔 쓰지 않음). 영문 글자만 있어 작다.
+const instrumentSerif = Instrument_Serif({
+  variable: "--font-editorial",
   subsets: ["latin"],
+  weight: "400",
+  style: ["italic"],
+  preload: false,
 });
 
 const geistMono = Geist_Mono({
@@ -91,7 +98,7 @@ export default function RootLayout({
   return (
     <html
       lang="ko"
-      className={`${geistSans.variable} ${geistMono.variable} ${gaegu.variable} h-full antialiased`}
+      className={`${instrumentSerif.variable} ${geistMono.variable} ${gaegu.variable} h-full antialiased`}
     >
       <head>
         {/* "only light"가 기본 — 폰 OS가 다크 모드여도 삼성 인터넷/크롬의
