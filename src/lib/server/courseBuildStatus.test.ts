@@ -327,3 +327,45 @@ describe("sync build guard", () => {
     expect(s.syncBuildSkippedToday).toBe(0);
   });
 });
+
+// 작업지시서 2026-12-08 "워밍 몫" — 코스별 text-pro 사용량 집계와 health 필드·경고
+import { appendWarmRun, computeWarmBudgetFit, warmBudgetWarning, recordWarmUsage, WARM_RUN_HISTORY } from "./courseBuildStatus";
+
+describe("warm budget fit", () => {
+  const run = (n: number, textPros: Array<[number, boolean]>) => ({ at: `2026-12-0${n}T08:00:00Z`, courses: textPros.map(([textPro, ok], i) => ({ region: `r${i}`, days: 3, textPro, ok })) });
+
+  it("appendWarmRun: 최근 7회만 남기고, 빈 실행은 기록하지 않는다", () => {
+    let list: ReturnType<typeof appendWarmRun> = [];
+    for (let i = 1; i <= 9; i++) list = appendWarmRun(list, run(i % 9 || 1, [[10, true]]));
+    expect(list).toHaveLength(WARM_RUN_HISTORY);
+    expect(appendWarmRun(list, { at: "x", courses: [] })).toHaveLength(WARM_RUN_HISTORY);
+    expect(appendWarmRun(undefined, { at: "x", courses: [] })).toEqual([]);
+    expect(appendWarmRun("bad", run(1, [[1, true]]))).toHaveLength(1);
+  });
+
+  it("computeWarmBudgetFit: 성공·사용량>0 빌드만 평균 → ×색인 수, 몫 = floor(상한×0.75)", () => {
+    const fit = computeWarmBudgetFit([run(1, [[10, true], [12, true], [3, false], [0, true]]), run(2, [[11, true]])], 12, 152);
+    expect(fit).toEqual({ warmTextProPerCourse: 11, warmDailyNeed: 132, warmDailyShare: 114, warmSampleRuns: 2, warmSampleBuilds: 3 });
+    expect(warmBudgetWarning(fit)).toBe("워밍 몫 부족: 필요 약 132 / 몫 114");
+  });
+
+  it("기록이 없으면 null(경고 없음), 필요량 ≤ 몫이면 경고 없음", () => {
+    const none = computeWarmBudgetFit([], 12, 152);
+    expect(none).toMatchObject({ warmTextProPerCourse: null, warmDailyNeed: null, warmDailyShare: 114 });
+    expect(warmBudgetWarning(none)).toBeNull();
+    expect(warmBudgetWarning(computeWarmBudgetFit([run(1, [[9, true]])], 12, 152))).toBeNull(); // 108 ≤ 114
+    expect(computeWarmBudgetFit([run(1, [[9, true]])], 12, null).warmDailyShare).toBeNull();
+  });
+
+  it("recordWarmUsage: 기존 warmRuns 에 이어 붙여 상태 행에 합치고, DB 오류는 삼킨다", async () => {
+    queryMock.mockReset();
+    queryMock.mockResolvedValueOnce({ rows: [{ payload: { warmRuns: [run(1, [[10, true]])] } }] }).mockResolvedValueOnce({ rows: [] });
+    await recordWarmUsage([{ region: "오사카", days: 3, textPro: 11, ok: true }], NOW);
+    const patch = JSON.parse(queryMock.mock.calls[1][1][1]);
+    expect(patch.warmRuns).toHaveLength(2);
+    expect(patch.warmRuns[1]).toEqual({ at: NOW.toISOString(), courses: [{ region: "오사카", days: 3, textPro: 11, ok: true }] });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    queryMock.mockRejectedValueOnce(new Error("db down"));
+    await expect(recordWarmUsage([], NOW)).resolves.toBeUndefined();
+  });
+});

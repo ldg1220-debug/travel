@@ -24,6 +24,8 @@ import {
   placesFieldTier,
   reserveMapsOp,
   runWithFullWarmShare,
+  runWithTextProTally,
+  releaseMapsOp,
   runWithMapsSource,
   settleGuarded,
   stripEnterpriseFields,
@@ -385,5 +387,25 @@ describe("warmCap", () => {
     expect(warmCap(145)).toBe(108);
     expect(warmCap(145)).toBeGreaterThanOrEqual(100);
     expect(warmCap(10)).toBe(7);
+  });
+});
+
+// 작업지시서 2026-12-08 "워밍 몫" — 코스별 text-pro tally
+describe("runWithTextProTally", () => {
+  beforeEach(() => {
+    queryMock.mockReset();
+  });
+  it("tally 안의 text-pro 예약만 세고 환불은 빼며, 병렬 실행끼리 섞이지 않는다", async () => {
+    fakeStore();
+    const a = { textPro: 0 };
+    const b = { textPro: 0 };
+    await Promise.all([
+      runWithTextProTally(a, () => runWithMapsSource("warm", async () => { await reserveMapsOp("text-pro", NOW); await reserveMapsOp("text-pro", NOW); await reserveMapsOp("static", NOW); })),
+      runWithTextProTally(b, () => runWithMapsSource("warm", async () => { await reserveMapsOp("text-pro", NOW); await settleGuarded({ sku: "text-pro" }, 500, NOW); })),
+    ]);
+    expect(a.textPro).toBe(2); // text-pro 가 아닌 SKU 는 세지 않는다
+    expect(b.textPro).toBe(0); // 5xx 환불은 뺀다
+    await releaseMapsOp("text-pro", NOW); // tally 밖 — 영향 없음
+    expect(a.textPro).toBe(2);
   });
 });

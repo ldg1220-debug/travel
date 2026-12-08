@@ -103,6 +103,22 @@ export function runWithMapsSource<T>(source: MapsCallSource, fn: () => Promise<T
   return sourceContext.run(source, fn);
 }
 
+/**
+ * 작업지시서 2026-12-08 "워밍 몫" §1-1 — fn 안에서 실제로 예약된(환불 제외) text-pro 호출 수를 tally.textPro 에 센다. 새 호출·DB 쓰기 없이 기존 예약 경로에서 메모리 값만 올린다.
+ * AsyncLocalStorage 라 워밍이 지역을 병렬로 돌려도 코스별로 섞이지 않는다.
+ */
+export interface TextProTally {
+  textPro: number;
+}
+const tallyContext = new AsyncLocalStorage<TextProTally>();
+export function runWithTextProTally<T>(tally: TextProTally, fn: () => Promise<T>): Promise<T> {
+  return tallyContext.run(tally, fn);
+}
+function tallyTextPro(sku: MapsSku, delta: 1 | -1): void {
+  const t = tallyContext.getStore();
+  if (t && sku === "text-pro") t.textPro = Math.max(0, t.textPro + delta);
+}
+
 const fullShareContext = new AsyncLocalStorage<boolean>();
 /**
  * 작업지시서 2026-12-08 §1-1 — fn 안의 백그라운드(warm) 호출은 워밍 몫(WARM_SHARE_OF_DAILY) 대신 오늘 상한 100%까지 쓸 수 있다.
@@ -372,6 +388,7 @@ export async function reserveMapsOp(sku: MapsSku, now = new Date()): Promise<{ a
         await bumpAudience(sku, 1, now);
       }
       await bumpPhotoScreen(sku, 1, now);
+      tallyTextPro(sku, 1);
       return { allowed: true, count: r.rows[0].n, limit };
     }
     if (aggReserved && agg) {
@@ -431,6 +448,7 @@ export async function reserveAggregate(agg: MapsDailyAgg, now = new Date()): Pro
 
 /** 예약했지만 Google 이 처리하지 않은 호출(429/5xx/타임아웃)의 카운트를 되돌린다. */
 export async function releaseMapsOp(sku: MapsSku, now = new Date()): Promise<void> {
+  tallyTextPro(sku, -1);
   try {
     await bump(mapsOpsKey(sku, now), -1);
     await bump(mapsDayKey(sku, now), -1);
