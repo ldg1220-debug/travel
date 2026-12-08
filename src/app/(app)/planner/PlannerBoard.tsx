@@ -96,7 +96,7 @@ import { useBackButtonClose } from "@/lib/useBackButtonClose";
 import { syncPlanToServer } from "@/lib/planSync";
 import { shareToKakao } from "@/lib/kakaoShare";
 import { trackFeatureEvent } from "@/lib/trackFeatureEvent";
-import { resolvePlanCopySource, planCopyProps, type PlanCopySource } from "@/lib/planCopySource";
+import { resolvePlanCopySource, planCopyProps, viewerBannerKind, viewerSaveButtonAction, COURSE_VIEWER_BANNER_TEXT, type PlanCopySource } from "@/lib/planCopySource";
 import { EmptyStateCard } from "@/components/EmptyStateCard";
 import { ShareImageSheet } from "@/components/ShareImageSheet";
 import type { ShareImageData, ShareImageDaySection } from "@/components/ShareImageCapture";
@@ -1112,9 +1112,9 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
     useItineraryStore.getState().adoptRemotePlan({ id: result.id, title: result.title, region: result.region, placesData: result.placesData, shareToken: result.shareToken });
     setTimeout(() => router.push(`/planner/${result.shareToken}`), 700);
   };
-  const handleCopySharedItinerary = () => {
+  const handleCopySharedItinerary = (extra: Record<string, unknown> = {}) => {
     if (!shareToken) return;
-    trackFeatureEvent("plan_copy_click", "planner", copyProps());
+    trackFeatureEvent("plan_copy_click", "planner", copyProps(extra));
     setDateSheet("copy");
   };
   // 시트에서 날짜(또는 미정)를 고른 뒤 — 비로그인이면 선택값을 함께 남기고 로그인시킨다(날짜 선택 → 로그인 → 담기 순서에서 선택값 유지, §1④).
@@ -2242,10 +2242,16 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
         {shareToken && sharedData && !sharedData.isOwner && (
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 bg-brand-50 px-4 py-2.5">
             <p className="min-w-0 truncate text-[13px] text-slate-700">
-              <span className="font-semibold text-brand-800">{sharedData.authorName}</span>님의 계획이에요
+              {viewerBannerKind(sharedData.isContentPlan) === "course" ? (
+                <span className="font-semibold text-brand-800">{COURSE_VIEWER_BANNER_TEXT}</span>
+              ) : (
+                <>
+                  <span className="font-semibold text-brand-800">{sharedData.authorName}</span>님의 계획이에요
+                </>
+              )}
             </p>
             <button
-              onClick={handleCopySharedItinerary}
+              onClick={() => handleCopySharedItinerary()}
               disabled={copyingShared}
               className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-brand-700 px-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-brand-800 disabled:opacity-60"
             >
@@ -2567,12 +2573,17 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
                 {!scheduleExpanded && (
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   <button
-                    onClick={() => setSaveModalOpen(true)}
+                    onClick={() => {
+                      // 뷰어 모드: 막힌 버튼 대신 담아가기 시트를 연다(작업지시서 2026-12-09).
+                      const action = viewerSaveButtonAction(isViewerMode);
+                      if (action.openCopySheet && shareToken && sharedData && !sharedData.isOwner) handleCopySharedItinerary(action.extra);
+                      else if (!action.openCopySheet) setSaveModalOpen(true);
+                    }}
                     // 작업지시서 2026-09-16 "계획 덮어쓰기가 재발했습니다" §3-①:
                     // 뷰어 모드(남의 계획/콘텐츠를 보는 중)에서는 "계획
                     // 저장"을 아예 못 누르게 한다 — 쓸 수 있는 건 위 배너의
                     // "내 계획으로 담아가기"뿐이다.
-                    disabled={isViewerMode}
+                    disabled={copyingShared}
                     className="flex items-center gap-1.5 rounded-full border border-slate-200 px-3.5 py-2 text-[13.5px] font-semibold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30"
                   >
                     <Save size={15} />

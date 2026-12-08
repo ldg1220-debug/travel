@@ -12,3 +12,14 @@ export function resolvePlanCopySource(isContentPlan: boolean | undefined | null,
 export function planCopyProps(source: PlanCopySource, region?: string | null, extra: Record<string, unknown> = {}): Record<string, unknown> {
   return source === "course" && region ? { source, region, ...extra } : { source, ...extra };
 }
+
+/** 뷰어 배너 문구 — 콘텐츠(코스) 계획은 작성자가 시스템 계정이라 "여행자님의 계획"이 어색해 별도 문구를 쓴다(작업지시서 2026-12-09). */
+export const COURSE_VIEWER_BANNER_TEXT = "트레쥴 추천 코스예요 · 담아가면 내 일정으로 고치고 저장할 수 있어요";
+export function viewerBannerKind(isContentPlan: boolean | undefined | null): "course" | "author" {
+  return isContentPlan === true ? "course" : "author";
+}
+
+/** 뷰어 모드에서 "계획 저장"을 누르면 담아가기 시트로 보낸다. 어디서 눌렀는지 구분값만 더한다. */
+export function viewerSaveButtonAction(isViewerMode: boolean): { openCopySheet: boolean; extra: Record<string, unknown> } {
+  return isViewerMode ? { openCopySheet: true, extra: { from: "save_button" } } : { openCopySheet: false, extra: {} };
+}
