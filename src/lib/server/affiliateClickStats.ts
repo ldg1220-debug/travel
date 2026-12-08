@@ -103,6 +103,33 @@ export interface AffiliateClickStats {
   saveFunnel: { event: string; today: number; last7d: number; sessionsToday: number; sessions7d: number }[];
   /** 같은 퍼널 이벤트를 props.source(없으면 "unknown") 별로 나눈 오늘·7일 수 — 출처별 이탈 구간 확인용. 실패 시 null. */
   saveFunnelBySource: SaveFunnelSourceRow[] | null;
+  /** login_provider_click 을 props.reason(plan_copy / other, 없으면 "other") 별로 나눈 오늘·7일 건수·세션 수 — 담아가기 로그인 클릭 실수. 실패 시 null. */
+  loginByReason: LoginReasonRow[] | null;
+}
+
+export interface LoginReasonRow {
+  reason: string;
+  today: number;
+  last7d: number;
+  sessionsToday: number;
+  sessions7d: number;
+}
+
+/** 쿼리 원본 행 → reason(null/빈값 → "other") 합산, reason 이름순. 세션 수는 건수를 넘지 않게 막는다. */
+export function buildLoginByReason(
+  raw: { reason: string | null; today: string | number; last7d: string | number; sessionsToday?: Num; sessions7d?: Num }[],
+): LoginReasonRow[] {
+  const map = new Map<string, LoginReasonRow>();
+  for (const x of raw) {
+    const reason = x.reason || "other";
+    const t = map.get(reason) ?? { reason, today: 0, last7d: 0, sessionsToday: 0, sessions7d: 0 };
+    t.today += Number(x.today);
+    t.last7d += Number(x.last7d);
+    t.sessionsToday = Math.min(t.sessionsToday + toSessionCount(x.sessionsToday), t.today);
+    t.sessions7d = Math.min(t.sessions7d + toSessionCount(x.sessions7d), t.last7d);
+    map.set(reason, t);
+  }
+  return [...map.values()].sort((a, b) => a.reason.localeCompare(b.reason));
 }
 
 export interface SaveFunnelSourceRow {
@@ -208,6 +235,22 @@ export async function getAffiliateClickStats(): Promise<AffiliateClickStats | nu
     } catch (err) {
       console.error("[affiliateClickStats] saveFunnelBySource failed:", err);
     }
+    let loginByReason: LoginReasonRow[] | null = null;
+    try {
+      const l = await pool.query<{ reason: string | null; today: string; last7d: string; sessionsToday: string; sessions7d: string }>(
+        `select coalesce(props->>'reason', 'other') as reason,
+                count(*) filter (where (created_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date) as today,
+                count(*) as last7d,
+                count(distinct session_id) filter (where (created_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date) as "sessionsToday",
+                count(distinct session_id) as "sessions7d"
+           from feature_events
+          where event = 'login_provider_click' and created_at >= now() - interval '7 days'
+          group by 1`,
+      );
+      loginByReason = buildLoginByReason(l.rows);
+    } catch (err) {
+      console.error("[affiliateClickStats] loginByReason failed:", err);
+    }
     let byRegion: AffiliateRegionTotal[] | null = null;
     try {
       const g = await pool.query<{ region: string | null; today: string; last7d: string; sessionsToday: string; sessions7d: string }>(
@@ -242,7 +285,7 @@ export async function getAffiliateClickStats(): Promise<AffiliateClickStats | nu
     }
     const courseCta = c.rows.map((x) => ({ placement: x.placement ?? "top", today: Number(x.today), last7d: Number(x.last7d) }));
     const { rows, bySurface } = buildAffiliateClickRows(r.rows);
-    return { rows, bySurface, byRegion, sessionsToday, sessions7d, today: rows.reduce((s, x) => s + x.today, 0), last7d: rows.reduce((s, x) => s + x.last7d, 0), courseCta, courseCtaFromBlog, saveFunnel, saveFunnelBySource };
+    return { rows, bySurface, byRegion, sessionsToday, sessions7d, today: rows.reduce((s, x) => s + x.today, 0), last7d: rows.reduce((s, x) => s + x.last7d, 0), courseCta, courseCtaFromBlog, saveFunnel, saveFunnelBySource, loginByReason };
   } catch (err) {
     console.error("[affiliateClickStats] failed:", err);
     return null;

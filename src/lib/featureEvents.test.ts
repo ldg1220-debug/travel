@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { FEATURE_EVENT_NAMES } from "./featureEvents";
 import { resolvePlanCopySource, planCopyProps } from "./planCopySource";
-import { shouldTrackLoginDismiss } from "../components/LoginModal";
-import { SAVE_FUNNEL_EVENTS, buildAffiliateByRegion, buildAffiliateClickRows, buildSaveFunnelBySource, toSessionCount } from "./server/affiliateClickStats";
+import { shouldTrackLoginDismiss, loginProviderClickProps } from "../components/LoginModal";
+import { courseCtaProps } from "../components/CourseCtaLink";
+import { SAVE_FUNNEL_EVENTS, buildAffiliateByRegion, buildAffiliateClickRows, buildSaveFunnelBySource, buildLoginByReason, toSessionCount } from "./server/affiliateClickStats";
 import { PLAN_ORIGIN_TTL_MS, copyOriginFromPlanCopySource, resolvePlanSaveSource } from "./planSaveSource";
 
 describe("담아가기 중간 단계 이벤트 (2026-11-27)", () => {
@@ -205,5 +206,28 @@ describe("고유 세션 집계 · plan_save source (2026-12-05)", () => {
     expect(copyOriginFromPlanCopySource("course")).toBe("course");
     expect(copyOriginFromPlanCopySource("itinerary")).toBe("shared");
     expect(copyOriginFromPlanCopySource("trip_post")).toBe("trip-post");
+  });
+});
+
+describe("저장 흐름 출처 빈칸 (2026-12-09)", () => {
+  it("course_page_cta_click props 에 source=course, 기존 필드 유지", () => {
+    expect(courseCtaProps("오사카", 3, "top", false)).toEqual({ region: "오사카", days: 3, placement: "top", source: "course" });
+    expect(courseCtaProps("오사카", 3, "bottom", true)).toEqual({ region: "오사카", days: 3, placement: "bottom", fromBlog: true, source: "course" });
+  });
+  it("담아가기 로그인 클릭은 source 포함, 일반 로그인은 미포함", () => {
+    expect(loginProviderClickProps("google", "plan_copy", "course")).toEqual({ provider: "google", reason: "plan_copy", source: "course" });
+    expect(loginProviderClickProps("kakao", undefined, "itinerary")).toEqual({ provider: "kakao", reason: "other" });
+    expect(loginProviderClickProps("apple", "plan_copy", undefined)).toEqual({ provider: "apple", reason: "plan_copy" });
+  });
+  it("loginByReason 행: null/빈값 → other 합산, 이름순, 세션 수는 건수 이하", () => {
+    const rows = buildLoginByReason([
+      { reason: "plan_copy", today: "1", last7d: "2", sessionsToday: "1", sessions7d: "2" },
+      { reason: null, today: 0, last7d: 3, sessionsToday: 0, sessions7d: 2 },
+      { reason: "other", today: "1", last7d: "1", sessionsToday: "1", sessions7d: "5" },
+    ]);
+    expect(rows).toEqual([
+      { reason: "other", today: 1, last7d: 4, sessionsToday: 1, sessions7d: 4 },
+      { reason: "plan_copy", today: 1, last7d: 2, sessionsToday: 1, sessions7d: 2 },
+    ]);
   });
 });
