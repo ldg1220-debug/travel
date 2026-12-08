@@ -3699,18 +3699,20 @@ export async function ensureDayMeals(
       isEatingPlaceType((p.category ?? "").toLowerCase()) || liveCategoryBucket(p.category ?? "") === "음식점" || courseSpotCategory({ category: p.category ?? "", name: p.name ?? "" }) === "음식점";
     // 해외는 현지 음식이 목적 — 한식당은 후보에서 뺀다(capOverseasKoreanRestaurants 뒤에 도는 이 단계가 한식당을 다시 들이던 문제, 작업지시서 2026-12-08). 국내는 그대로.
     const eligible = list.filter((p) => isFoodPlace(p) && !(opts?.overseas && isKoreanRestaurant(p)) && !isCafePlace(p) &&!isAlreadyInCourse(p, all) && !all.some((o) => isDuplicateStop(o, p as FinalStop, region)));
+    // 해외는 같은 반경 안 후보끼리 한글 이름이 있는 쪽을 먼저(영문뿐인 후보는 한글 후보가 없을 때만 — 식사 0끼 방지, 작업지시서 2026-12-08). 추가 호출 없음.
+    const latinRank = (p: Place) => (opts?.overseas && isLatinOnlyName(p.name) ? 1 : 0);
     let pick = eligible
       .filter((p) => day.every((o) => haversineKm(o, p) <= radiusKm))
-      .sort((a, b) => haversineKm(a, center) - haversineKm(b, center) || popularityOf(b) - popularityOf(a))[0];
+      .sort((a, b) => latinRank(a) - latinRank(b) || haversineKm(a, center) - haversineKm(b, center) || popularityOf(b) - popularityOf(a))[0];
     // 스팟끼리 radiusKm 보다 멀리 떨어진 날(제주형) — "모든 스팟 이내" 후보가 없으면 가장 가까운 스팟 radiusKm 이내로 완화하고 그 인접 스팟 사이에 넣는다. 종일시설 날도 같은 3km 완화를 한 번 한다(시설 또는 같은 날 다른 스팟 중 가장 가까운 곳 기준 — 해양공원 + 4.5km 밖 피크 날, 2026-12-05).
     const nearestKm = (p: Place) => Math.min(...day.map((o) => haversineKm(o, p)));
     let relaxed = false;
     if (!pick) {
-      pick = eligible.filter((p) => nearestKm(p) <= radiusKm).sort((a, b) => nearestKm(a) - nearestKm(b) || popularityOf(b) - popularityOf(a))[0];
+      pick = eligible.filter((p) => nearestKm(p) <= radiusKm).sort((a, b) => latinRank(a) - latinRank(b) || nearestKm(a) - nearestKm(b) || popularityOf(b) - popularityOf(a))[0];
       relaxed = !!pick;
       // 그래도 없으면 식사 분산과 같은 한도(MEAL_SPREAD_MAX_KM)까지 — 이미 받은 후보 목록 안에서만(새 검색 없음). 시설 날은 아래에서 다른 날 식당 옮기기를 먼저 해 본 뒤 같은 한도를 쓴다.
       if (!pick && !facility) {
-        pick = eligible.filter((p) => nearestKm(p) <= MEAL_SPREAD_MAX_KM).sort((a, b) => nearestKm(a) - nearestKm(b) || popularityOf(b) - popularityOf(a))[0];
+        pick = eligible.filter((p) => nearestKm(p) <= MEAL_SPREAD_MAX_KM).sort((a, b) => latinRank(a) - latinRank(b) || nearestKm(a) - nearestKm(b) || popularityOf(b) - popularityOf(a))[0];
         relaxed = !!pick;
       }
     }
@@ -3732,7 +3734,7 @@ export async function ensureDayMeals(
     // 시설 날 — 3km 후보도, 옮길 식당도 없으면 이미 받은 후보 풀에서 시설에 가장 가까운 식당을 MEAL_SPREAD_MAX_KM 이내로 넣는다(새 검색 없음, 2026-12-05).
     if (!pick && facility) {
       const toFacility = (p: Place) => haversineKm(facility, p);
-      pick = eligible.filter((p) => toFacility(p) <= MEAL_SPREAD_MAX_KM).sort((a, b) => toFacility(a) - toFacility(b) || popularityOf(b) - popularityOf(a))[0];
+      pick = eligible.filter((p) => toFacility(p) <= MEAL_SPREAD_MAX_KM).sort((a, b) => latinRank(a) - latinRank(b) || toFacility(a) - toFacility(b) || popularityOf(b) - popularityOf(a))[0];
       relaxed = !!pick;
     }
     if (!pick) {
