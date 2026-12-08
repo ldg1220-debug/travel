@@ -2583,7 +2583,8 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
                     // 뷰어 모드(남의 계획/콘텐츠를 보는 중)에서는 "계획
                     // 저장"을 아예 못 누르게 한다 — 쓸 수 있는 건 위 배너의
                     // "내 계획으로 담아가기"뿐이다.
-                    disabled={copyingShared}
+                    // 내 계획인데 다른 계획이 열려 있는 뷰어 모드는 담아가기 대상이 아니므로 기존처럼 막는다.
+                    disabled={copyingShared || (isViewerMode && Boolean(sharedData?.isOwner))}
                     className="flex items-center gap-1.5 rounded-full border border-slate-200 px-3.5 py-2 text-[13.5px] font-semibold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30"
                   >
                     <Save size={15} />
