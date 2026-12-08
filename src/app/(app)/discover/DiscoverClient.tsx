@@ -977,7 +977,9 @@ export function DiscoverPage() {
                     // 큐레이션 목록(순위는 saves 필드 기준 정렬) — "지금 담긴
                     // 실시간 핫플"이라는 문구는 실제로 존재하지 않는 실시간
                     // 신호를 있는 것처럼 말해 신뢰를 깎을 수 있어 표현을 바꿈.
-                    caption="여행자들이 많이 찾는 인기 스팟"
+                    // 2026-12-08 메뉴별 UX 검토 — 큐레이션 목록은 후보 풀에서 무작위로 4장을 뽑으므로 1·2·3 순위 번호와
+                    // "많이 찾는" 문구가 실제 순위처럼 읽혔다. 큐레이션은 번호 없이 "골라둔 추천", 라이브 검색 지역만 리뷰 수 순(번호 유지).
+                    caption={isLiveRegion ? "리뷰가 많은 순서예요" : "트레쥴이 골라둔 추천 장소"}
                     onSeeAll={trendingReal.length > COMPACT_SPOT_COUNT ? () => setExpandedSection("trending") : undefined}
                   />
                   <div className="-mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -985,7 +987,7 @@ export function DiscoverPage() {
                       <SpotCard
                         key={spot.id}
                         spot={spot}
-                        rank={i + 1}
+                        rank={isLiveRegion ? i + 1 : undefined}
                         onAdd={() => handleAddSpot(spot)}
                         onOpenDetail={() => handleOpenDetail(spot)}
                       />
