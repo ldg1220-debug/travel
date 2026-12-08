@@ -652,8 +652,7 @@ function LatestFeedSection() {
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-slate-500">
                   {post.authorImage ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- OAuth profile image URL
-                    <img src={post.authorImage} alt="" className="h-4 w-4 shrink-0 rounded-full object-cover" />
+                    <ReviewThumb src={post.authorImage} size={16} className="h-4 w-4 shrink-0 rounded-full object-cover" />
                   ) : (
                     <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-pink-500 text-[9px] font-bold text-white">
                       {(post.authorName ?? "여").trim().charAt(0)}
