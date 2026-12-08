@@ -54,6 +54,13 @@ export function shouldTrackLoginDismiss(eventReason: string | undefined, copySou
   return eventReason === "plan_copy" && Boolean(copySource) && !providerClicked;
 }
 
+/** login_provider_click props — 담아가기 때문에 연 창이면 담아가기 출처(source)를 함께 남기고, 일반 로그인은 기존 그대로. */
+export function loginProviderClickProps(provider: string, eventReason: string | undefined, copySource: string | undefined): Record<string, unknown> {
+  const props: Record<string, unknown> = { provider, reason: eventReason ?? "other" };
+  if (eventReason === "plan_copy" && copySource) props.source = copySource;
+  return props;
+}
+
 /**
  * Shown at the moment of [저장]/[공유], or opened proactively from the drawer
  * — browsing the trend list and drag-and-drop planning both work fully
@@ -96,7 +103,7 @@ export function LoginModal({ onClose, reason, eventReason, copySource }: LoginMo
                 key={p.id}
                 onClick={() => {
                   providerClicked.current = true;
-                  trackFeatureEvent("login_provider_click", undefined, { provider: p.id, reason: eventReason ?? "other" });
+                  trackFeatureEvent("login_provider_click", undefined, loginProviderClickProps(p.id, eventReason, copySource));
                   // 담아가기 때문에 연 창이면 돌아온 뒤 plan_copy_login_return 을 한 번 남기도록 표시.
                   if (eventReason === "plan_copy") {
                     try {

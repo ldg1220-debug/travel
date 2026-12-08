@@ -17,6 +17,11 @@ import { trackFeatureEvent } from "@/lib/trackFeatureEvent";
  * 평범한 <a>라 클릭 핸들러가 없어도 항상 정상 이동한다(추적 실패가
  * 이동을 막지 않는다).
  */
+/** course_page_cta_click props — source:"course" 로 saveFunnelBySource 에서 코스 출처로 잡힌다. */
+export function courseCtaProps(region: string, days: number, placement: "top" | "bottom", fromBlog: boolean): Record<string, unknown> {
+  return fromBlog ? { region, days, placement, fromBlog, source: "course" } : { region, days, placement, source: "course" };
+}
+
 export function CourseCtaLink({ region, days, className, children, placement = "top" }: { region: string; days: number; className?: string; children: React.ReactNode; placement?: "top" | "bottom" }) {
   return (
     <a
@@ -27,7 +32,7 @@ export function CourseCtaLink({ region, days, className, children, placement = "
         try {
           fromBlog = new URLSearchParams(window.location.search).get("utm_source") === "maeilg";
         } catch {}
-        trackFeatureEvent("course_page_cta_click", "course", fromBlog ? { region, days, placement, fromBlog } : { region, days, placement });
+        trackFeatureEvent("course_page_cta_click", "course", courseCtaProps(region, days, placement, fromBlog));
       }}
       className={className}
     >
