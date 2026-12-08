@@ -19,4 +19,18 @@ describe("후기 썸네일", () => {
     expect(html).toContain('loading="lazy"');
     expect(html).toContain('decoding="async"');
   });
+
+  it("작성자 사진(16px): /api/blob/reviews/ 는 작은 최적화본, 외부 로그인 사진은 그대로", () => {
+    const own = renderToStaticMarkup(<ReviewThumb src="/api/blob/reviews/1/a.jpg" size={16} className="h-4 w-4" />);
+    expect(own).toContain("/_next/image");
+    expect(own).toContain("w=32");
+    const ext = renderToStaticMarkup(<ReviewThumb src="https://k.kakaocdn.net/p.jpg" size={16} className="h-4 w-4" />);
+    expect(ext).toContain('src="https://k.kakaocdn.net/p.jpg"');
+    expect(ext).not.toContain("/_next/image");
+  });
+
+  it("'..' 가 든 경로는 최적화하지 않는다", () => {
+    const html = renderToStaticMarkup(<ReviewThumb src="/api/blob/reviews/../x.jpg" size={16} className="x" />);
+    expect(html).not.toContain("/_next/image");
+  });
 });

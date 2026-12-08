@@ -226,8 +226,7 @@ function FeedCard({ post, onOpen, onOpenProfile }: { post: FeedPost; onOpen: () 
             className="mb-1.5 flex items-center gap-1.5"
           >
             {post.authorImage ? (
-              // eslint-disable-next-line @next/next/no-img-element -- OAuth profile image URL
-              <img src={post.authorImage} alt="" loading="lazy" className="h-5 w-5 shrink-0 rounded-full object-cover" />
+              <ReviewThumb src={post.authorImage} size={20} className="h-5 w-5 shrink-0 rounded-full object-cover" />
             ) : (
               <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-pink-500 text-[10px] font-bold text-white">
                 {(post.authorName ?? "여").trim().charAt(0)}
