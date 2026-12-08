@@ -45,6 +45,24 @@ export async function PopularCoursesSection({ limit = 12, embedded = false }: { 
   const items = popular.filter((p) => !(featuredPage && p.region === featuredPage.region)).map(toItem);
   return (
     <section aria-labelledby="popular-courses-heading" className={embedded ? "mb-8" : "mx-auto max-w-6xl px-4 pb-24 pt-6 sm:px-6"}>
+      {embedded ? (
+        // 홈(Golden Hour Editorial 1단계, 2026-12-08) — 에디토리얼 머리말. /discover·/course 는 다음 단계까지 예전 머리말.
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-gh-plum dark:text-brand-300">
+              <span aria-hidden="true" className="h-px w-7 bg-[image:var(--sunset-gradient)]" />
+              <span className="font-editorial text-[18px]">Curated courses</span>
+            </p>
+            <h2 id="popular-courses-heading" className="mt-1 text-[28px] font-extrabold tracking-[-0.03em] text-gh-ink dark:text-slate-100 lg:text-[40px]">
+              인기 여행 코스
+            </h2>
+            <p className="mt-1.5 text-[14px] text-gh-ink-2 dark:text-slate-400">{regionCount}개 지역 · 명소·맛집·이동 순서까지 짜 둔 코스를 골라 내 일정으로 담아 가세요.</p>
+          </div>
+          <Link href={COURSE_HUB_PATH} className="inline-flex min-h-11 items-center rounded-full border border-gh-ink/80 px-5 text-[14px] font-bold text-gh-ink hover:bg-white dark:border-slate-500 dark:text-slate-100 dark:hover:bg-slate-800">
+            전체 {confirmed.length}개 코스 보기
+          </Link>
+        </div>
+      ) : (
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[14px] font-bold text-brand-700 dark:text-brand-400">{regionCount}개 지역 · 일자별 동선</p>
@@ -57,6 +75,7 @@ export async function PopularCoursesSection({ limit = 12, embedded = false }: { 
           전체 {confirmed.length}개 코스 보기
         </Link>
       </div>
+      )}
       {featuredPage ? (
         <FeaturedLayout featured={{ ...toItem(featuredPage), label: cfg.label, title: cfg.title, subtitle: cfg.subtitle }} items={items} embedded={embedded} />
       ) : (
