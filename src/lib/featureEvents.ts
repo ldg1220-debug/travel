@@ -60,6 +60,8 @@ export const FEATURE_EVENT_NAMES = [
   "transit_link_click",
   // 작업지시서 2026-12-01 — 사람 방문(로봇 제외) 세션당 하루 1회 { source, landing } (분류 결과만).
   "site_visit",
+  // 작업지시서 2026-12-09 — 색인 코스 페이지 실제 방문자 속도 { metric: LCP|INP|CLS, value(ms, CLS 는 점수) }, 사람만·지표당 페이지 로드 1건.
+  "web_vital",
 ] as const;
 export type FeatureEventName = (typeof FEATURE_EVENT_NAMES)[number];
 
