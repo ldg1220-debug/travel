@@ -190,7 +190,14 @@ export interface AnchorReportRecord {
   mealsPerDay?: number[];
   facilityDays?: boolean[];
   zeroMealDays?: number[];
+  /** 해외 색인 코스 식사 장소별 유형(Google primaryType) — 한식당 판정이 왜 걸렸는지/안 걸렸는지 확인용(작업지시서 2026-12-08). */
+  mealPlaces?: MealPlaceRecord[];
   mealGapReasons?: Array<{ day: number; facility: boolean; candidatesWithin3km: number; nearestRestaurantKm: number | null; donorDays: number }>;
+}
+export interface MealPlaceRecord {
+  day: number;
+  name: string;
+  category: string;
 }
 /** 지역·일수별 마지막 빌드의 식사 요약 — health courseBuild.mealsByRegion. */
 export interface MealsSummary {
@@ -198,6 +205,7 @@ export interface MealsSummary {
   mealsPerDay: number[];
   facilityDays: boolean[];
   zeroMealDays: number[];
+  mealPlaces?: MealPlaceRecord[];
 }
 /** 마지막 보고 1건 + 지역별 식사 요약을 한 번의 쓰기로 저장한다(mealsByRegion 은 jsonb 안에서 키별로 합쳐 다른 지역 값을 지우지 않는다). */
 export async function recordAnchorReport(report: AnchorReportRecord): Promise<void> {
@@ -205,7 +213,7 @@ export async function recordAnchorReport(report: AnchorReportRecord): Promise<vo
     await mergeStatus({ lastAnchorReport: report });
     return;
   }
-  const summary: MealsSummary = { days: report.days, mealsPerDay: report.mealsPerDay, facilityDays: report.facilityDays, zeroMealDays: report.zeroMealDays ?? [] };
+  const summary: MealsSummary = { days: report.days, mealsPerDay: report.mealsPerDay, facilityDays: report.facilityDays, zeroMealDays: report.zeroMealDays ?? [], ...(report.mealPlaces ? { mealPlaces: report.mealPlaces } : {}) };
   try {
     await pool.query(
       `insert into place_candidate_cache (cache_key, payload) values ($1, jsonb_build_object('lastAnchorReport', $2::jsonb, 'mealsByRegion', $3::jsonb))

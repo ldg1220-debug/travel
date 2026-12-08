@@ -763,6 +763,11 @@ describe("isKoreanRestaurant — 해외 코스 한식당 상한 판정용 (작�
     expect(isKoreanRestaurant(place({ category: "restaurant", name: "성수동석갈비" }))).toBe(true);
     expect(isKoreanRestaurant(place({ category: "restaurant", name: "독도(dokdo)" }))).toBe(true);
     expect(isKoreanRestaurant(place({ category: "tourist_attraction", name: "독도(dokdo)" }))).toBe(false);
+    expect(isKoreanRestaurant(place({ category: "음식점", name: "불고기얏짱 칸다점" }))).toBe(true);
+    expect(isKoreanRestaurant(place({ category: "음식점", name: "서울 삼겹살" }))).toBe(true);
+    expect(isKoreanRestaurant(place({ category: "음식점", name: "팀호완" }))).toBe(false);
+    expect(isKoreanRestaurant(place({ category: "음식점", name: "매텀팟타이" }))).toBe(false);
+    expect(isKoreanRestaurant(place({ category: "기타", name: "분보남보 박프엉" }))).toBe(false);
   });
 
   it("does not flag 딘타이펑 101점 / 원 딤섬", () => {
