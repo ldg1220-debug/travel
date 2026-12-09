@@ -922,7 +922,7 @@ export function CourseBuilderPage() {
                     </div>
                     <AffiliateDisclosureNote className="mb-1.5 text-[10px] text-brand-600/70" />
                     <div className="flex gap-1.5">
-                      {esimAffiliateLinks("course_esim").map((p) => (
+                      {esimAffiliateLinks("course_esim", aiCity).map((p) => (
                         <a
                           key={p.key}
                           href={p.url}
