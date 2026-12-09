@@ -478,7 +478,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       {/* 항공권 — 날짜 고르기 + 검색. 가격은 "최근 검색된 최저가"(예시)이고 없으면 가격 줄만 안내로 바뀐다. */}
       <FlightPriceCard card={flightCard} region={region} days={brief.days} surface="course" />
       {/* 해외 코스만 — 각 사 홈페이지로 가는 제휴 링크(특정 상품 추천 아님). */}
-      {resolveScope(region) !== "domestic" && <EsimAffiliateLinks region={region} links={esimAffiliateLinks(courseEsimSubId(region))} />}
+      {resolveScope(region) !== "domestic" && <EsimAffiliateLinks region={region} links={esimAffiliateLinks(courseEsimSubId(region), region)} />}
 
       {(related.sameRegion.length > 0 || related.sameCountry.length > 0 || related.otherDestinations.length > 0) && (
         <nav aria-label="관련 코스" className="mt-8 border-t border-slate-100 pt-4 dark:border-slate-800">

@@ -14,7 +14,7 @@ export function PlannerEsimSection({ city }: { city: string | null | undefined }
   if (!city || !isOverseasPlanCity(city)) return null;
   return (
     <div className="px-4 pb-1 pt-1">
-      <EsimAffiliateLinks region={city} links={esimAffiliateLinks("planner_esim")} surface="planner" className="rounded-2xl border border-slate-100 px-4 py-3 dark:border-slate-800" />
+      <EsimAffiliateLinks region={city} links={esimAffiliateLinks("planner_esim", city)} surface="planner" className="rounded-2xl border border-slate-100 px-4 py-3 dark:border-slate-800" />
     </div>
   );
 }
