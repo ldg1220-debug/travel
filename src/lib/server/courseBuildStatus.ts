@@ -352,17 +352,17 @@ export async function getVersionProgress(ttlMs: number, indexed: readonly Indexe
   }
 }
 
-/** 실제 방문자 속도(feature_events.web_vital) 오늘(KST)·최근 7일 — 표본 수와 LCP·INP·CLS p75(표본 5 미만이면 표본 수만). 읽기 실패 시 null. */
+/** 실제 방문자 속도(feature_events.web_vital) 오늘(KST)·최근 7일 — pageLoads(direct/soft) 와 지표별 표본 수·p75(표본 5 미만이면 표본 수만). 읽기 실패 시 null. */
 export async function getWebVitals(): Promise<WebVitalsHealth | null> {
   try {
-    const r = await pool.query<{ metric: string; value: string | number; today: boolean }>(
-      `select props->>'metric' as metric, (props->>'value')::float8 as value,
+    const r = await pool.query<{ metric: string; value: string | number; entry: string | null; today: boolean }>(
+      `select props->>'metric' as metric, (props->>'value')::float8 as value, props->>'entry' as entry,
               (created_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date as today
          from feature_events
         where event = 'web_vital' and created_at >= now() - interval '7 days'
-        order by created_at desc limit 20000`,
+        order by created_at desc limit 50000`,
     );
-    const rows = r.rows.map((x) => ({ metric: x.metric, value: Number(x.value), today: x.today })).filter((x) => Number.isFinite(x.value));
+    const rows = r.rows.map((x) => ({ metric: x.metric, value: Number(x.value), entry: x.entry, today: x.today })).filter((x) => Number.isFinite(x.value));
     return { today: summarizeWebVitals(rows.filter((x) => x.today)), last7d: summarizeWebVitals(rows) };
   } catch (err) {
     console.error("[courseBuildStatus] web vitals failed:", err);

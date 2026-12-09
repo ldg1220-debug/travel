@@ -1,27 +1,104 @@
 "use client";
 
+import { useEffect } from "react";
 import { useReportWebVitals } from "next/web-vitals";
 import { trackFeatureEvent } from "@/lib/trackFeatureEvent";
 import { isRobotVisit } from "@/lib/robotVisit";
-import { isWebVitalMetric } from "@/lib/webVitals";
+import { isWebVitalMetric, WEB_VITAL_LOAD, type WebVitalEntry } from "@/lib/webVitals";
 
-// 페이지 로드당 지표별 1회 — web-vitals 는 LCP·CLS·INP 를 최종값이 정해질 때(첫 입력·페이지 숨김) 한 번 보고한다.
+// 문서(하드 로드) 하나당 지표별 1회. 앱 안 이동으로 다시 마운트돼도 이미 보낸 지표는 다시 보내지 않는다.
 const sent = new Set<string>();
+// 이 문서에서 CourseWebVitals 가 처음 마운트됐는지 — 처음이고 문서 주소가 코스 페이지면 직접 접속(direct), 아니면 앱 안 이동 진입(soft).
+let mounted = false;
+let entry: WebVitalEntry | null = null;
+// 앱 안 이동 이탈·첫 입력·탭 숨김 때 "그 시점 값" 을 보내기 위한 최신 값.
+let lcp: number | null = null;
+let cls = 0;
+let observing = false;
 
-// useReportWebVitals 는 콜백 참조가 바뀌면 중복 보고하므로 모듈 수준 함수로 고정한다.
-function report(metric: { name: string; value: number; id: string }): void {
+function isRobot(): boolean {
+  return isRobotVisit(navigator.userAgent, navigator.webdriver === true);
+}
+
+function send(name: string, value: number): void {
   try {
-    if (!isWebVitalMetric(metric.name) || sent.has(metric.id)) return;
-    if (isRobotVisit(navigator.userAgent, navigator.webdriver === true)) return;
-    sent.add(metric.id);
-    trackFeatureEvent("web_vital", "course", { metric: metric.name, value: metric.value });
+    if (sent.has(name) || isRobot()) return;
+    sent.add(name);
+    trackFeatureEvent("web_vital", "course", { metric: name, value });
   } catch {
     // 계측은 부가 기능 — 실패해도 무시.
   }
 }
 
-/** 색인 코스 페이지(/course/[region]/[days]) 실제 방문자 LCP·INP·CLS 를 서버로 보낸다(사람만). Renders nothing. */
+// LCP·CLS 를 그 시점 값으로 확정해 보낸다(직접 접속일 때만). INP 는 web-vitals 가 숨김 때 보고하는 값을 그대로 쓴다.
+function flushLcpCls(): void {
+  if (entry !== "direct") return;
+  if (lcp != null) send("LCP", lcp);
+  send("CLS", cls);
+}
+
+function startObserving(): void {
+  if (observing || typeof PerformanceObserver === "undefined") return;
+  observing = true;
+  try {
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) lcp = e.startTime;
+    }).observe({ type: "largest-contentful-paint", buffered: true });
+  } catch {
+    // 지원하지 않는 브라우저(Safari 일부) — LCP 는 web-vitals 보고에 맡긴다.
+  }
+  try {
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries() as unknown as Array<{ value: number; hadRecentInput: boolean }>) {
+        if (!e.hadRecentInput) cls += e.value;
+      }
+    }).observe({ type: "layout-shift", buffered: true });
+  } catch {
+    // 지원하지 않는 브라우저 — CLS 는 보고되는 값만.
+  }
+  const onFirstInput = () => flushLcpCls();
+  for (const t of ["keydown", "pointerdown"]) window.addEventListener(t, onFirstInput, { once: true, capture: true });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushLcpCls();
+  });
+  window.addEventListener("pagehide", flushLcpCls);
+}
+
+function detectEntry(): WebVitalEntry {
+  try {
+    const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    if (!mounted && nav && new URL(nav.name).pathname === location.pathname) return "direct";
+  } catch {
+    // 판정 불가면 soft(분모만 기록).
+  }
+  return "soft";
+}
+
+// useReportWebVitals 는 콜백 참조가 바뀌면 중복 보고하므로 모듈 수준 함수로 고정한다.
+// 직접 접속에서만 표본으로 쓴다 — 앱 안 이동 진입은 LCP·CLS 가 이 페이지 값이 아니다.
+function report(metric: { name: string; value: number }): void {
+  if (entry !== "direct" || !isWebVitalMetric(metric.name)) return;
+  send(metric.name, metric.value);
+}
+
+/** 색인 코스 페이지(/course/[region]/[days]) 실제 방문자 속도를 서버로 보낸다(사람만). Renders nothing. */
 export function CourseWebVitals() {
   useReportWebVitals(report);
+  useEffect(() => {
+    // 마운트마다 1회: 진입 방식(분모) 기록. direct 면 첫 입력·이탈·숨김 때 LCP·CLS 를 확정한다.
+    const first = !mounted;
+    const e = detectEntry();
+    mounted = true;
+    if (first) entry = e;
+    if (isRobot()) return;
+    try {
+      trackFeatureEvent("web_vital", "course", { metric: WEB_VITAL_LOAD, entry: e });
+    } catch {
+      // 무시
+    }
+    if (first && e === "direct") startObserving();
+    // 앱 안 이동으로 코스 페이지를 떠날 때(언마운트)도 그 시점 값 확정.
+    return () => flushLcpCls();
+  }, []);
   return null;
 }

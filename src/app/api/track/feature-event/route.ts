@@ -78,7 +78,9 @@ export const POST = withApiErrorHandling(async (request: NextRequest) => {
 
   // lodging-cta와 같은 이유의 최소한의 오남용 방지 — 세션당이라
   // 여러 기기/탭에서 동시 사용하는 정상 사용자를 과하게 막지 않는다.
-  if (!(await checkRateLimit(`feature-event:${body.sessionId}`, 60, 3600))) {
+  // web_vital 은 페이지 로드당 최대 6건이라 다른 이벤트와 한도를 나눠 속도 표본이 한도에 밀려 버려지지 않게 한다.
+  const limitKey = body.event === "web_vital" ? `web-vital:${body.sessionId}` : `feature-event:${body.sessionId}`;
+  if (!(await checkRateLimit(limitKey, body.event === "web_vital" ? 180 : 60, 3600))) {
     return NextResponse.json({ ok: true });
   }
 

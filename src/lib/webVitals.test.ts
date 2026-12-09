@@ -34,13 +34,34 @@ describe("sanitizeWebVitalProps", () => {
     expect(sanitizeWebVitalProps({ metric: "CLS", value: 0.123456 })).toEqual({ metric: "CLS", value: 0.123 });
   });
   it("알 수 없는 지표·음수·NaN·너무 큰 값은 null", () => {
-    expect(sanitizeWebVitalProps({ metric: "TTFB", value: 10 })).toBeNull();
+    expect(sanitizeWebVitalProps({ metric: "FID", value: 10 })).toBeNull();
     expect(sanitizeWebVitalProps({ metric: "LCP", value: -1 })).toBeNull();
     expect(sanitizeWebVitalProps({ metric: "LCP", value: Number.NaN })).toBeNull();
     expect(sanitizeWebVitalProps({ metric: "LCP", value: 999_999 })).toBeNull();
     expect(sanitizeWebVitalProps({ metric: "CLS", value: 50 })).toBeNull();
     expect(sanitizeWebVitalProps({ metric: "LCP", value: "5" })).toBeNull();
     expect(sanitizeWebVitalProps(undefined)).toBeNull();
+  });
+});
+
+describe("진입 방식·보조 지표", () => {
+  it("LOAD 는 entry 가 direct/soft 일 때만, 값은 0 으로 고정", () => {
+    expect(sanitizeWebVitalProps({ metric: "LOAD", value: 99, entry: "soft", x: "y" })).toEqual({ metric: "LOAD", value: 0, entry: "soft" });
+    expect(sanitizeWebVitalProps({ metric: "LOAD", entry: "http://x" })).toBeNull();
+    expect(sanitizeWebVitalProps({ metric: "LOAD" })).toBeNull();
+  });
+  it("TTFB·FCP 허용, pageLoads 는 direct/soft 로 센다", () => {
+    expect(sanitizeWebVitalProps({ metric: "TTFB", value: 120.4 })).toEqual({ metric: "TTFB", value: 120 });
+    const b = summarizeWebVitals([
+      { metric: "LOAD", value: 0, entry: "direct" },
+      { metric: "LOAD", value: 0, entry: "direct" },
+      { metric: "LOAD", value: 0, entry: "soft" },
+      { metric: "LOAD", value: 0, entry: "bogus" },
+      { metric: "FCP", value: 900 },
+    ]);
+    expect(b.pageLoads).toEqual({ direct: 2, soft: 1 });
+    expect(b.FCP).toEqual({ samples: 1 });
+    expect(b.TTFB).toEqual({ samples: 0 });
   });
 });
 
@@ -76,6 +97,14 @@ describe("web_vital 이벤트 라우트", () => {
     await post(`${HUMAN_UA} Chrome-Lighthouse`, BODY);
     await post(HUMAN_UA, BODY, null);
     expect(logMock).not.toHaveBeenCalled();
+  });
+  it("LOAD(direct/soft) 도 저장하고 봇은 저장하지 않는다", async () => {
+    logMock.mockReset();
+    await post(HUMAN_UA, { ...BODY, props: { metric: "LOAD", entry: "soft", ip: "1.2.3.4" } });
+    expect(logMock).toHaveBeenCalledTimes(1);
+    expect(logMock.mock.calls[0][0].props).toEqual({ metric: "LOAD", value: 0, entry: "soft" });
+    await post(`${HUMAN_UA} HeadlessChrome/120`, { ...BODY, props: { metric: "LOAD", entry: "direct" } });
+    expect(logMock).toHaveBeenCalledTimes(1);
   });
   it("코스 화면이 아니거나 값이 이상하면 저장하지 않는다", async () => {
     logMock.mockReset();
