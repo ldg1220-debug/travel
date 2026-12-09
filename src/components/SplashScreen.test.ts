@@ -23,6 +23,13 @@ describe("SplashScreen", () => {
       expect(render(p)).toContain("fixed inset-0 z-[100]");
     }
   });
+  it("덮개 마크업에 JS 와 무관한 자동 사라짐 애니메이션(1.2s forwards)·클릭 통과가 들어 있다", () => {
+    const html = render("/");
+    expect(html).toContain("animation:splashAutoHide 1.2s linear forwards");
+    expect(html).toContain("@keyframes splashAutoHide");
+    expect(html).toContain("visibility:hidden");
+    expect(html).toContain("pointer-events-none");
+  });
   it("경로 판별", () => {
     expect(isSplashSkipPath("/courses-x")).toBe(false);
     expect(isSplashSkipPath(null)).toBe(false);
