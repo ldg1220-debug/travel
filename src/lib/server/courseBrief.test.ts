@@ -45,6 +45,7 @@ import {
   makeLandmarkTrace,
   ensureMinLandmarks,
   ensureDayMeals,
+  type MealDiag,
   mealSearchCenter,
   dropLatinOnlySpas,
   zeroMealDayIndexes,
@@ -3767,6 +3768,40 @@ describe("색인 코스 마무리", () => {
     expect(domestic[0].find((x) => x.meal)?.name).toBe("Taihodien Restaurant");
   });
 
+  it("ensureDayMeals(제주형 국내): 3일 모두 식당이 없어도 공유 풀 후보로 하루 1곳씩 넣고, 공유 풀에 받은 후보를 남긴다", async () => {
+    const days = [
+      [plain("a", "만장굴", 33.528, 126.771), plain("b", "성산일출봉", 33.458, 126.943)],
+      [plain("c", "협재해수욕장", 33.394, 126.239), plain("d", "오설록 티 뮤지엄", 33.306, 126.289)],
+      [plain("e", "천지연폭포", 33.247, 126.554), plain("f", "쇠소깍", 33.254, 126.623)],
+    ];
+    const r1 = place("r1", { name: "성산 흑돼지", lat: 33.46, lng: 126.94, category: "restaurant", searchRank: 0 });
+    const r2 = place("r2", { name: "협재 해물탕", lat: 33.395, lng: 126.24, category: "restaurant", searchRank: 1 });
+    const r3 = place("r3", { name: "서귀포 국수", lat: 33.25, lng: 126.56, category: "restaurant", searchRank: 2 });
+    const pool = new Map<string, Place>();
+    const diag = { gaps: [], facilityMealDays: [] } as MealDiag;
+    const out = await ensureDayMeals(days, "제주", 15, async () => [r1, r2, r3], diag, { pool });
+    expect(out.map((d) => d.filter((x) => x.meal).length)).toEqual([1, 1, 1]);
+    expect(pool.size).toBe(3);
+    expect(diag.gaps).toEqual([]);
+  });
+
+  it("ensureDayMeals: 후보가 하나도 없으면 국내도 mealGapReasons 에 후보 수·걸러낸 이유를 남긴다", async () => {
+    const days = [[plain("a", "도톤보리", 34.6687, 135.5013), plain("b", "신사이바시", 34.6747, 135.5013)]];
+    const cafe = place("c", { name: "릴로 커피 로스터즈", lat: 34.668, lng: 135.502, category: "cafe", searchRank: 0 });
+    const diag = { gaps: [], facilityMealDays: [] } as MealDiag;
+    const out = await ensureDayMeals(days, "오사카", 8, async () => [cafe], diag);
+    expect(out[0].some((x) => x.meal)).toBe(false);
+    expect(diag.gaps).toHaveLength(1);
+    expect(diag.gaps[0]).toMatchObject({ day: 1, poolSize: 1, eligible: 0, nearestRestaurantKm: null });
+    expect(diag.gaps[0].excluded?.cafe).toBe(1);
+  });
+
+  it("ensureDayMeals: 공유 풀에 앞 단계에서 받은 후보가 있으면 이번 검색이 비어도 그 후보로 채운다", async () => {
+    const pool = new Map<string, Place>([["r", place("r", { name: "이치란 라멘", lat: 34.669, lng: 135.502, category: "ramen_restaurant", searchRank: 0 })]]);
+    const out = await ensureDayMeals([[plain("a", "도톤보리", 34.6687, 135.5013)]], "오사카", 8, async () => [], undefined, { overseas: true, pool });
+    expect(out[0].find((x) => x.meal)?.name).toBe("이치란 라멘");
+  });
+
   it("ensureDayMeals: 식당이 없는 날(종일시설 날 제외)에 그 날 권역 식당 1곳을 넣는다", async () => {
     const days = [
       [plain("a", "성산일출봉", 33.458, 126.943), plain("b", "섭지코지", 33.424, 126.931)],
@@ -4221,7 +4256,7 @@ describe("moveFacilityDayOffLast · 별칭 중복 (작업지시서 2026-12-02 in
     const out = await ensureDayMeals([[park]], "홍콩", 8, async () => [place("far", { name: "먼 식당", lat: 22.6, lng: 114.17, category: "restaurant", searchRank: 0 })], diag as never);
     expect(out[0]).toHaveLength(1);
     expect(diag.facilityMealDays).toEqual([1]);
-    expect(diag.gaps).toEqual([{ day: 1, facility: true, candidatesWithin3km: 0, nearestRestaurantKm: 39.3, donorDays: 0 }]);
+    expect(diag.gaps).toMatchObject([{ day: 1, facility: true, candidatesWithin3km: 0, nearestRestaurantKm: 39.3, donorDays: 0 }]);
   });
 
   it("zeroMealDayIndexes: 종일시설 아닌 날의 0식만 센다", () => {
