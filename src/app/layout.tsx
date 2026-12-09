@@ -5,7 +5,7 @@ import { SplashScreen } from "@/components/SplashScreen";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import "./globals.css";
 
-// 본문 글꼴은 Pretendard(한글·영문) — globals.css 가 동적 서브셋 CSS 를 불러온다(필요한 글자 묶음만 내려받음).
+// 본문 글꼴은 Pretendard(한글·영문) — globals.css 가 자체 서브셋(src/app/fonts)을 @font-face 로 선언한다.
 // 2026-12-08 Golden Hour Editorial 리디자인 1단계. 예전 Geist(영문 전용)는 한글을 시스템 글꼴로 대신 그렸다.
 
 // 에디토리얼 강조용 세리프 이탤릭 — 영문 소제목·큰 숫자 전용(본문·버튼엔 쓰지 않음). 영문 글자만 있어 작다.
