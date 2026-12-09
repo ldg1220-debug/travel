@@ -22,6 +22,8 @@ import {
   buildCourseIntro,
   buildCourseTitle,
   buildCourseTouristTripJsonLd,
+  buildRefreshingCourseDescription,
+  buildRefreshingCourseTitle,
   buildSpotMetaLine,
   buildTransitLine,
   buildTransitNotes,
@@ -220,7 +222,14 @@ export async function generateMetadata({ params, searchParams }: { params: Promi
   const loaded = await loadCoursePage(normalizeParam(raw.region), normalizeParam(raw.days), isBlogUtm(await searchParams));
   if (loaded.kind === "preparing") return { title: "코스를 준비하고 있어요 - 트레쥴", robots: { index: false, follow: true } };
   // 색인된 페이지가 빠지지 않게 robots 를 넣지 않는다(noindex 금지) — 정본 주소만 알려 준다.
-  if (loaded.kind === "refreshing") return { title: "코스를 새로 고치는 중이에요 - 트레쥴", alternates: { canonical: courseCanonicalPath(loaded.region, loaded.days) } };
+  // 작업지시서 2026-12-09 — 제목·설명은 코스 고유 정보(지역·일수·대표 명소 사전)로 채운다. 저장본·Google 데이터는 쓰지 않는다.
+  if (loaded.kind === "refreshing") {
+    return {
+      title: { absolute: buildRefreshingCourseTitle(loaded.region, loaded.days) },
+      description: buildRefreshingCourseDescription(loaded.region, loaded.days),
+      alternates: { canonical: courseCanonicalPath(loaded.region, loaded.days) },
+    };
+  }
   if (loaded.kind === "missing" && !loaded.permanent) return { title: "코스를 준비하고 있어요 - 트레쥴", robots: { index: false, follow: true } };
   if (loaded.kind !== "ok") return { title: "코스를 찾을 수 없어요 - 트레쥴", robots: { index: false, follow: true } };
   const { brief, region, days, indexed } = loaded;
@@ -292,6 +301,8 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
     const others = [...related.sameRegion, ...related.sameCountry, ...related.otherDestinations].slice(0, 6);
     return (
       <div className="mx-auto max-w-2xl px-4 py-10 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-6">
+        {/* 정상 페이지와 같은 BreadcrumbList(화면의 빵부스러기와 동일) */}
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(buildCourseBreadcrumbJsonLd(loaded.region, loaded.days)) }} />
         <nav aria-label="breadcrumb" className="text-[12px] text-slate-500">
           <Link href="/" className="hover:underline">트레쥴</Link> › <Link href={COURSE_HUB_PATH} className="hover:underline">여행 코스 모음</Link> › <Link href={courseRegionHubPath(loaded.region)} className="hover:underline">{loaded.region}</Link> › <span>{label}</span>
         </nav>
