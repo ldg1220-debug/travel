@@ -369,3 +369,20 @@ describe("warm budget fit", () => {
     await expect(recordWarmUsage([], NOW)).resolves.toBeUndefined();
   });
 });
+
+// 작업지시서 2026-12-09 warm-share-expiring-courses — health indexedExpiringBeforeNextWarm
+describe("getIndexedExpiringBeforeNextWarm · 경고 문구", () => {
+  it("다음 워밍 전 만료되는 색인 코스만 센다(없는 것·방금 만든 것 제외)", async () => {
+    const { getIndexedExpiringBeforeNextWarm, expiringBeforeNextWarmWarning } = await import("./courseBuildStatus");
+    const now = new Date("2026-12-09T09:00:00Z");
+    const ago = (h: number) => new Date(now.getTime() - h * 3600_000).toISOString();
+    queryMock.mockReset();
+    queryMock.mockResolvedValue({ rows: [{ cache_key: "a", created_at: ago(24) }, { cache_key: "b", created_at: ago(24.4) }, { cache_key: "c", created_at: ago(0.4) }] });
+    const key = (region: string, k: string) => ({ region, days: 3, currentKey: k });
+    const r = await getIndexedExpiringBeforeNextWarm(26 * 3600_000, [key("후쿠오카", "a"), key("홍콩", "b"), key("도쿄", "c"), key("오사카", "d")], now);
+    expect(r).toEqual({ count: 2, list: [{ region: "후쿠오카", days: 3 }, { region: "홍콩", days: 3 }] });
+    expect(expiringBeforeNextWarmWarning(r)).toBe("다음 워밍 전 만료 예정 2개: 후쿠오카/3, 홍콩/3");
+    expect(expiringBeforeNextWarmWarning({ count: 0, list: [] })).toBeNull();
+    expect(expiringBeforeNextWarmWarning(null)).toBeNull();
+  });
+});
