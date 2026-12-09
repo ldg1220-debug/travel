@@ -73,3 +73,13 @@ describe("landmarkKoreanName", () => {
     expect(landmarkKoreanName(undefined, "Man Mo Temple")).toBeNull();
   });
 });
+
+describe("오사카 대표 명소 별칭(2026-12-09)", () => {
+  it("츠텐카쿠·통천각·신사이바시스지 표기도 사전 명소로 본다", async () => {
+    const { matchesLandmarkName } = await import("./requiredLandmarkNames");
+    expect(matchesLandmarkName("츠텐카쿠", "쓰텐카쿠")).toBe(true);
+    expect(matchesLandmarkName("통천각", "쓰텐카쿠")).toBe(true);
+    expect(matchesLandmarkName("신사이바시스지 상점가", "신사이바시")).toBe(true);
+    expect(matchesLandmarkName("도톤보리", "쓰텐카쿠")).toBe(false);
+  });
+});

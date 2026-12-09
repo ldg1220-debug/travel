@@ -1106,6 +1106,9 @@ function isRouteProtected(s: FinalStop | GeoPoint): boolean {
 }
 
 export async function routeDayStops(scope: CourseBriefScope, stops: FinalStop[], deadline: number): Promise<{ stops: FinalStop[]; segments: RouteResult[] }> {
+  // 하루의 유일한 식사는 "경로 없음"이어도 빼지 않는다(직선 추정으로 둔다) — 마지막 식사 보강이 넣은 식당이 라우팅에서 지워져 식사 0끼가 되는 것을 막는다(작업지시서 2026-12-09).
+  const meals = stops.filter(isRestaurantStop);
+  const soleMeal = meals.length === 1 ? meals[0] : null;
   const routed = await planRouteForDay(stops, async (last, candidate) => {
     // 작업지시서 2026-09-29 "#282 검증: 섬이 들어왔습니다. 그런데 섬까지
     // '차로' 갑니다" §2 — 출발지나 도착지 중 하나가 섬이면 그 구간은 배다.
@@ -1129,7 +1132,7 @@ export async function routeDayStops(scope: CourseBriefScope, stops: FinalStop[],
     // 적용된다). 해외는 Google "경로 없음"이 확정적이지 않아(항구·도심 보행 불가 구역
     // 등) 50km 이내면 같은 방식으로 직선 추정으로 둔다 — 국내 비보호 스팟은 Kakao의
     // 확정 응답이라 기존 규칙(사량도처럼 삭제)을 유지한다.
-    if (outcome === "no-route" && (isRouteProtected(last) || isRouteProtected(candidate) || (scope === "overseas" && km <= ROUTE_FALLBACK_MAX_KM))) {
+    if (outcome === "no-route" && (isRouteProtected(last) || isRouteProtected(candidate) || (soleMeal != null && (last === soleMeal || candidate === soleMeal)) || (scope === "overseas" && km <= ROUTE_FALLBACK_MAX_KM))) {
       return straightRouteMeasurement(last, candidate, modeForDistance(km, scope));
     }
     // 작업지시서 2026-09-29 "#280 검증" §2 — 해변은 도로 경로가 "없음"
@@ -1840,7 +1843,8 @@ export function dedupeFinalDayGroupsByDictionary<T extends GeoPoint & { name?: s
   const keep = new Set<T>(dedupeSamePlaceByDictionary(flat));
   const dict = REQUIRED_LANDMARK_NAMES[region] ?? [];
   const presentLandmarks = dict.filter((d) => flat.some((s) => matchesLandmarkName(s.name, d)));
-  const isPart = (s: T & { name: string }) => presentLandmarks.some((d) => isPartOfLandmark(s.name, d));
+  // 식당·카페(음식점 분류)는 이름에 "입구"·"주차" 가 있어도 부분 지점이 아니라 식사 자리다 — 하루 식사 0끼 방지(작업지시서 2026-12-09).
+  const isPart = (s: T & { name: string }) => liveCategoryBucket(s.category) !== "음식점" && presentLandmarks.some((d) => isPartOfLandmark(s.name, d));
   return dayGroups.map((g) => {
     const kept = g.filter((s) => typeof s.name !== "string" || (keep.has(s) && !isPart(s as T & { name: string })));
     return kept.length > 0 ? kept : g;
@@ -3681,10 +3685,10 @@ export async function ensureDayMeals(
   maxKm: number,
   fetchArea: (center: { lat: number; lng: number }, kind: "restaurant") => Promise<Place[]>,
   diag?: MealDiag,
-  opts?: { overseas?: boolean },
+  opts?: { overseas?: boolean; pool?: Map<string, Place> },
 ): Promise<FinalStop[][]> {
   const days = dayGroups.map((d) => [...d]);
-  const seenPool = new Map<string, Place>(); // 이미 받은 식당 후보 — 다른 날 검색 결과도 재사용한다(새 검색 없음)
+  const seenPool = opts?.pool ?? new Map<string, Place>(); // 이미 받은 식당 후보 — 다른 날·앞선 단계 검색 결과도 재사용한다(새 검색 없음)
   for (const [dayIdx, day] of days.entries()) {
     if (day.length === 0 || day.some(isRestaurantStop)) continue;
     // 종일시설 날은 "시설 + 저녁 1곳" — 시설에서 3km 안 식당 1곳(작업지시서 2026-10-30 §3 경주월드). 그 밖의 날은 그 날 권역 안.
@@ -3747,6 +3751,14 @@ export async function ensureDayMeals(
           candidatesWithin3km: eligible.filter((p) => nearestKm(p) <= FACILITY_COMPANION_MAX_KM).length,
           nearestRestaurantKm: nearest === null ? null : Math.round(nearest * 10) / 10,
           donorDays: days.filter((d) => d !== day && d.filter(isRestaurantStop).length >= 2).length,
+          poolSize: list.length,
+          eligible: eligible.length,
+          excluded: {
+            notFood: list.filter((p) => !isFoodPlace(p)).length,
+            korean: list.filter((p) => isFoodPlace(p) && !!opts?.overseas && isKoreanRestaurant(p)).length,
+            cafe: list.filter((p) => isFoodPlace(p) && isCafePlace(p)).length,
+            inCourse: list.filter((p) => isFoodPlace(p) && (isAlreadyInCourse(p, all) || all.some((o) => isDuplicateStop(o, p as FinalStop, region)))).length,
+          },
         });
         // 시설 날은 식사 0끼로 두지 않고 "시설 안 식당 이용"으로 표시한다(코스 페이지 머리 한 줄).
         if (facility) diag.facilityMealDays.push(dayIdx + 1);
@@ -3766,6 +3778,7 @@ export async function ensureDayMeals(
         overflow = true;
       } else {
         console.log(`[day-meals] region=${region} day=${dayIdx + 1} action=skip-full reason=few-sights`);
+        diag?.gaps.push({ day: dayIdx + 1, facility: false, candidatesWithin3km: 0, nearestRestaurantKm: null, donorDays: 0, poolSize: list.length, eligible: eligible.length, reason: "full-few-sights" });
         continue;
       }
     }
@@ -3808,6 +3821,12 @@ export interface MealGapReason {
   candidatesWithin3km: number;
   nearestRestaurantKm: number | null;
   donorDays: number;
+  /** 받아 둔 식당 후보 수(공유 풀) · 걸러낸 이유별 수 — 국내·해외 공통 진단(작업지시서 2026-12-09). */
+  poolSize?: number;
+  eligible?: number;
+  excluded?: { notFood: number; korean: number; cafe: number; inCourse: number };
+  /** 후보 문제가 아니라 자리 문제로 못 넣은 경우("full-few-sights": 하루가 가득인데 뺄 명소가 2곳 이하). */
+  reason?: string;
 }
 export interface MealDiag {
   gaps: MealGapReason[];
@@ -5059,6 +5078,7 @@ export async function buildBrief(
   // 작업지시서 2026-12-05 — 앵커 보강 뒤 부분 지점(왓아룬 조망 골목)·단지 경내 건물(보롬피만 궁전)을 먼저 걸러, 아래 채우기 단계(최소 랜드마크·식사)가 빈 자리를 메우게 한다.
   let capped = dedupeFinalDayGroupsByDictionary(capDayRules(markNightViewStops(anchoredDayGroups, region), minViable), region);
   landmarkTrace.stage("day-rules(dedupe·compactness·composition)", capped.flat().map((x) => x.name ?? ""), "dedupe|compactness|composition");
+  const mealPool = new Map<string, Place>(); // 식당 후보 공유 풀 — 식사 보강 단계들이 같은 후보를 다시 쓴다(새 유료 호출 없음)
   if (indexedCourse) {
     // 색인 코스 마무리 — 대표 명소 최소 보장(도시형) → 하루 식사 최소 1. 라우팅 전 마지막 단계다.
     if (style !== "resort") {
@@ -5076,7 +5096,7 @@ export async function buildBrief(
     capped = await ensureDayMeals(capped, region, scope === "domestic" ? spreadKm : 8, (center, kind) =>
       fetchAreaCandidates(region, center, ((scope === "domestic" ? spreadKm : 8) * 1000) / 2, kind, onCandidateFetchFailure),
       undefined,
-      { overseas: scope === "overseas" },
+      { overseas: scope === "overseas", pool: mealPool },
     );
   }
   capped = dedupeFinalDayGroupsByDictionary(capped, region); // 채우기 단계가 들인 스팟까지 마지막으로 한 번 더
@@ -5111,7 +5131,7 @@ export async function buildBrief(
     if (indexedCourse) {
       if (scope === "overseas") rebalanced = dropOverseasKoreanMeals(rebalanced);
       rebalanced = markNightViewStops(
-        await ensureDayMeals(rebalanced, region, scope === "domestic" ? spreadKm : 8, (center, kind) => fetchAreaCandidates(region, center, ((scope === "domestic" ? spreadKm : 8) * 1000) / 2, kind, onCandidateFetchFailure), mealDiag, { overseas: scope === "overseas" }),
+        await ensureDayMeals(rebalanced, region, scope === "domestic" ? spreadKm : 8, (center, kind) => fetchAreaCandidates(region, center, ((scope === "domestic" ? spreadKm : 8) * 1000) / 2, kind, onCandidateFetchFailure), mealDiag, { overseas: scope === "overseas", pool: mealPool }),
         region,
       );
     }
@@ -5125,6 +5145,19 @@ export async function buildBrief(
     landmarkTrace.stage("post-route-rebalance", after.flatMap((d) => d.map((x) => x.name ?? "")), "post-route-rebalance");
     if (changed.some(Boolean)) {
       routedDays = await Promise.all(after.map((stops, i) => (changed[i] ? routeDayStops(scope, stops, routingDeadline) : Promise.resolve(routedDays[i]))));
+    }
+  }
+  // 마지막 안전망(작업지시서 2026-12-09) — 라우팅이 식당을 빼 종일시설 아닌 날이 식사 0끼가 됐으면, 이미 받아 둔 후보 풀(새 검색 없음)로 한 번 더 채우고 바뀐 날만 다시 라우팅한다.
+  if (indexedCourse && zeroMealDayIndexes(routedDays.map((d) => d.stops.filter(isRestaurantStop).length), routedDays.map((d) => d.stops.some(isDayFacility))).length > 0) {
+    const before = routedDays.map((d) => d.stops);
+    mealDiag.gaps = [];
+    let repaired = await ensureDayMeals(scope === "overseas" ? dropOverseasKoreanMeals(before) : before, region, scope === "domestic" ? spreadKm : 8, async () => [...mealPool.values()], mealDiag, { overseas: scope === "overseas", pool: mealPool });
+    repaired = dedupeFinalDayGroupsByDictionary(repaired, region);
+    const sameIds = (a: FinalStop[], b: FinalStop[]) => a.length === b.length && a.every((s, k) => s.id === b[k].id);
+    const changedDays = repaired.map((stops, i) => !sameIds(stops, before[i]));
+    console.log(`[day-meals] region=${region} repair-pass changed=[${changedDays.join(",")}]`);
+    if (changedDays.some(Boolean)) {
+      routedDays = await Promise.all(repaired.map((stops, i) => (changedDays[i] ? routeDayStops(scope, orderDaysWithLog(`${scope}/${region}(meal-repair)`, [stops], (st) => hasRatingHint(scope, region, st))[0], routingDeadline) : Promise.resolve(routedDays[i]))));
     }
   }
 
@@ -5206,7 +5239,7 @@ export async function buildBrief(
     // 작업지시서 2026-12-02 — 종일시설 날이 아닌데 식당 0 인 날은 경고로 남긴다(health lastAnchorReport.zeroMealDays 에도 실린다).
     const zeroMealDays = zeroMealDayIndexes(mealsPerDay, facilityDays).map((i) => i + 1);
     if (zeroMealDays.length > 0) console.warn(`[day-meals] WARN region=${region} 종일시설 아닌 날 식사 0: day=[${zeroMealDays.join(",")}] mealsPerDay=[${mealsPerDay.join(",")}]`);
-    const mealGapReasons = mealDiag.gaps.filter((g) => mealsPerDay[g.day - 1] === 0);
+    const mealGapReasons = mealDiag.gaps.filter((g, i, arr) => mealsPerDay[g.day - 1] === 0 && arr.findLastIndex((x) => x.day === g.day) === i);
     const mealPlaces = scope === "overseas" ? routedDays.flatMap((d, i) => d.stops.filter(isRestaurantStop).map((x) => ({ day: i + 1, name: String(x.name ?? "").slice(0, 40), category: String(x.category ?? "") }))) : [];
     void recordAnchorReport({ ...landmarkTrace.finish(allSpots.map((x) => x.name)), mealsPerDay, facilityDays, ...(mealPlaces.length > 0 ? { mealPlaces } : {}), ...(zeroMealDays.length > 0 ? { zeroMealDays } : {}), ...(mealGapReasons.length > 0 ? { mealGapReasons } : {}) }); // health courseBuild.lastAnchorReport
   }
