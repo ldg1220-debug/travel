@@ -3,7 +3,7 @@ import { groupTasksByRegion } from "@/lib/server/courseVisits";
 import { INDEXED_COURSES } from "@/lib/indexedCourses";
 import { purgeOldUserAgents, recordWarmRun, recordWarmUsage, type WarmCourseUsage, warmErrorLabel, warmSourceFrom } from "@/lib/server/courseBuildStatus";
 import { isMapsThrottled, runWithFullWarmShare, runWithMapsSource, runWithTextProTally, throttledSkus, type TextProTally } from "@/lib/server/mapsBudget";
-import { orderWarmTasks, usesFullDailyShare, warmTaskKey, withTransientRetry } from "@/lib/server/warmPlan";
+import { fullShareKind, fullShareSummary, orderWarmTasks, usesFullDailyShare, warmTaskKey, withTransientRetry } from "@/lib/server/warmPlan";
 import { NextRequest, NextResponse } from "next/server";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
 import { getCourseBrief, isFreshBriefPayload, mapWithConcurrency, pickStaleTasks, TransientApiFailureError, type CourseDays, type WarmTask } from "@/lib/server/courseBrief";
@@ -94,8 +94,11 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
   // 작업지시서 2026-12-08 §1-1 — 저장본이 없는(missing) 색인 코스를 맨 앞에: 하루만 워밍이 빠져도 그 페이지는 500/일시 화면이 된다. 그 코스는 워밍 몫이 다 쓰여도 오늘 상한 100%까지 쓸 수 있다.
   const missingTasks = await pickStaleTasks(indexedTasks, indexedTasks.length, { missingOnly: true }).catch(() => [] as WarmTask[]);
   const missingKeys = new Set(missingTasks.map(warmTaskKey));
+  // 작업지시서 2026-12-09 — 이번에 갱신하지 않으면 다음 워밍 전에 TTL 이 끝나는 색인 코스도 missing 처럼 오늘 상한 100%까지 쓴다(순서는 missing → 만료 임박 → 나머지). 오늘 상한·월 한도 가드는 그대로.
+  const expiringSoonTasks = await pickStaleTasks(indexedTasks, indexedTasks.length, { expiringBeforeNextWarmOnly: true }).catch(() => [] as WarmTask[]);
+  const expiringSoonKeys = new Set(expiringSoonTasks.map(warmTaskKey));
   const indexedKeys = new Set(indexedTasks.map(warmTaskKey));
-  const regionGroups = groupTasksByRegion(orderWarmTasks(expiring, missingKeys, indexedKeys), warmDailyMax());
+  const regionGroups = groupTasksByRegion(orderWarmTasks(expiring, missingKeys, indexedKeys, expiringSoonKeys), warmDailyMax());
   const batch = regionGroups.flat();
 
   const startedAt = Date.now();
@@ -104,13 +107,14 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
   // 지역끼리는 병렬(WARM_CONCURRENCY), 한 지역의 일수는 순서대로 — 같은 후보 풀을 동시에 두 번 만들지 않는다. 워밍 호출은 mapsBudget 에서 "warm" 출처로 센다.
   const results = await runWithMapsSource("warm", () =>
     mapWithConcurrency(regionGroups, WARM_CONCURRENCY, async (group) => {
-      const out: Array<{ region: string; days: CourseDays; ok: boolean; spots?: number; rated?: number; cacheable?: boolean; error?: string }> = [];
+      const out: Array<{ region: string; days: CourseDays; ok: boolean; spots?: number; rated?: number; cacheable?: boolean; error?: string; share?: "missing" | "expiring" | null }> = [];
       for (const { region, days } of group) {
         if (Date.now() - startedAt > WARM_START_DEADLINE_MS) {
           skipped++;
           continue;
         }
-        const full = usesFullDailyShare({ region, days }, missingKeys);
+        const full = usesFullDailyShare({ region, days }, missingKeys, expiringSoonKeys);
+        const share = fullShareKind({ region, days }, missingKeys, expiringSoonKeys);
         const tally: TextProTally = { textPro: 0 };
         const build = () => runWithTextProTally(tally, () => getCourseBrief(region, days, PER_REGION_ENRICH_BUDGET_MS, { refresh: true })); // refresh 없이 부르면 캐시 히트로 created_at 이 안 바뀌어 26h 뒤 만료 → 색인 missing (2026-11-16)
         try {
@@ -121,14 +125,14 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
             onRetry: (e) => console.warn(`[warm-course-brief] ${region}(${days}일) transient → 1회 재시도:`, e instanceof Error ? e.message : e),
           });
           usage.push({ region, days, textPro: tally.textPro, ok: true });
-          out.push({ region, days, ok: true, spots: brief.spots.length, cacheable: isFreshBriefPayload(brief) }); // cacheable=false 면 캐시에 저장되지 않아 색인 missing 으로 남는다
+          out.push({ region, days, ok: true, spots: brief.spots.length, cacheable: isFreshBriefPayload(brief), share }); // cacheable=false 면 캐시에 저장되지 않아 색인 missing 으로 남는다
         } catch (err) {
           console.error(`[warm-course-brief] ${region}(${days}일) 실패:`, err);
           usage.push({ region, days, textPro: tally.textPro, ok: false });
           const transient = err instanceof TransientApiFailureError;
           const throttled = transient ? await (full ? runWithFullWarmShare(() => isMapsThrottled("text-pro")) : isMapsThrottled("text-pro")) : false; // 워밍 출처 안이라 워밍 몫까지 본다
           const skus = throttled ? await throttledSkus() : []; // 어느 SKU 가 막혔는지(진단)
-          out.push({ region, days, ok: false, error: warmErrorLabel(err instanceof Error ? err.message : String(err), { transient, spotCount: transient ? err.spotCount : -1, throttled, skus }) }); // health lastWarmResult 로 실패 원인을 노출
+          out.push({ region, days, ok: false, share, error: warmErrorLabel(err instanceof Error ? err.message : String(err), { transient, spotCount: transient ? err.spotCount : -1, throttled, skus }) }); // health lastWarmResult 로 실패 원인을 노출
         }
       }
       return out;
@@ -147,7 +151,7 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
   await recordWarmUsage(usage); // health courseBuild.warmRuns / warmTextProPerCourse
   await purgeOldUserAgents(); // 이틀 넘은 User-Agent 카운터 정리
   const source = warmSourceFrom(request.headers.get("user-agent"), request.headers.get("x-warm-source"));
-  await recordWarmRun(`처리 ${warmed.length}건(성공 ${warmed.filter((w) => w.ok).length} · 저장대상 ${warmed.filter((w) => w.cacheable).length}) · 색인 대상 ${indexedTasks.length} · 갱신 대상 ${expiring.length} · 지역 ${regionGroups.length}${warmFailureSummary(warmed)}`, new Date(), source); // health courseBuild.lastWarm*
+  await recordWarmRun(`처리 ${warmed.length}건(성공 ${warmed.filter((w) => w.ok).length} · 저장대상 ${warmed.filter((w) => w.cacheable).length}) · 색인 대상 ${indexedTasks.length} · 갱신 대상 ${expiring.length} · 지역 ${regionGroups.length}${fullShareSummary(warmed)}${warmFailureSummary(warmed)}`, new Date(), source); // health courseBuild.lastWarm*
 
   // 작업지시서 2026-10-14 "Google Places 데이터 보관 기간 점검" §2 — 보관 기간이 지난 Places 유래 캐시 행(이름·평점 26h+2h · 좌표 30일)을 지운다.
   const purged = await purgeExpiredPlacesCache().catch((err) => {

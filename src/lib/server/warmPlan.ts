@@ -12,16 +12,37 @@ export function warmTaskKey(t: PlanTask): string {
   return `${t.region}/${t.days}`;
 }
 
+/** 워밍 크론 시각(vercel.json `0 8 * * *`) — 다음 워밍 예정 시각 계산용. 크론 시각을 바꾸면 여기도 같이 바꾼다. */
+export const WARM_CRON_HOUR_UTC = 8;
+
+/** now 이후(엄밀히 뒤) 처음 오는 워밍 예정 시각(ms). */
+export function nextWarmAt(nowMs: number): number {
+  const d = new Date(nowMs);
+  const today = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), WARM_CRON_HOUR_UTC);
+  return today > nowMs ? today : today + 24 * 3600_000;
+}
+
 /**
- * 처리 순서: ① 저장본이 없는(missing) 색인 코스 → ② 저장본이 오래된 색인 코스 → ③ 나머지.
- * 입력(expiring)은 이미 "오래된 순"(pickStaleTasks)이라 ②는 그 순서를 따르고, missing 은 앞으로 뽑아낸다(각 묶음 안의 순서는 유지).
- * indexedKeys 에 없는 것은 ③으로 간다(지금은 색인 대상만 워밍하므로 사실상 빈 묶음).
+ * 저장본(createdAt)이 지금 읽을 수 있고(나이 ≤ TTL), 다음 워밍 예정 시각 전에(createdAt + TTL ≤ 다음 워밍) 만료되면 true.
+ * 이미 만료된 것(missing)은 false — 그쪽은 missing 묶음이다. 경계값(= TTL)은 만료 임박으로 본다.
  */
-export function orderWarmTasks<T extends PlanTask>(expiring: readonly T[], missingKeys: ReadonlySet<string>, indexedKeys?: ReadonlySet<string>): T[] {
+export function expiresBeforeNextWarm(createdAtMs: number, nowMs: number, ttlMs: number): boolean {
+  if (!Number.isFinite(createdAtMs)) return false;
+  if (nowMs - createdAtMs > ttlMs) return false;
+  return createdAtMs + ttlMs <= nextWarmAt(nowMs);
+}
+
+/**
+ * 처리 순서: ① 저장본이 없는(missing) 색인 코스 → ② 이번에 갱신 안 하면 다음 워밍 전에 만료되는 색인 코스(expiringSoonKeys) → ③ 나머지 색인 코스 → ④ 색인 밖.
+ * 입력(expiring)은 이미 "오래된 순"(pickStaleTasks)이라 각 묶음 안의 순서는 입력 순서를 따른다.
+ * indexedKeys 에 없는 것은 ④로 간다(지금은 색인 대상만 워밍하므로 사실상 빈 묶음).
+ */
+export function orderWarmTasks<T extends PlanTask>(expiring: readonly T[], missingKeys: ReadonlySet<string>, indexedKeys?: ReadonlySet<string>, expiringSoonKeys?: ReadonlySet<string>): T[] {
   const rank = (t: T): number => {
     const k = warmTaskKey(t);
-    if (indexedKeys && !indexedKeys.has(k)) return 2;
-    return missingKeys.has(k) ? 0 : 1;
+    if (indexedKeys && !indexedKeys.has(k)) return 3;
+    if (missingKeys.has(k)) return 0;
+    return expiringSoonKeys?.has(k) ? 1 : 2;
   };
   return expiring
     .map((t, i) => ({ t, i, r: rank(t) }))
@@ -30,11 +51,27 @@ export function orderWarmTasks<T extends PlanTask>(expiring: readonly T[], missi
 }
 
 /**
- * 워밍 몫(오늘 상한의 일부)이 다 쓰여도 저장본이 없는 색인 코스는 오늘 상한 100%까지 쓸 수 있다.
- * 월 한도 가드는 이 예외와 무관하게 그대로다(mapsBudget).
+ * 워밍 몫(오늘 상한의 일부)이 다 쓰여도 ① 저장본이 없는 색인 코스, ② 다음 워밍 전에 만료되는 색인 코스는 오늘 상한 100%까지 쓸 수 있다.
+ * 오늘 상한 자체와 월 한도 가드는 이 예외와 무관하게 그대로다(mapsBudget).
  */
-export function usesFullDailyShare(task: PlanTask, missingKeys: ReadonlySet<string>): boolean {
-  return missingKeys.has(warmTaskKey(task));
+export function usesFullDailyShare(task: PlanTask, missingKeys: ReadonlySet<string>, expiringSoonKeys?: ReadonlySet<string>): boolean {
+  const k = warmTaskKey(task);
+  return missingKeys.has(k) || (expiringSoonKeys?.has(k) ?? false);
+}
+
+/** 전체 몫을 쓴 이유 — missing 이 우선. */
+export function fullShareKind(task: PlanTask, missingKeys: ReadonlySet<string>, expiringSoonKeys?: ReadonlySet<string>): "missing" | "expiring" | null {
+  const k = warmTaskKey(task);
+  if (missingKeys.has(k)) return "missing";
+  return expiringSoonKeys?.has(k) ? "expiring" : null;
+}
+
+/** lastWarmResult 용 — ` · 전체 몫 사용 3건(missing 1 · 만료 임박 2)`. 갱신에 성공한 건만 센다. 없으면 빈 문자열. */
+export function fullShareSummary(warmed: ReadonlyArray<{ ok: boolean; share?: "missing" | "expiring" | null }>): string {
+  const ok = warmed.filter((w) => w.ok && w.share);
+  if (ok.length === 0) return "";
+  const missing = ok.filter((w) => w.share === "missing").length;
+  return ` · 전체 몫 사용 ${ok.length}건(missing ${missing} · 만료 임박 ${ok.length - missing})`;
 }
 
 /**

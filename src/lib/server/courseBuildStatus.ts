@@ -1,3 +1,4 @@
+import { expiresBeforeNextWarm } from "./warmPlan";
 import { pool } from "./db";
 import { mapsRouteDayKey, ptDateString, readCounter, todayLimitFor, WARM_SHARE_OF_DAILY } from "./mapsBudget";
 import { daysToLabel } from "@/lib/coursePages";
@@ -352,6 +353,30 @@ export async function getVersionProgress(ttlMs: number, indexed: readonly Indexe
   }
 }
 
+export interface IndexedExpiring {
+  count: number;
+  list: Array<{ region: string; days: number }>;
+}
+
+/** 지금 저장본 기준 다음 워밍 예정 시각 전에 만료되는 색인 코스(이미 없는 것은 제외 — missing 쪽). 읽기 실패 시 null. */
+export async function getIndexedExpiringBeforeNextWarm(ttlMs: number, indexed: readonly IndexedCourseKey[], now = new Date()): Promise<IndexedExpiring | null> {
+  if (indexed.length === 0) return { count: 0, list: [] };
+  try {
+    const r = await pool.query<{ cache_key: string; created_at: string }>(`select cache_key, created_at from place_candidate_cache where cache_key = any($1)`, [indexed.map((c) => c.currentKey)]);
+    const createdAt = new Map(r.rows.map((row) => [row.cache_key, new Date(row.created_at).getTime()]));
+    const list = indexed.filter((c) => expiresBeforeNextWarm(createdAt.get(c.currentKey) ?? NaN, now.getTime(), ttlMs)).map((c) => ({ region: c.region, days: c.days }));
+    return { count: list.length, list };
+  } catch (err) {
+    console.error("[courseBuildStatus] expiring before next warm failed:", err);
+    return null;
+  }
+}
+
+/** `다음 워밍 전 만료 예정 2개: 후쿠오카/3, 홍콩/3` — 0개면 null. */
+export function expiringBeforeNextWarmWarning(info: IndexedExpiring | null): string | null {
+  return info && info.count > 0 ? `다음 워밍 전 만료 예정 ${info.count}개: ${info.list.map((c) => `${c.region}/${c.days}`).join(", ")}` : null;
+}
+
 /** 실제 방문자 속도(feature_events.web_vital) 오늘(KST)·최근 7일 — pageLoads(direct/soft) 와 지표별 표본 수·p75(표본 5 미만이면 표본 수만). 읽기 실패 시 null. */
 export async function getWebVitals(): Promise<WebVitalsHealth | null> {
   try {
@@ -404,6 +429,8 @@ export interface CourseBuildHealth {
   versionProgress: VersionProgress | null;
   /** 색인 대상 코스 요약 — fresh = 현재 버전 캐시가 있는 것, missing = 그 밖(직전 버전만·없음). */
   indexed: { total: number; fresh: number; missing: number } | null;
+  /** 지금 저장본 기준 다음 워밍 예정 시각(08:00 UTC) 전에 만료되는 색인 코스 수·이름 — 1 이상이면 warnings 에 "다음 워밍 전 만료 예정 N개". 읽기 실패 시 null. */
+  indexedExpiringBeforeNextWarm: IndexedExpiring | null;
   /** 오늘 코스 요청의 출처 분포 — human=사람(브라우저+Accept-Language+화면), bot=수집기, internal=TraduleAutoPipeline 등 우리 서버, api=브라우저가 아닌 직접 호출. */
   visitsBySource: { human: number | null; bot: number | null; internal: number | null; api: number | null };
   /** 오늘 블로그(utm_source=maeilg) 링크로 코스 페이지에 들어온 사람 방문 수 — 사람 방문(human)의 일부. */
@@ -560,6 +587,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
   ]);
   const str = (v: unknown) => (typeof v === "string" ? v : null);
   const count = (p: Record<string, unknown> | null) => (p == null ? null : typeof p.count === "number" ? p.count : 0);
+  const indexedExpiringBeforeNextWarm = await getIndexedExpiringBeforeNextWarm(ttlMs, indexed, now);
   const warmRuns = appendWarmRun(status?.warmRuns, { at: "", courses: [] });
   return {
     currentVersion,
@@ -581,6 +609,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     syncBuildsToday: count(sync),
     rebuildTriggeredByBotToday: count(botRebuild),
     versionProgress,
+    indexedExpiringBeforeNextWarm,
     indexed: versionProgress ? { total: versionProgress.total, fresh: versionProgress.onCurrent, missing: versionProgress.total - versionProgress.onCurrent } : null,
     visitsBySource: { human: count(human), bot: count(bot), internal: count(internal), api: count(api) },
     blogLandingToday: count(blogLanding),

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { orderWarmTasks, usesFullDailyShare, warmTaskKey, withTransientRetry } from "./warmPlan";
+import { expiresBeforeNextWarm, fullShareKind, fullShareSummary, nextWarmAt, orderWarmTasks, usesFullDailyShare, warmTaskKey, withTransientRetry } from "./warmPlan";
 
 // 작업지시서 2026-12-08 "색인 코스 500" §1-1.
 const t = (region: string, days: number) => ({ region, days });
@@ -22,6 +22,57 @@ describe("usesFullDailyShare — missing 색인 코스만 오늘 상한 100%", (
     const missing = new Set(["세부/4"]);
     expect(usesFullDailyShare(t("세부", 4), missing)).toBe(true);
     expect(usesFullDailyShare(t("도쿄", 3), missing)).toBe(false);
+  });
+});
+
+// 작업지시서 2026-12-09 warm-share-expiring-courses
+const H = 3600_000;
+const TTL = 26 * H;
+describe("nextWarmAt / expiresBeforeNextWarm — 경계값", () => {
+  const at = (iso: string) => Date.parse(iso);
+  it("다음 워밍 = now 뒤 처음 오는 08:00 UTC", () => {
+    expect(nextWarmAt(at("2026-12-09T07:59:59Z"))).toBe(at("2026-12-09T08:00:00Z"));
+    expect(nextWarmAt(at("2026-12-09T08:00:00Z"))).toBe(at("2026-12-10T08:00:00Z"));
+    expect(nextWarmAt(at("2026-12-09T09:00:00Z"))).toBe(at("2026-12-10T08:00:00Z"));
+  });
+  it("저장본 + TTL 이 다음 워밍과 같거나 이르면 만료 임박(경계 포함), 늦으면 아님", () => {
+    const now = at("2026-12-09T09:00:00Z"); // 다음 워밍 12-10 08:00Z → 저장본이 12-09 06:00Z 이전이면 임박
+    expect(expiresBeforeNextWarm(now - 3 * H, now, TTL)).toBe(true); // 06:00Z, 만료 12-10 08:00Z = 다음 워밍(경계)
+    expect(expiresBeforeNextWarm(now - 3 * H + 1, now, TTL)).toBe(false);
+    expect(expiresBeforeNextWarm(now - 10 * H, now, TTL)).toBe(true);
+  });
+  it("이미 만료된 저장본(missing)·시각 없음은 임박이 아니다", () => {
+    const now = at("2026-12-09T09:00:00Z");
+    expect(expiresBeforeNextWarm(now - TTL, now, TTL)).toBe(true); // 나이 = TTL 이면 아직 읽힘
+    expect(expiresBeforeNextWarm(now - TTL - 1, now, TTL)).toBe(false);
+    expect(expiresBeforeNextWarm(NaN, now, TTL)).toBe(false);
+  });
+  it("방금 워밍한 저장본(08:36Z 생성)은 다음 날 08:00Z 전에 만료되지 않는다", () => {
+    const now = at("2026-12-09T09:00:00Z");
+    expect(expiresBeforeNextWarm(at("2026-12-09T08:36:00Z"), now, TTL)).toBe(false);
+  });
+});
+
+describe("만료 임박 — 순서 · 전체 몫 대상 · 요약", () => {
+  const idx = new Set(["오사카/3", "세부/4", "타이베이/3", "도쿄/3"]);
+  it("missing → 만료 임박 → 나머지 → 색인 밖", () => {
+    const input = [t("제주", 2), t("오사카", 3), t("도쿄", 3), t("세부", 4), t("타이베이", 3)];
+    const order = orderWarmTasks(input, new Set(["타이베이/3"]), idx, new Set(["도쿄/3", "타이베이/3"]));
+    expect(order.map(warmTaskKey)).toEqual(["타이베이/3", "도쿄/3", "오사카/3", "세부/4", "제주/2"]);
+  });
+  it("전체 몫: missing·만료 임박만 true", () => {
+    const m = new Set(["세부/4"]);
+    const e = new Set(["도쿄/3"]);
+    expect(usesFullDailyShare(t("세부", 4), m, e)).toBe(true);
+    expect(usesFullDailyShare(t("도쿄", 3), m, e)).toBe(true);
+    expect(usesFullDailyShare(t("오사카", 3), m, e)).toBe(false);
+    expect(fullShareKind(t("세부", 4), m, new Set(["세부/4"]))).toBe("missing");
+    expect(fullShareKind(t("도쿄", 3), m, e)).toBe("expiring");
+    expect(fullShareKind(t("오사카", 3), m, e)).toBeNull();
+  });
+  it("fullShareSummary: 성공한 건만 센다", () => {
+    expect(fullShareSummary([{ ok: true, share: "missing" }, { ok: true, share: "expiring" }, { ok: true, share: "expiring" }, { ok: false, share: "expiring" }, { ok: true, share: null }])).toBe(" · 전체 몫 사용 3건(missing 1 · 만료 임박 2)");
+    expect(fullShareSummary([{ ok: true }])).toBe("");
   });
 });
 

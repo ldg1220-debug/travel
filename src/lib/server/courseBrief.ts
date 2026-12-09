@@ -43,6 +43,7 @@ import { liveCategoryBucket } from "@/lib/liveCategoryBucket";
 import { LANDMARK_ALIASES, aliasCanonical, complexOf, isCanonicalAliasName, isPartOfLandmark, isSameAliasGroup, matchesLandmarkName } from "@/lib/requiredLandmarkNames";
 import { daysToLabel, isCourseBriefThin } from "@/lib/coursePages";
 import { courseSpotCategory } from "./courseSpotCategory";
+import { expiresBeforeNextWarm } from "./warmPlan";
 import { DOMESTIC_LOCALITY_NAMES, OVERSEAS_LOCALITY_NAMES, resolveRegionAlias, styleForRegion, type RegionStyle } from "@/lib/discoverData";
 import { isDomesticCoordinate } from "@/lib/maps/regionForCoords";
 import { routeLegColorStaticParam } from "@/lib/mapRouteColors";
@@ -5533,7 +5534,7 @@ function rotatedIndex(i: number, n: number, seed = 0): number {
   return n > 0 ? (((i - seed) % n) + n) % n : i;
 }
 
-export async function pickStaleTasks(tasks: WarmTask[], limit: number, opts: { minAgeMs?: number; missingOnly?: boolean; tieSeed?: number } = {}): Promise<WarmTask[]> {
+export async function pickStaleTasks(tasks: WarmTask[], limit: number, opts: { minAgeMs?: number; missingOnly?: boolean; expiringBeforeNextWarmOnly?: boolean; tieSeed?: number } = {}): Promise<WarmTask[]> {
   if (tasks.length === 0 || limit <= 0) return [];
   const keys = tasks.map((t) => briefCacheKey(resolveScope(t.region), t.region, t.days));
   const result = await pool.query<{ cache_key: string; created_at: string }>(
@@ -5547,6 +5548,8 @@ export async function pickStaleTasks(tasks: WarmTask[], limit: number, opts: { m
     .filter((x) => freshSince == null || x.age <= freshSince)
     // missingOnly: 현재 버전 브리프가 없거나 TTL 이 지나 읽을 수 없는 것만(사이트맵인데 비어 있는 조합 — 작업지시서 2026-10-23 "#338 검증" §2①)
     .filter((x) => !opts.missingOnly || Date.now() - x.age > BRIEF_CACHE_TTL_MS)
+    // expiringBeforeNextWarmOnly: 저장본은 있지만 이번에 갱신하지 않으면 다음 워밍 전에 TTL 이 끝나는 것(작업지시서 2026-12-09 warm-share-expiring-courses)
+    .filter((x) => !opts.expiringBeforeNextWarmOnly || expiresBeforeNextWarm(x.age, Date.now(), BRIEF_CACHE_TTL_MS))
     // 나이가 같은 것(특히 캐시 없음 = -Infinity)은 tieSeed(날짜)만큼 돌려 정렬한다 — 몫이 모자랄 때 목록 끝의 같은 코스가 매일 밀리지 않게(작업지시서 2026-12-02 warm-budget-skip §1②)
     .sort((a, b) => (a.age === b.age ? rotatedIndex(a.i, tasks.length, opts.tieSeed) - rotatedIndex(b.i, tasks.length, opts.tieSeed) : a.age - b.age))
     .slice(0, limit)
