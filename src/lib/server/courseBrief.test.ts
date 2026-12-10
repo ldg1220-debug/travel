@@ -45,6 +45,7 @@ import {
   makeLandmarkTrace,
   ensureMinLandmarks,
   ensureDayMeals,
+  preferHangulMeals,
   type MealDiag,
   mealSearchCenter,
   dropLatinOnlySpas,
@@ -3766,6 +3767,17 @@ describe("색인 코스 마무리", () => {
     expect(onlyEn[0].find((x) => x.meal)?.name).toBe("Taihodien Restaurant");
     const domestic = await ensureDayMeals(mk(), "타이베이", 8, async () => [en, ko]);
     expect(domestic[0].find((x) => x.meal)?.name).toBe("Taihodien Restaurant");
+  });
+
+  it("preferHangulMeals(해외): 이미 들어온 영문·한자만 식당을 같은 자리 한글 후보로 바꾸고, 한글 후보가 없으면 그대로 둔다(식사 0끼 아님)", () => {
+    const meal = (id: string, name: string) => stop(id, 25.0301, 121.5301, { name, category: "restaurant", meal: true, slotKey: "lunch", slotLabel: "점심", hour: 12 });
+    const ko = place("k", { name: "딘타이펑 본점", lat: 25.032, lng: 121.532, category: "taiwanese_restaurant", searchRank: 1 });
+    for (const bad of ["吟鮮熱炒食堂", "Moon Moon Food"]) {
+      const out = preferHangulMeals([[plain("a", "융캉제", 25.03, 121.53), meal("m", bad)]], [ko], "타이베이");
+      expect(out[0].find((x) => x.meal)?.name).toBe("딘타이펑 본점");
+      const none = preferHangulMeals([[plain("a", "융캉제", 25.03, 121.53), meal("m", bad)]], [], "타이베이");
+      expect(none[0].filter((x) => x.meal).map((x) => x.name)).toEqual([bad]);
+    }
   });
 
   it("ensureDayMeals(제주형 국내): 3일 모두 식당이 없어도 공유 풀 후보로 하루 1곳씩 넣고, 공유 풀에 받은 후보를 남긴다", async () => {

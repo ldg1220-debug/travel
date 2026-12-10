@@ -3833,6 +3833,37 @@ export interface MealDiag {
   facilityMealDays: number[];
 }
 
+const HANGUL_MEAL_SWAP_KM = 2;
+
+/** 같은 자리(2km 안)에서 바꿀 수 있는 한글 이름 식당 후보 — 이미 받은 풀만 쓴다(추가 호출 없음). */
+export function findHangulMealAlternative(stop: FinalStop, pool: readonly Place[], all: readonly FinalStop[], region: string): Place | undefined {
+  return pool
+    .filter((p) => {
+      if (isLatinOnlyName(p.name)) return false;
+      const food = isEatingPlaceType((p.category ?? "").toLowerCase()) || liveCategoryBucket(p.category ?? "") === "음식점" || courseSpotCategory({ category: p.category ?? "", name: p.name ?? "" }) === "음식점";
+      if (!food || isCafePlace(p) || isKoreanRestaurant(p) || isLodging(p)) return false;
+      if (haversineKm(stop, p) > HANGUL_MEAL_SWAP_KM) return false;
+      return !isAlreadyInCourse(p, [...all]) && !all.some((o) => isDuplicateStop(o, p as FinalStop, region));
+    })
+    .sort((a, b) => haversineKm(stop, a) - haversineKm(stop, b) || popularityOf(b) - popularityOf(a))[0];
+}
+
+/**
+ * 해외 코스 — 처음 고르기 등 어느 단계에서 들어왔든 한글이 하나도 없는 식당(영문·한자만)을, 같은 자리(2km)에 한글 이름 후보가 있으면 그 후보로 바꾼다.
+ * 한글 후보가 없으면 그대로 둔다(식사 0끼 방지). 슬롯(점심/저녁)은 그대로 이어받는다.
+ */
+export function preferHangulMeals(dayGroups: FinalStop[][], pool: readonly Place[], region: string): FinalStop[][] {
+  const days = dayGroups.map((d) => [...d]);
+  for (const day of days) {
+    day.forEach((s, i) => {
+      if (!isRestaurantStop(s) || !isLatinOnlyName(s.name) || isDayFacility(s)) return;
+      const alt = findHangulMealAlternative(s, pool, days.flat(), region);
+      if (alt) day[i] = { ...alt, slotKey: s.slotKey, slotLabel: s.slotLabel, hour: s.hour, meal: true } as FinalStop;
+    });
+  }
+  return days;
+}
+
 function areaStop(p: Place, kind: "attraction" | "restaurant" | "cafe", restaurantsInDay: number): FinalStop {
   if (kind === "restaurant") {
     const dinner = restaurantsInDay >= 1;
@@ -5098,6 +5129,7 @@ export async function buildBrief(
       undefined,
       { overseas: scope === "overseas", pool: mealPool },
     );
+    if (scope === "overseas") capped = preferHangulMeals(capped, [...mealPool.values()], region);
   }
   capped = dedupeFinalDayGroupsByDictionary(capped, region); // 채우기 단계가 들인 스팟까지 마지막으로 한 번 더
   const finalDayGroups = orderDaysWithLog(`${scope}/${region}`, markNightViewStops(indexedCourse ? moveFacilityDayOffLast(capped) : capped, region), (s) => hasRatingHint(scope, region, s));
@@ -5134,6 +5166,7 @@ export async function buildBrief(
         await ensureDayMeals(rebalanced, region, scope === "domestic" ? spreadKm : 8, (center, kind) => fetchAreaCandidates(region, center, ((scope === "domestic" ? spreadKm : 8) * 1000) / 2, kind, onCandidateFetchFailure), mealDiag, { overseas: scope === "overseas", pool: mealPool }),
         region,
       );
+      if (scope === "overseas") rebalanced = preferHangulMeals(rebalanced, [...mealPool.values()], region);
     }
     rebalanced = dedupeFinalDayGroupsByDictionary(rebalanced, region); // 라우팅 뒤 재배치·식사 보강으로 들어온 스팟까지(2026-12-05)
     // 구성이 바뀐 날만 순서를 다시 계산한다(같은 구성의 날은 이미 라우팅된 순서 그대로 — 재라우팅 방지).
@@ -5240,7 +5273,7 @@ export async function buildBrief(
     const zeroMealDays = zeroMealDayIndexes(mealsPerDay, facilityDays).map((i) => i + 1);
     if (zeroMealDays.length > 0) console.warn(`[day-meals] WARN region=${region} 종일시설 아닌 날 식사 0: day=[${zeroMealDays.join(",")}] mealsPerDay=[${mealsPerDay.join(",")}]`);
     const mealGapReasons = mealDiag.gaps.filter((g, i, arr) => mealsPerDay[g.day - 1] === 0 && arr.findLastIndex((x) => x.day === g.day) === i);
-    const mealPlaces = scope === "overseas" ? routedDays.flatMap((d, i) => d.stops.filter(isRestaurantStop).map((x) => ({ day: i + 1, name: String(x.name ?? "").slice(0, 40), category: String(x.category ?? "") }))) : [];
+    const mealPlaces = scope === "overseas" ? routedDays.flatMap((d, i) => d.stops.filter(isRestaurantStop).map((x) => ({ day: i + 1, name: String(x.name ?? "").slice(0, 40), category: String(x.category ?? ""), ...(isLatinOnlyName(x.name) && !findHangulMealAlternative(x, [...mealPool.values()], routedDays.flatMap((r) => r.stops), region) ? { noAlt: true } : {}) }))) : [];
     void recordAnchorReport({ ...landmarkTrace.finish(allSpots.map((x) => x.name)), mealsPerDay, facilityDays, ...(mealPlaces.length > 0 ? { mealPlaces } : {}), ...(zeroMealDays.length > 0 ? { zeroMealDays } : {}), ...(mealGapReasons.length > 0 ? { mealGapReasons } : {}) }); // health courseBuild.lastAnchorReport
   }
   console.log(`[courseBrief] path=assembled ${scope}/${region} dayCounts=[${dayTotals.map((d) => d.spotCount).join(",")}] spots=${allSpots.length} km=${round1(totalDistanceKm)} cacheable=${isCacheableBrief(allSpots, style, days)}`);
