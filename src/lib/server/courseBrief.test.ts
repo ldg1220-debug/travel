@@ -45,6 +45,7 @@ import {
   makeLandmarkTrace,
   ensureMinLandmarks,
   ensureDayMeals,
+  countNonHangulMealNoAlt,
   type MealDiag,
   mealSearchCenter,
   dropLatinOnlySpas,
@@ -3766,6 +3767,32 @@ describe("색인 코스 마무리", () => {
     expect(onlyEn[0].find((x) => x.meal)?.name).toBe("Taihodien Restaurant");
     const domestic = await ensureDayMeals(mk(), "타이베이", 8, async () => [en, ko]);
     expect(domestic[0].find((x) => x.meal)?.name).toBe("Taihodien Restaurant");
+  });
+
+  it("ensureDayMeals(해외): 한자만 이름도 '한글 없음'으로 보고 한글 후보를 먼저 고른다 — 한글 후보가 없으면 한자 후보로라도 식사 0끼는 안 된다", async () => {
+    const mk = () => [[plain("a", "융캉제", 25.03, 121.53)]];
+    const han = place("h", { name: "吟鮮熱炒食堂", lat: 25.0301, lng: 121.5301, category: "restaurant", searchRank: 0 });
+    const ko = place("k", { name: "딘타이펑 본점", lat: 25.032, lng: 121.532, category: "taiwanese_restaurant", searchRank: 1 });
+    const both = await ensureDayMeals(mk(), "타이베이", 8, async () => [han, ko], undefined, { overseas: true });
+    expect(both[0].find((x) => x.meal)?.name).toBe("딘타이펑 본점");
+    const onlyHan = await ensureDayMeals(mk(), "타이베이", 8, async () => [han], undefined, { overseas: true });
+    expect(onlyHan[0].filter((x) => x.meal)).toHaveLength(1);
+  });
+
+  it("enforceDayComposition(해외): 식당이 3곳이면 한글 이름이 없는 식당(영문·한자만)부터 내보낸다", () => {
+    const meal = (id: string, name: string, lat: number, lng: number) => stop(id, lat, lng, { name, category: "restaurant", meal: true, searchRank: 0 });
+    const sight = (id: string, lat: number, lng: number) => stop(id, lat, lng, { name: id, category: "tourist_attraction" });
+    const day = [sight("s1", 13.75, 100.5), sight("s2", 13.751, 100.501), meal("r1", "쏨땀 누아", 13.752, 100.502), meal("r2", "Olive Kitchen", 13.753, 100.503), meal("r3", "팟타이 티피", 13.754, 100.504)];
+    const out = enforceDayComposition([day], 0, Infinity, { dropLodging: false, preferHangulRegion: "방콕" });
+    expect(out[0].filter((x) => x.meal).map((x) => x.name).sort()).toEqual(["쏨땀 누아", "팟타이 티피"]);
+  });
+
+  it("countNonHangulMealNoAlt: 한글 후보가 있었는데 영문을 쓴 곳은 세지 않고, 한글 후보가 없던 곳만 센다", () => {
+    const en = stop("e1", 13.75, 100.5, { name: "Olive Kitchen", category: "restaurant", meal: true });
+    const en2 = stop("e2", 10.3, 123.9, { name: "House of Lechon", category: "restaurant", meal: true });
+    const ko = place("k", { name: "쏨땀 누아", lat: 13.751, lng: 100.501, category: "thai_restaurant" });
+    expect(countNonHangulMealNoAlt([[en], [en2]], [ko], "방콕")).toBe(1); // 방콕 쪽은 대체 가능, 세부 쪽은 후보 없음
+    expect(countNonHangulMealNoAlt([[en]], [], "방콕")).toBe(1);
   });
 
   it("ensureDayMeals(제주형 국내): 3일 모두 식당이 없어도 공유 풀 후보로 하루 1곳씩 넣고, 공유 풀에 받은 후보를 남긴다", async () => {

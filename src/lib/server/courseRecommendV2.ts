@@ -15,6 +15,7 @@
 // 대안을 열어둠 — 이 프로젝트엔 Redis가 없어 우선 메모리를 택함).
 
 import { randomUUID } from "node:crypto";
+import { hasHangulDisplayName, nonHangulRank } from "@/lib/mealNameRank";
 import { pool } from "@/lib/server/db";
 import { styleForCategory } from "@/lib/placeStyle";
 import type { Place } from "@/lib/types";
@@ -115,10 +116,10 @@ function placeToTasteCandidate(p: Place): TasteCandidate {
 }
 
 /** A slot's full raw pool (not just its SHORTLIST_SIZE shortlist), taste-scored and sorted best-first — resolveDuplicatePicks' same-slot fallback draws from this when even the shortlist has no distinct option left. */
-function scoredRawPool(raw: Place[]): RouteCandidate[] {
+function scoredRawPool(raw: Place[], hangulFirstRegion?: string): RouteCandidate[] {
   return raw
-    .map((p, i) => ({ p, taste: deterministicTaste(placeToTasteCandidate(p), i) }))
-    .sort((a, b) => b.taste - a.taste)
+    .map((p, i) => ({ p, taste: deterministicTaste(placeToTasteCandidate(p), i), rank: hangulFirstRegion !== undefined ? nonHangulRank(p, hangulFirstRegion) : 0 }))
+    .sort((a, b) => a.rank - b.rank || b.taste - a.taste)
     .map(({ p, taste }) => ({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, taste, reason: templateReason(placeToTasteCandidate(p)) }));
 }
 
@@ -357,6 +358,10 @@ export interface GenerateCourseOptions {
    * `isLast && anchors.departure` 조건으로 계산해서 넘긴다.
    */
   excludeLargeFacilities?: boolean;
+  /** 해외 색인 코스 — 식사 칸 후보에서 한글 표시 이름이 있는 쪽을 먼저(한글 후보가 2곳 이상이면 한글 없는 후보는 쇼트리스트에서 뺀다. 한글 후보가 없으면 그대로). region 은 대표 명소 한글 이름 판정용. 추가 호출 없음(작업지시서 2026-12-11). */
+  preferHangulMeals?: { region: string };
+  /** 진단용 — 식사 칸에서 받은 후보 전체(필터 전)를 담는다. 코스 구성에는 쓰지 않고 health nonHangulMealNoAlt 계산에만 쓴다. */
+  collectMealCandidates?: Map<string, Place>;
   /**
    * LLM 취향 큐레이션(curateTaste, Anthropic 호출 1건당 실측 8~14초)을
    * 건너뛰고 결정론 큐레이션(deterministicShortlistForSlot, LLM 실패 시
@@ -485,6 +490,9 @@ export async function generateCourseV2(
   }
 
   const rawBySlot = new Map(rawPools.map((p) => [p.slot.key, p.raw]));
+  // 중복·같은 날 cuisine 정리가 쇼트리스트 밖(raw 풀)에서 대체 후보를 찾을 때도 식사 칸은 한글 표시 이름 후보부터.
+  const mealSlotKeySet = new Set(slots.filter((s) => s.meal).map((s) => s.key));
+  const scoredRawFor = (slotKey: string) => scoredRawPool(rawBySlot.get(slotKey) ?? [], options.preferHangulMeals && mealSlotKeySet.has(slotKey) ? options.preferHangulMeals.region : undefined);
   const resolve = (slotKey: string, id: string) => resolveIn(rawBySlot.get(slotKey) ?? [], id);
 
   // 2. LLM 취향 큐레이션(슬롯당 상위 3, 동선은 절대 고려 안 함) — 실패 시 전체 결정론 폴백.
@@ -499,18 +507,28 @@ export async function generateCourseV2(
   // 나가는 후보 순서·구성과 LLM 실패 시 폴백(deterministicShortlistForSlot,
   // courseTaste.ts)이 둘 다 이 slot.candidates를 그대로 받아쓰므로, 여기
   // 한 곳만 고치면 두 경로 모두에 일관되게 적용된다.
-  const tasteInputs: TasteSlotInput[] = rawPools.map(({ slot, raw }) => ({
-    slotKey: slot.key,
-    slotLabel: `${slot.label} · ${String(slot.hour).padStart(2, "0")}:00`,
-    candidates: raw
-      .map((p, i) => ({
-        c: placeToTasteCandidate(p),
-        taste: deterministicTaste(placeToTasteCandidate(p), i) - clusterPenalty(p, options.avoidCentroid) - cuisinePenalty(p, options.avoidCuisines),
-      }))
-      .sort((a, b) => b.taste - a.taste)
-      .slice(0, LLM_CANDIDATE_LIMIT)
-      .map(({ c }) => c),
-  }));
+  if (options.collectMealCandidates) {
+    for (const { slot, raw } of rawPools) if (slot.meal) for (const p of raw) options.collectMealCandidates.set(p.id, p);
+  }
+  const tasteInputs: TasteSlotInput[] = rawPools.map(({ slot, raw }) => {
+    const hangulFirst = options.preferHangulMeals && slot.meal ? options.preferHangulMeals.region : undefined;
+    // 해외 식사 칸 — 한글 표시 이름 후보가 2곳 이상이면 한글 없는 후보(영문·한자만)는 쇼트리스트에서 뺀다(DP 가 거리로 영문을 고르는 것 방지). 1곳 이하면 순서만 앞으로.
+    const hangulCount = hangulFirst !== undefined ? raw.filter((p) => hasHangulDisplayName(p, hangulFirst)).length : 0;
+    const pool = hangulFirst !== undefined && hangulCount >= 2 ? raw.filter((p) => hasHangulDisplayName(p, hangulFirst)) : raw;
+    return {
+      slotKey: slot.key,
+      slotLabel: `${slot.label} · ${String(slot.hour).padStart(2, "0")}:00`,
+      candidates: pool
+        .map((p, i) => ({
+          c: placeToTasteCandidate(p),
+          rank: hangulFirst !== undefined ? nonHangulRank(p, hangulFirst) : 0,
+          taste: deterministicTaste(placeToTasteCandidate(p), i) - clusterPenalty(p, options.avoidCentroid) - cuisinePenalty(p, options.avoidCuisines),
+        }))
+        .sort((a, b) => a.rank - b.rank || b.taste - a.taste)
+        .slice(0, LLM_CANDIDATE_LIMIT)
+        .map(({ c }) => c),
+    };
+  });
   const llmShortlists = options.skipLlm
     ? null
     : await curateTaste(city, THEME_LABELS[theme], tasteInputs, resolve, callHaiku, { strictReasons: liveOverseas }).catch((err) => {
@@ -553,7 +571,7 @@ export async function generateCourseV2(
     slots.map((s) => s.key),
     result.picked,
     pools,
-    (slotKey) => scoredRawPool(rawBySlot.get(slotKey) ?? []),
+    scoredRawFor,
     sameShop,
   );
 
@@ -571,7 +589,7 @@ export async function generateCourseV2(
     dedupedPicked,
     mealSlotKeys,
     pools,
-    (slotKey) => scoredRawPool(rawBySlot.get(slotKey) ?? []),
+    scoredRawFor,
     cuisineKeyword,
   );
 

@@ -195,6 +195,8 @@ export interface AnchorReportRecord {
   zeroMealDays?: number[];
   /** 해외 색인 코스 식사 장소별 유형(Google primaryType) — 한식당 판정이 왜 걸렸는지/안 걸렸는지 확인용(작업지시서 2026-12-08). */
   mealPlaces?: MealPlaceRecord[];
+  /** 한글 표시 이름이 없는 식사 장소 중 대체할 한글 후보가 없어 어쩔 수 없이 쓴 수(작업지시서 2026-12-11). */
+  nonHangulMealNoAlt?: number;
   mealGapReasons?: Array<{ day: number; facility: boolean; candidatesWithin3km: number; nearestRestaurantKm: number | null; donorDays: number }>;
 }
 export interface MealPlaceRecord {
@@ -211,6 +213,8 @@ export interface MealsSummary {
   mealPlaces?: MealPlaceRecord[];
   /** 한글이 하나도 없는 식사 장소 이름(작업지시서 2026-12-08 meal-english-only-names). */
   nonHangulMealNames?: string[];
+  /** 위 이름 중 한글 후보가 없어 어쩔 수 없이 쓴 수 — 나머지는 "고칠 수 있었던 것"(작업지시서 2026-12-11). */
+  nonHangulMealNoAlt?: number;
 }
 /** 한글이 없는 식사 장소 이름 목록 — 중복 제거. */
 export function nonHangulMealNames(places: MealPlaceRecord[]): string[] {
@@ -222,7 +226,7 @@ export async function recordAnchorReport(report: AnchorReportRecord): Promise<vo
     await mergeStatus({ lastAnchorReport: report });
     return;
   }
-  const summary: MealsSummary = { days: report.days, mealsPerDay: report.mealsPerDay, facilityDays: report.facilityDays, zeroMealDays: report.zeroMealDays ?? [], ...(report.mealPlaces ? { mealPlaces: report.mealPlaces, nonHangulMealNames: nonHangulMealNames(report.mealPlaces) } : {}) };
+  const summary: MealsSummary = { days: report.days, mealsPerDay: report.mealsPerDay, facilityDays: report.facilityDays, zeroMealDays: report.zeroMealDays ?? [], ...(report.mealPlaces ? { mealPlaces: report.mealPlaces, nonHangulMealNames: nonHangulMealNames(report.mealPlaces), ...(report.nonHangulMealNoAlt !== undefined ? { nonHangulMealNoAlt: report.nonHangulMealNoAlt } : {}) } : {}) };
   try {
     await pool.query(
       `insert into place_candidate_cache (cache_key, payload) values ($1, jsonb_build_object('lastAnchorReport', $2::jsonb, 'mealsByRegion', $3::jsonb))
