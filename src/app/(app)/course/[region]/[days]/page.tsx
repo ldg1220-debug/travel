@@ -39,6 +39,7 @@ import { CourseWebVitals } from "@/components/CourseWebVitals";
 import { CourseCtaLink } from "@/components/CourseCtaLink";
 import { TravelpayoutsDriveScript } from "@/components/TravelpayoutsDriveScript";
 import { LodgingAffiliateLinks } from "@/components/LodgingAffiliateLinks";
+import { CourseSpotDetail } from "@/components/CourseSpotDetail";
 import { TransitLink } from "@/components/TransitLink";
 import { TicketLink } from "@/components/TicketLink";
 import { hasTicketLink, ticketLinkUrl } from "@/lib/ticketAffiliate";
@@ -448,7 +449,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
                   <span className="mt-0.5 w-5 shrink-0 text-right text-[13px] tabular-nums text-slate-500">{spot.order}</span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="text-[14px] font-medium text-slate-800 dark:text-slate-100">{spot.name}</p>
+                      <CourseSpotDetail name={spot.name} category={spot.category} lat={spot.lat} lng={spot.lng} placeId={spot.placeId} region={region} days={brief.days} />
                       {hasTicketLink(spot, region) && ticketLinkUrl(spot, region) && <TicketLink inline url={ticketLinkUrl(spot, region) as string} region={region} spot={spot.name} />}
                     </div>
                     <p className="text-[12.5px] text-slate-500 dark:text-slate-400">
