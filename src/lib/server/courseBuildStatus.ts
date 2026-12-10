@@ -201,6 +201,8 @@ export interface MealPlaceRecord {
   day: number;
   name: string;
   category: string;
+  /** 한글 이름이 아닌데 같은 자리에 한글 후보도 없었음(어쩔 수 없이 쓴 이름). */
+  noAlt?: boolean;
 }
 /** 지역·일수별 마지막 빌드의 식사 요약 — health courseBuild.mealsByRegion. */
 export interface MealsSummary {
@@ -211,6 +213,8 @@ export interface MealsSummary {
   mealPlaces?: MealPlaceRecord[];
   /** 한글이 하나도 없는 식사 장소 이름(작업지시서 2026-12-08 meal-english-only-names). */
   nonHangulMealNames?: string[];
+  /** 위 이름 중 한글 후보가 없어서 어쩔 수 없이 쓴 수(2026-12-11). */
+  nonHangulMealNoAlt?: number;
 }
 /** 한글이 없는 식사 장소 이름 목록 — 중복 제거. */
 export function nonHangulMealNames(places: MealPlaceRecord[]): string[] {
@@ -222,7 +226,7 @@ export async function recordAnchorReport(report: AnchorReportRecord): Promise<vo
     await mergeStatus({ lastAnchorReport: report });
     return;
   }
-  const summary: MealsSummary = { days: report.days, mealsPerDay: report.mealsPerDay, facilityDays: report.facilityDays, zeroMealDays: report.zeroMealDays ?? [], ...(report.mealPlaces ? { mealPlaces: report.mealPlaces, nonHangulMealNames: nonHangulMealNames(report.mealPlaces) } : {}) };
+  const summary: MealsSummary = { days: report.days, mealsPerDay: report.mealsPerDay, facilityDays: report.facilityDays, zeroMealDays: report.zeroMealDays ?? [], ...(report.mealPlaces ? { mealPlaces: report.mealPlaces, nonHangulMealNames: nonHangulMealNames(report.mealPlaces), nonHangulMealNoAlt: report.mealPlaces.filter((m) => !hasHangul(m.name) && m.noAlt).length } : {}) };
   try {
     await pool.query(
       `insert into place_candidate_cache (cache_key, payload) values ($1, jsonb_build_object('lastAnchorReport', $2::jsonb, 'mealsByRegion', $3::jsonb))
