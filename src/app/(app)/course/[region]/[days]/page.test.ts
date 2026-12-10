@@ -498,12 +498,17 @@ describe("색인 코스 저장본 없음 + 빌드 실패", () => {
     const { generateMetadata, default: CoursePage } = await import("./page");
     const params = Promise.resolve({ region: "경주", days: "2박3일" });
     const metadata = await generateMetadata({ params });
-    expect(titleOf(metadata)).toContain("새로 고치는 중");
+    expect(titleOf(metadata)).toBe("경주 2박3일 코스 — 불국사·석굴암 | 트레쥴");
+    expect(titleOf(metadata)).not.toContain("새로 고치는 중");
+    expect(metadata.description).toBe("경주 2박3일 코스: 불국사, 석굴암, 첨성대 등 대표 명소를 일자별 동선 지도로.");
     expect(metadata.robots).toBeUndefined();
     const el = await CoursePage({ params });
     const { renderToStaticMarkup } = await import("react-dom/server");
     const html = renderToStaticMarkup(el as React.ReactElement);
     expect(html).toContain("코스를 새로 고치는 중이에요 — 잠시 후 다시 열어 주세요");
+    expect(html).toContain('"@type":"BreadcrumbList"');
+    expect(html).toContain("경주 2박3일 코스");
+    expect(html).not.toContain("TouristTrip");
     expect(bumpCounterMock).toHaveBeenCalledWith("indexedUnavailable");
   });
 

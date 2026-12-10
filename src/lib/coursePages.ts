@@ -371,6 +371,21 @@ export function buildCourseTitle(brief: Pick<CourseBrief, "region" | "days" | "s
   return `${brief.region} ${dayDisplayLabel(brief.region, brief.days)} 코스 — ${brief.spots.length}곳${repPart} | 트레쥴`;
 }
 
+/**
+ * 작업지시서 2026-12-09 — 저장본이 만료돼 "새로 고치는 중" 화면이 나가는 색인 코스의 title·description.
+ * 저장본(장소 수·실제 장소)이 없으므로 우리 쪽 고정 데이터(대표 명소 사전 REQUIRED_LANDMARK_NAMES)와 지역·일수만 쓴다. 사전이 없는 지역은 명소 이름 없이 일반 문구.
+ */
+export function buildRefreshingCourseTitle(region: string, days: CourseDays): string {
+  const reps = (REQUIRED_LANDMARK_NAMES[region] ?? []).slice(0, 2);
+  return `${region} ${dayDisplayLabel(region, days)} 코스 — ${reps.length > 0 ? reps.join("·") : "일자별 동선 지도"} | 트레쥴`;
+}
+
+export function buildRefreshingCourseDescription(region: string, days: CourseDays): string {
+  const reps = (REQUIRED_LANDMARK_NAMES[region] ?? []).slice(0, 3);
+  const head = `${region} ${dayDisplayLabel(region, days)} 코스:`;
+  return reps.length > 0 ? `${head} ${reps.join(", ")} 등 대표 명소를 일자별 동선 지도로.` : `${head} 대표 명소를 일자별 동선 지도·이동 시간으로.`;
+}
+
 const DESCRIPTION_MAX = 120;
 
 /** 검색 설명문용 이름 — 표시 이름 정리(stripNameTail) 뒤, 한글 이름 끝의 한글 없는 괄호 병기("바뇨 비치 (Vaño Beach)")도 뗀다. 결과가 2글자 미만이면 정리 전 이름. */
