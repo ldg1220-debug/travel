@@ -62,6 +62,8 @@ export const FEATURE_EVENT_NAMES = [
   "site_visit",
   // 작업지시서 2026-12-09 — 색인 코스 페이지 실제 방문자 속도 { metric: LCP|INP|CLS, value(ms, CLS 는 점수) }, 사람만·지표당 페이지 로드 1건.
   "web_vital",
+  // 작업지시서 2026-12-11 — 코스 페이지 장소 상세 시트 열기 { region, days }.
+  "course_spot_detail",
 ] as const;
 export type FeatureEventName = (typeof FEATURE_EVENT_NAMES)[number];
 

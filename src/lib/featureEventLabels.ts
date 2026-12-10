@@ -28,6 +28,7 @@ export const FEATURE_EVENT_LABELS: Record<FeatureEventName, string> = {
   login_provider_click: "로그인 버튼 클릭",
   transit_link_click: "대중교통 경로 링크 클릭",
   site_visit: "사람 방문(로봇 제외)",
+  course_spot_detail: "코스 페이지 장소 상세 열기",
   web_vital: "코스 페이지 속도 측정(LCP·INP·CLS·TTFB·FCP·진입 방식)",
 };
 
