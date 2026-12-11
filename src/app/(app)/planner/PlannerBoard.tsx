@@ -2212,6 +2212,12 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
     if (!visibleDates.includes(next)) setWindowStart(next);
   };
 
+  // 데스크톱 제목 옆 날짜 — 일정이 있으면 그 첫날~마지막 날, 없으면 지금 보이는 날짜 칸(표시만).
+  const headingDates = (() => {
+    const d = [...new Set(items.map((i) => i.date).filter(Boolean))].sort();
+    return d.length > 0 ? d : visibleDates;
+  })();
+
   return (
     <DndContext
       sensors={dndSensors}
@@ -2236,7 +2242,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
           dvh accounting is unreliable). Scrolling the map away with
           everything else means the schedule gets the full viewport once
           you scroll past it, on any browser. */}
-      <div ref={boardRef} onScroll={handleBoardScroll} className="relative flex h-full flex-col overflow-y-auto bg-white font-sans">
+      <div ref={boardRef} onScroll={handleBoardScroll} className="relative flex h-full flex-col overflow-y-auto bg-white font-sans md:bg-gh-cream md:pb-10 dark:bg-slate-950">
         {/* 공유 링크 방문자용 배너 — 작업지시서 2026-09-14 "공유 링크에도
             담아가기" §2/§4: 지금까지 이 화면은 누구 계획인지 전혀 표시하지
             않았고("첫인상"이 그냥 빈 계획판), 받은 사람이 그 계획을 자기
@@ -2278,6 +2284,24 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
             </button>
           </div>
         )}
+        {/* 데스크톱 제목(시안 planner.jpg) — 모바일은 상단바가 제목을 보여 주므로 md+ 에서만. 표시만, 로직 없음. */}
+        {!scheduleExpanded && (
+          <div className="hidden items-end justify-between gap-4 px-6 pb-4 pt-6 md:flex">
+            <div className="min-w-0">
+              <h1 className="text-[length:clamp(1.75rem,2.6vw,2.4rem)] font-extrabold leading-tight text-gh-ink dark:text-slate-100">여행 일정 계획</h1>
+              <p className="mt-1.5 flex items-center gap-1.5 truncate text-[15px] text-gh-muted">
+                <CordixIcon name="pin" size={15} className="shrink-0" />
+                {(isViewerMode ? sharedData?.title : planTitle) || "새 여행"}
+                {headingDates.length > 0 && (
+                  <span>
+                    {" "}— {formatDateLabelShort(headingDates[0])}
+                    {headingDates.length > 1 ? ` ~ ${formatDateLabelShort(headingDates[headingDates.length - 1])}` : ""}
+                  </span>
+                )}
+              </p>
+            </div>
+          </div>
+        )}
         {/* ── MAP AREA — real Google Maps, auto-fit to every visible place ── */}
         {/* min-h is a safety floor: h-[45%] depends on the flex ancestor
             chain resolving before the Maps SDK measures the container (it
@@ -2292,7 +2316,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
             personal, drag-resizable height instead (--planner-map-h, set
             below; handle is the strip at the bottom of this container). */}
         <div
-          className={`relative w-full shrink-0 overflow-hidden bg-[#eef2f4] transition-[height] duration-300 ${
+          className={`relative w-full shrink-0 overflow-hidden bg-[#eef2f4] transition-[height] duration-300 md:mx-6 md:w-auto md:rounded-3xl md:border md:border-gh-line md:shadow-[var(--gh-shadow-card)] ${
             mapCollapsed || scheduleExpanded ? "h-14 min-h-14" : "h-[45%] min-h-[260px] md:h-[var(--planner-map-h)] md:min-h-[var(--planner-map-h)]"
           }`}
           style={{ ["--planner-map-h" as string]: `${mapHeight}px` }}
@@ -2422,24 +2446,24 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
         </div>
 
         {/* ── LOWER PANEL — 일정 timeline vs 관심 장소 search+list ── */}
-        <div className="flex flex-col border-t border-slate-200 bg-white">
+        <div className="flex flex-col border-t border-slate-200 bg-white md:mx-6 md:mt-5 md:rounded-3xl md:border md:border-gh-line md:shadow-[var(--gh-shadow-card)] dark:border-slate-800 dark:bg-slate-900">
           {!scheduleExpanded && (
-          <div className="px-4 pt-3">
-            <div className="inline-flex w-full rounded-2xl bg-slate-100 p-1 shadow-inner">
+          <div className="px-4 pt-3 md:px-6 md:pt-2">
+            <div className="inline-flex w-full rounded-2xl bg-gh-cream-deep p-1 md:rounded-none md:border-b md:border-gh-line md:bg-transparent md:p-0 md:shadow-none dark:bg-slate-800 md:dark:bg-transparent">
               {PLANNER_TABS.map((t) => {
                 const active = tab === t.key;
                 return (
                   <button
                     key={t.key}
                     onClick={() => setTab(t.key)}
-                    className={`relative z-10 flex-1 rounded-xl px-3 py-2 text-[13px] font-semibold transition-colors ${
-                      active ? "text-slate-900" : "text-slate-500 hover:text-slate-700"
+                    className={`gh-focus relative z-10 flex-1 rounded-xl px-3 py-2 text-[13px] font-semibold transition-colors md:min-h-12 md:flex-none md:rounded-none md:px-5 md:text-[16px] ${
+                      active ? "text-slate-900 md:font-bold md:text-gh-ink" : "text-slate-500 hover:text-slate-700 md:text-gh-muted"
                     }`}
                   >
                     {active && (
                       <motion.span
                         layoutId="plannerTabPill"
-                        className="absolute inset-0 -z-10 rounded-xl bg-white shadow-sm"
+                        className="absolute inset-0 -z-10 rounded-xl bg-white shadow-sm md:inset-x-2 md:inset-y-auto md:bottom-0 md:h-[3px] md:rounded-full md:bg-[image:var(--sunset-gradient)] md:shadow-none"
                         transition={{ type: "spring", stiffness: 500, damping: 34 }}
                       />
                     )}
@@ -2588,7 +2612,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
                     // "내 계획으로 담아가기"뿐이다.
                     // 내 계획인데 다른 계획이 열려 있는 뷰어 모드는 담아가기 대상이 아니므로 기존처럼 막는다.
                     disabled={copyingShared || (isViewerMode && Boolean(sharedData?.isOwner))}
-                    className="flex items-center gap-1.5 gh-focus rounded-full border border-gh-line px-3.5 py-2 text-[13.5px] font-semibold text-gh-ink-2 transition-colors hover:bg-gh-cream-deep disabled:cursor-not-allowed disabled:opacity-30"
+                    className="flex items-center gap-1.5 gh-focus rounded-full border-[1.5px] border-[#e2603a] bg-white px-4 py-2 text-[13.5px] font-bold text-[#b8431c] transition-colors hover:bg-[#fff1ea] disabled:cursor-not-allowed disabled:opacity-30 dark:bg-transparent dark:text-orange-300"
                   >
                     <Save size={15} />
                     계획 저장
@@ -2640,10 +2664,10 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
                   <button
                     onClick={handleOptimizeRoute}
                     disabled={schedule.length < 3}
-                    className="group relative ml-auto inline-flex items-center gap-1.5 rounded-full p-[1.5px] text-[11px] font-semibold shadow-sm transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:pointer-events-none"
-                    style={{ background: "linear-gradient(120deg,#FF6B6B,#F5A524,#4A90E2)" }}
+                    className="group gh-focus relative ml-auto inline-flex items-center gap-1.5 rounded-full p-[1.5px] text-[13px] font-semibold shadow-sm transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:pointer-events-none"
+                    style={{ background: "var(--sunset-gradient-strong)" }}
                   >
-                    <span className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-slate-800 transition-colors group-hover:bg-transparent group-hover:text-white">
+                    <span className="flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-gh-ink transition-colors group-hover:bg-transparent group-hover:text-white dark:bg-slate-900 dark:text-slate-100">
                       <Sparkles size={12} />
                       동선 최적화
                     </span>

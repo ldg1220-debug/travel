@@ -72,6 +72,10 @@ function MenuRow({
       </Link>
     );
   }
+  // 오른쪽에 자체 버튼(다크 모드 토글 등)이 있고 누를 동작이 없으면 줄 전체를 버튼으로 감싸지 않는다(버튼 안 버튼 = 하이드레이션 오류).
+  if (!onClick && right) {
+    return <div className={className}>{content}</div>;
+  }
   return (
     <button onClick={onClick} disabled={disabled} className={className}>
       {content}
