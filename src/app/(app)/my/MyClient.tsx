@@ -64,7 +64,7 @@ function MenuRow({
 
 function Section({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
-    <div className="mb-4 rounded-3xl border border-slate-200/70 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900">
+    <div className="mb-4 rounded-3xl border border-gh-line bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900">
       {title && <p className="px-3 pb-1 pt-2 text-[11.5px] font-bold uppercase tracking-wide text-slate-500">{title}</p>}
       <div className="space-y-0.5">{children}</div>
     </div>
@@ -135,10 +135,10 @@ export default function MyClient() {
 
   if (status !== "loading" && !loggedIn) {
     return (
-      <div className="min-h-full bg-slate-50 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <div className="min-h-full bg-gh-cream font-sans text-gh-ink dark:bg-slate-950 dark:text-slate-100">
         <div className="mx-auto max-w-lg px-4 pb-24 pt-8 sm:px-6">
-          <h2 className="mb-6 text-2xl font-bold tracking-tight">MY</h2>
-          <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-200 bg-white/60 py-20 text-center dark:border-slate-800 dark:bg-slate-900/40">
+          <h1 className="mb-6 text-[length:clamp(1.5rem,2vw,2rem)] font-bold leading-tight text-gh-ink">MY</h1>
+          <div className="flex flex-col items-center justify-center rounded-3xl border border-gh-line bg-white py-20 shadow-[var(--gh-shadow-card)] text-center dark:border-slate-800 dark:bg-slate-900/40">
             <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500 dark:bg-slate-800">
               <CordixIcon name="user" size={24} />
             </span>
@@ -146,7 +146,7 @@ export default function MyClient() {
             <p className="mt-1 text-[13px] text-slate-500">프로필, 메시지, 저장한 여행을 보려면 로그인해주세요.</p>
             <button
               onClick={() => setLoginOpen(true)}
-              className="mt-5 rounded-full bg-brand-700 px-5 py-2 text-[13px] font-semibold text-white hover:bg-brand-800"
+              className="gh-focus mt-5 min-h-11 rounded-full bg-[image:var(--sunset-gradient-strong)] px-6 text-[14px] font-semibold text-white hover:brightness-110"
             >
               로그인하기
             </button>
@@ -158,12 +158,12 @@ export default function MyClient() {
   }
 
   return (
-    <div className="min-h-full bg-slate-50 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="min-h-full bg-gh-cream font-sans text-gh-ink dark:bg-slate-950 dark:text-slate-100">
       <div className="mx-auto max-w-lg px-4 pb-24 pt-8 sm:px-6">
-        <h2 className="mb-6 text-2xl font-bold tracking-tight">MY</h2>
+        <h1 className="mb-6 text-[length:clamp(1.5rem,2vw,2rem)] font-bold leading-tight text-gh-ink">MY</h1>
 
         {/* 프로필 요약 */}
-        <div className="mb-4 flex items-center gap-3 rounded-3xl border border-slate-200/70 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <div className="mb-4 flex items-center gap-3 rounded-3xl border border-gh-line bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
           <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-brand-600 to-brand-pink-600 text-lg font-bold text-white">
             {session?.user?.image ? (
               // eslint-disable-next-line @next/next/no-img-element -- OAuth avatar / uploaded blob URL

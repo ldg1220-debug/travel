@@ -68,24 +68,24 @@ export function CommunityPage() {
   };
 
   return (
-    <div className="min-h-full bg-slate-50 font-sans text-slate-900">
+    <div className="min-h-full bg-gh-cream font-sans text-gh-ink">
       {/* feed/page.tsx와 같은 이유로 2xl에서 한 번 더 넓힘 — 아래 grid도 맞춤. */}
       <div className="mx-auto max-w-lg px-4 pb-24 pt-8 sm:px-6 lg:max-w-3xl lg:px-8 2xl:max-w-6xl">
         <CommunitySegmentTabs current="community" />
         <div className="mb-6 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <CordixIcon name="group" size={20} stroke="#BC5200" />
-            <h2 className="text-2xl font-bold tracking-tight">커뮤니티</h2>
+            <h1 className="text-[length:clamp(1.5rem,2vw,2rem)] font-bold leading-tight text-gh-ink">커뮤니티</h1>
           </div>
           <button
             onClick={handleWrite}
-            className="flex shrink-0 items-center gap-1 rounded-full bg-brand-700 px-3 py-1.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-brand-800"
+            className="gh-focus flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-[image:var(--sunset-gradient-strong)] px-4 text-[13px] font-semibold text-white transition-colors hover:brightness-110"
           >
             <CordixIcon name="pencil" size={13} /> 글쓰기
           </button>
         </div>
 
-        <div className="mb-4 flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5">
+        <div className="mb-4 flex h-11 items-center gap-2 rounded-xl border border-gh-line bg-white px-3.5 focus-within:border-gh-plum focus-within:shadow-[var(--gh-focus-ring)]">
           <Search size={15} className="shrink-0 text-slate-500" />
           <input
             value={query}
@@ -99,7 +99,7 @@ export function CommunityPage() {
           <button
             onClick={() => setCategory("all")}
             className={`rounded-full px-3 py-1.5 text-[12.5px] font-bold transition-colors ${
-              category === "all" ? "bg-brand-700 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+              category === "all" ? "bg-gh-plum-deep text-white" : "bg-gh-cream-deep text-gh-ink-2 hover:bg-gh-line"
             }`}
           >
             전체
@@ -109,7 +109,7 @@ export function CommunityPage() {
               key={c.slug}
               onClick={() => setCategory(c.slug)}
               className={`rounded-full px-3 py-1.5 text-[12.5px] font-bold transition-colors ${
-                category === c.slug ? "bg-brand-700 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                category === c.slug ? "bg-gh-plum-deep text-white" : "bg-gh-cream-deep text-gh-ink-2 hover:bg-gh-line"
               }`}
             >
               {c.label}
@@ -143,7 +143,7 @@ export function CommunityPage() {
             <button
               onClick={loadMore}
               disabled={loadingMore}
-              className="flex min-h-11 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-60"
+              className="flex min-h-11 items-center gap-1.5 gh-focus rounded-full border border-gh-line bg-white px-4 py-2 text-[13px] font-semibold text-gh-ink-2 transition-colors hover:bg-gh-cream-deep disabled:opacity-60"
             >
               {loadingMore && <Loader2 size={13} className="animate-spin" />} 더 보기
             </button>
@@ -179,7 +179,7 @@ function CommunityPostCard({ post, onOpen, onOpenProfile }: { post: CommunityPos
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") onOpen();
       }}
-      className="group block w-full cursor-pointer rounded-3xl border border-slate-200/70 bg-white p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lg"
+      className="group block w-full cursor-pointer rounded-3xl border border-gh-line bg-white p-4 text-left shadow-[var(--gh-shadow-card)] transition-all hover:-translate-y-0.5 hover:shadow-[var(--gh-shadow-popover)]"
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="text-[12px] font-bold text-brand-600">{communityCategoryLabel(post.category)}</span>
