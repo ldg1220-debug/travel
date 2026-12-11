@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PLAN_PLACE_PHOTOS } from "./planPlacePhotos";
 import { normalizeName, planAreaLabel, planCategoryLabel, planPlacePhoto } from "./planPlaceCard";
 
 describe("planPlaceCard (#669 계획 일정 카드)", () => {
@@ -11,6 +12,22 @@ describe("planPlaceCard (#669 계획 일정 카드)", () => {
     expect(planPlacePhoto({ name: "오사카 성" })?.src).toBe("/discover/spots/o-f1.webp");
     expect(planPlacePhoto({ name: "후쿠오카 타워" })?.src).toBe("/course-covers/photos/fukuoka.webp");
     expect(planPlacePhoto({ name: "이치란 아사쿠사점" })).toBeNull();
+  });
+  it("planPlacePhotos: 받아진 장소는 경로가 나오고, 없는 이름은 null", () => {
+    // 하카타역은 받아진 경우에만 확인한다(정확도 우선 — 맞는 사진이 없으면 건너뜀).
+    const hakata = PLAN_PLACE_PHOTOS["하카타역"];
+    if (hakata) {
+      expect(planPlacePhoto({ name: "하카타역" })?.src).toBe(hakata.src);
+      expect(planPlacePhoto({ name: "JR하카타역" })?.src).toBe(hakata.src);
+    }
+    // 오사카 성·센소지는 기존 discover·표지 사진이 먼저 잡힌다.
+    expect(planPlacePhoto({ name: "오사카 성" })?.src).toBe("/discover/spots/o-f1.webp");
+    expect(planPlacePhoto({ name: "센소지" })?.src).toBe("/course-covers/photos/tokyo.webp");
+    for (const [name, rec] of Object.entries(PLAN_PLACE_PHOTOS)) {
+      expect(rec.src).toMatch(/^\/plan-places\/[a-z0-9-]+\.webp$/);
+      expect(planPlacePhoto({ name })?.src).toBeTruthy();
+    }
+    expect(planPlacePhoto({ name: "존재하지 않는 장소 xyz" })).toBeNull();
   });
   it("planCategoryLabel: 영문 → 한글, 한글은 그대로, 모르는 값·Place 는 숨김", () => {
     expect(planCategoryLabel("train_station")).toBe("교통");

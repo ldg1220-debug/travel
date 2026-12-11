@@ -7,6 +7,7 @@
  */
 import { getDiscoverSpotImage } from "./discoverSpotImages";
 import { COURSE_COVER_PHOTOS } from "./courseCoverPhotos";
+import { PLAN_PLACE_PHOTOS, PLAN_PLACE_PHOTO_ALIASES, type PlanPlacePhotoRecord } from "./planPlacePhotos";
 
 export interface PlanPlacePhoto {
   src: string;
@@ -134,6 +135,17 @@ const NORMALIZED_COVER_NAMES: Record<string, string> = Object.fromEntries(
   Object.entries(COVER_CITY_BY_NAME).map(([k, v]) => [normalizeName(k), v]),
 );
 
+/** planPlacePhotos.ts(생성 파일) — 한글 이름과 다른 표기를 normalizeName 키로 펼친다. */
+const NORMALIZED_PLAN_PHOTOS: Record<string, PlanPlacePhotoRecord> = (() => {
+  const out: Record<string, PlanPlacePhotoRecord> = {};
+  for (const [name, rec] of Object.entries(PLAN_PLACE_PHOTOS)) out[normalizeName(name)] = rec;
+  for (const [alt, name] of Object.entries(PLAN_PLACE_PHOTO_ALIASES)) {
+    const rec = PLAN_PLACE_PHOTOS[name];
+    if (rec) out[normalizeName(alt)] = rec;
+  }
+  return out;
+})();
+
 /** 일정 항목에 맞는 무료 사진 — place_id 일치가 먼저, 다음은 이름(원문 이름 포함) 정확 일치. 없으면 null. */
 export function planPlacePhoto(item: { placeId?: string; name: string; originalName?: string }): PlanPlacePhoto | null {
   const byPlace = item.placeId ? PHOTO_ID_BY_PLACE_ID[item.placeId] : undefined;
@@ -153,6 +165,8 @@ export function planPlacePhoto(item: { placeId?: string; name: string; originalN
     const city = NORMALIZED_COVER_NAMES[key];
     const cover = city ? COURSE_COVER_PHOTOS[city] : undefined;
     if (cover) return { src: cover.src, credit: cover.credit, license: cover.license };
+    const own = NORMALIZED_PLAN_PHOTOS[key];
+    if (own) return { src: own.src, credit: own.credit, license: own.license };
   }
   return null;
 }
