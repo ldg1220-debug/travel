@@ -8,9 +8,41 @@ export function resolvePlanCopySource(isContentPlan: boolean | undefined | null,
   return isContentPlan === true ? "course" : "itinerary";
 }
 
-/** 이벤트 props — 콘텐츠 계획이면 region 도 함께 남긴다. */
-export function planCopyProps(source: PlanCopySource, region?: string | null, extra: Record<string, unknown> = {}): Record<string, unknown> {
-  return source === "course" && region ? { source, region, ...extra } : { source, ...extra };
+/** 코스 도시·일수 — 콘텐츠 계획 제목("{도시} 여행 코스")과 일정 날짜 수에서 얻는다. 못 얻으면 해당 키 생략. */
+export function courseMeta(title?: string | null, items?: ReadonlyArray<{ date?: string | null }> | null): { courseRegion?: string; courseDays?: number } {
+  const suffix = " 여행 코스";
+  const out: { courseRegion?: string; courseDays?: number } = {};
+  if (title && title.endsWith(suffix) && title.length > suffix.length) out.courseRegion = title.slice(0, -suffix.length);
+  const days = new Set((items ?? []).map((i) => i.date).filter(Boolean)).size;
+  if (days > 0) out.courseDays = days;
+  return out;
+}
+
+/** 이벤트 props — 콘텐츠 계획이면 region 과 코스 도시·일수(courseRegion/courseDays)도 함께 남긴다. region 값은 그대로(기존 집계 호환). */
+export function planCopyProps(
+  source: PlanCopySource,
+  region?: string | null,
+  extra: Record<string, unknown> = {},
+  course: { courseRegion?: string; courseDays?: number } = {},
+): Record<string, unknown> {
+  if (source !== "course") return { source, ...extra };
+  return { source, ...(region ? { region } : {}), ...course, ...extra };
+}
+
+/** 담아가기 시트 abandon 1건 보장 — pagehide/unmount 가 겹쳐도, 선택·닫기로 끝난 뒤에도 최대 1건. */
+export function createSheetAbandonReporter(send: (via: "pagehide" | "unmount") => void) {
+  let done = false;
+  return {
+    fire(via: "pagehide" | "unmount") {
+      if (done) return;
+      done = true;
+      send(via);
+    },
+    /** 선택·닫기로 시트가 정상 종료 — 이후 abandon 을 보내지 않는다. */
+    settle() {
+      done = true;
+    },
+  };
 }
 
 /** 뷰어 배너 문구 — 콘텐츠(코스) 계획은 작성자가 시스템 계정이라 "여행자님의 계획"이 어색해 별도 문구를 쓴다(작업지시서 2026-12-09). */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FEATURE_EVENT_NAMES } from "./featureEvents";
-import { resolvePlanCopySource, planCopyProps } from "./planCopySource";
+import { resolvePlanCopySource, planCopyProps, courseMeta, createSheetAbandonReporter } from "./planCopySource";
 import { shouldTrackLoginDismiss, loginProviderClickProps } from "../components/LoginModal";
 import { courseCtaProps } from "../components/CourseCtaLink";
 import { SAVE_FUNNEL_EVENTS, buildAffiliateByRegion, buildAffiliateClickRows, buildSaveFunnelBySource, buildLoginByReason, toSessionCount } from "./server/affiliateClickStats";
@@ -229,5 +229,41 @@ describe("저장 흐름 출처 빈칸 (2026-12-09)", () => {
       { reason: "other", today: 1, last7d: 4, sessionsToday: 1, sessions7d: 4 },
       { reason: "plan_copy", today: 1, last7d: 2, sessionsToday: 1, sessions7d: 2 },
     ]);
+  });
+});
+
+describe("담아가기 시트 abandon · 코스 도시/일수 (2026-12-11)", () => {
+  it("시트 열림 → 언마운트: abandon 1건(via=unmount)", () => {
+    const sent: string[] = [];
+    const r = createSheetAbandonReporter((v) => sent.push(v));
+    r.fire("unmount");
+    expect(sent).toEqual(["unmount"]);
+  });
+  it("선택·닫기 후 언마운트: 0건", () => {
+    const sent: string[] = [];
+    const r = createSheetAbandonReporter((v) => sent.push(v));
+    r.settle();
+    r.fire("unmount");
+    r.fire("pagehide");
+    expect(sent).toEqual([]);
+  });
+  it("pagehide 와 언마운트가 겹쳐도 1건", () => {
+    const sent: string[] = [];
+    const r = createSheetAbandonReporter((v) => sent.push(v));
+    r.fire("pagehide");
+    r.fire("unmount");
+    expect(sent).toEqual(["pagehide"]);
+  });
+  it("courseMeta: 제목·날짜에서 도시·일수", () => {
+    expect(courseMeta("도쿄 여행 코스", [{ date: "2026-12-12" }, { date: "2026-12-13" }, { date: "2026-12-14" }, { date: "2026-12-14" }])).toEqual({ courseRegion: "도쿄", courseDays: 3 });
+    expect(courseMeta("내 계획", [])).toEqual({});
+    expect(courseMeta(undefined, undefined)).toEqual({});
+  });
+  it("planCopyProps: course 면 courseRegion/courseDays 포함, region 은 그대로, itinerary 는 제외", () => {
+    expect(planCopyProps("course", "international", { via: "unmount" }, { courseRegion: "도쿄", courseDays: 3 })).toEqual({
+      source: "course", region: "international", courseRegion: "도쿄", courseDays: 3, via: "unmount",
+    });
+    expect(planCopyProps("itinerary", "international", {}, { courseRegion: "도쿄", courseDays: 3 })).toEqual({ source: "itinerary" });
+    expect(planCopyProps("course", "domestic")).toEqual({ source: "course", region: "domestic" });
   });
 });
