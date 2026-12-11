@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { segmentTabClass, segmentTabListClass } from "@/components/ui/gh";
 
 const SEGMENTS = [
   { key: "feed", label: "후기 피드", href: "/feed" },
@@ -20,7 +21,7 @@ export function CommunitySegmentTabs({ current }: { current: "feed" | "community
   const router = useRouter();
 
   return (
-    <div className="mb-4 flex gap-1 rounded-full bg-slate-100 p-1 dark:bg-slate-800" role="tablist" aria-label="후기 피드 · 커뮤니티">
+    <div className={segmentTabListClass} role="tablist" aria-label="후기 피드 · 커뮤니티">
       {SEGMENTS.map((s) => {
         const active = s.key === current;
         return (
@@ -31,11 +32,7 @@ export function CommunitySegmentTabs({ current }: { current: "feed" | "community
             onClick={() => {
               if (!active) router.push(s.href);
             }}
-            className={`flex-1 rounded-full py-1.5 text-[13px] font-semibold transition-colors ${
-              active
-                ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100"
-                : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
-            }`}
+            className={segmentTabClass(active)}
           >
             {s.label}
           </button>

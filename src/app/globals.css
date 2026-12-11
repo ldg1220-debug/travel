@@ -229,6 +229,31 @@
   --sunset-gradient-strong: linear-gradient(112deg, #c94a12 0%, #d2304f 50%, #6a2f9c 100%); /* 세 끝점 모두 흰 글자 대비 4.7:1 이상 */
 }
 
+/* ── 메뉴 공통 토큰(2026-12-11 전체 메뉴 UI 일관성, 이슈 #669) ──
+   색은 새로 만들지 않고 기존 gh-*·--sunset-gradient-strong 을 쓴다. 여기서는 간격·모서리·그림자·컨트롤 높이·포커스 링만 추가. */
+:root {
+  --gh-page-gutter: 1rem;
+  --gh-content-max: 75rem;
+  --gh-control-height: 2.75rem; /* 터치 영역 44px */
+  --gh-radius-control: 0.75rem;
+  --gh-radius-card: 1rem;
+  --gh-radius-panel: 1.5rem;
+  --gh-shadow-card: 0 8px 24px rgb(32 23 48 / 7%);
+  --gh-shadow-popover: 0 16px 40px rgb(32 23 48 / 14%);
+  --gh-focus-ring: 0 0 0 3px rgb(123 59 176 / 35%); /* gh-plum */
+}
+@media (min-width: 768px) {
+  :root { --gh-page-gutter: 1.5rem; }
+}
+
+/* 공통 포커스 링 — 키보드 포커스(:focus-visible)에서만 보인다. */
+@utility gh-focus {
+  &:focus-visible {
+    outline: 2px solid transparent;
+    box-shadow: var(--gh-focus-ring);
+  }
+}
+
 /* Dark theme — driven by the `.dark` class (ThemeToggle), so the toggle fully
    controls it regardless of OS setting. */
 .dark {

@@ -296,7 +296,7 @@ export function AppBar() {
           "커지게" 한다(고정 높이에 padding만 얹으면 아이콘이 눌려 보임).
           웹 브라우저에선 이 값이 항상 0이라 기존 모습 그대로다. */}
       <header
-        className="sticky top-0 z-40 flex min-h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white/95 px-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95"
+        className="sticky top-0 z-40 flex min-h-14 shrink-0 items-center justify-between border-b border-gh-line bg-gh-cream/95 px-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95"
         style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
       >
         <div className="flex min-w-0 items-center gap-1">
@@ -312,10 +312,11 @@ export function AppBar() {
                   key={tab.key}
                   href={tab.href}
                   onClick={(e) => navigateByDocumentIfNeeded(e, tab.href)}
-                  className={`flex h-11 items-center rounded-full px-3.5 text-[13.5px] font-semibold transition-colors ${
+                  aria-current={active ? "page" : undefined}
+                  className={`gh-focus flex h-11 items-center rounded-full px-3.5 text-[13.5px] font-semibold transition-colors ${
                     active
-                      ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
-                      : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                      ? "bg-gh-plum-deep text-white dark:bg-white dark:text-slate-900"
+                      : "text-gh-ink-2 hover:bg-gh-cream-deep dark:text-slate-300 dark:hover:bg-slate-800"
                   }`}
                 >
                   {tab.label}
