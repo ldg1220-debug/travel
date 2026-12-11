@@ -9,3 +9,13 @@ describe("BottomTabBar 비활성 글자색", () => {
     expect(src).not.toMatch(/(?<![:\w-])text-slate-400/);
   });
 });
+
+// 작업지시서 2026-12-11 — 투명 스페이서가 넘친 내용 위의 버튼 터치를 가로채지 않게
+describe("BottomTabBar 스페이서", () => {
+  const src = readFileSync(new URL("./BottomTabBar.tsx", import.meta.url), "utf8");
+  it("aria-hidden 스페이서 div 에 pointer-events-none 이 있다", () => {
+    const m = src.match(/<div\s+aria-hidden\s+className="([^"]*)"/);
+    expect(m).not.toBeNull();
+    expect(m![1]).toContain("pointer-events-none");
+  });
+});

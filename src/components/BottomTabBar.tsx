@@ -64,10 +64,11 @@ export function BottomTabBar() {
   return (
     <>
       {/* 레이아웃 공간 확보용 — 시각적으로 안 보이지만 flex 형제 자리를
-          차지해 <main>을 실제로 줄여준다. */}
+          차지해 <main>을 실제로 줄여준다. 문서 스크롤 시 넘친 내용 위에 놓일 수
+          있으므로 pointer-events-none 필수(2026-12-11, 버튼 터치 가로챔). */}
       <div
         aria-hidden
-        className="shrink-0 overflow-hidden transition-[height] duration-200 ease-out md:hidden"
+        className="pointer-events-none shrink-0 overflow-hidden transition-[height] duration-200 ease-out md:hidden"
         style={{ height: collapsed ? "0px" : "calc(3.5rem + env(safe-area-inset-bottom, 0px))" }}
       />
       <nav
