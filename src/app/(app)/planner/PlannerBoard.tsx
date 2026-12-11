@@ -41,6 +41,7 @@ import {
   Download,
 } from "lucide-react";
 import { CordixIcon } from "@/components/icons/CordixIcon";
+import { planAreaLabel, planCategoryIcon, planCategoryLabel, planPlacePhoto } from "@/lib/planPlaceCard";
 import { AffiliateDisclosureNote } from "@/components/AffiliateDisclosureNote";
 import { bookingProviders, hasAffiliateLink } from "@/lib/affiliates";
 import { PlannerFlightSection } from "@/components/PlannerFlightSection";
@@ -2212,6 +2213,12 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
     if (!visibleDates.includes(next)) setWindowStart(next);
   };
 
+  // 데스크톱 제목 옆 날짜 — 일정이 있으면 그 첫날~마지막 날, 없으면 지금 보이는 날짜 칸(표시만).
+  const headingDates = (() => {
+    const d = [...new Set(items.map((i) => i.date).filter(Boolean))].sort();
+    return d.length > 0 ? d : visibleDates;
+  })();
+
   return (
     <DndContext
       sensors={dndSensors}
@@ -2236,7 +2243,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
           dvh accounting is unreliable). Scrolling the map away with
           everything else means the schedule gets the full viewport once
           you scroll past it, on any browser. */}
-      <div ref={boardRef} onScroll={handleBoardScroll} className="relative flex h-full flex-col overflow-y-auto bg-white font-sans">
+      <div ref={boardRef} onScroll={handleBoardScroll} className="relative flex h-full flex-col overflow-y-auto bg-white font-sans md:bg-gh-cream md:pb-10 dark:bg-slate-950">
         {/* 공유 링크 방문자용 배너 — 작업지시서 2026-09-14 "공유 링크에도
             담아가기" §2/§4: 지금까지 이 화면은 누구 계획인지 전혀 표시하지
             않았고("첫인상"이 그냥 빈 계획판), 받은 사람이 그 계획을 자기
@@ -2256,7 +2263,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
             <button
               onClick={() => handleCopySharedItinerary()}
               disabled={copyingShared}
-              className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-brand-700 px-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-brand-800 disabled:opacity-60"
+              className="flex h-8 shrink-0 items-center gap-1 gh-focus rounded-full bg-[image:var(--sunset-gradient-strong)] px-3 text-[12.5px] font-semibold text-white transition-colors hover:brightness-110 disabled:opacity-60"
             >
               <Download size={13} /> {copyingShared ? "담는 중…" : "내 계획으로 담아가기"}
             </button>
@@ -2272,10 +2279,28 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
             <p className="min-w-0 truncate text-[12.5px] text-slate-700">날짜 미정 계획이에요</p>
             <button
               onClick={() => setDateSheet("assign")}
-              className="h-8 shrink-0 rounded-full bg-slate-900 px-3 text-[12.5px] font-semibold text-white"
+              className="gh-focus h-8 shrink-0 rounded-full bg-gh-plum-deep px-3 text-[12.5px] font-semibold text-white"
             >
               날짜 정하기
             </button>
+          </div>
+        )}
+        {/* 데스크톱 제목(시안 planner.jpg) — 모바일은 상단바가 제목을 보여 주므로 md+ 에서만. 표시만, 로직 없음. */}
+        {!scheduleExpanded && (
+          <div className="hidden items-end justify-between gap-4 px-6 pb-4 pt-6 md:flex">
+            <div className="min-w-0">
+              <h1 className="text-[length:clamp(1.75rem,2.6vw,2.4rem)] font-extrabold leading-tight text-gh-ink dark:text-slate-100">여행 일정 계획</h1>
+              <p className="mt-1.5 flex items-center gap-1.5 truncate text-[15px] text-gh-muted">
+                <CordixIcon name="pin" size={15} className="shrink-0" />
+                {(isViewerMode ? sharedData?.title : planTitle) || "새 여행"}
+                {headingDates.length > 0 && (
+                  <span>
+                    {" "}— {formatDateLabelShort(headingDates[0])}
+                    {headingDates.length > 1 ? ` ~ ${formatDateLabelShort(headingDates[headingDates.length - 1])}` : ""}
+                  </span>
+                )}
+              </p>
+            </div>
           </div>
         )}
         {/* ── MAP AREA — real Google Maps, auto-fit to every visible place ── */}
@@ -2292,7 +2317,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
             personal, drag-resizable height instead (--planner-map-h, set
             below; handle is the strip at the bottom of this container). */}
         <div
-          className={`relative w-full shrink-0 overflow-hidden bg-[#eef2f4] transition-[height] duration-300 ${
+          className={`relative w-full shrink-0 overflow-hidden bg-[#eef2f4] transition-[height] duration-300 md:mx-6 md:w-auto md:rounded-3xl md:border md:border-gh-line md:shadow-[var(--gh-shadow-card)] ${
             mapCollapsed || scheduleExpanded ? "h-14 min-h-14" : "h-[45%] min-h-[260px] md:h-[var(--planner-map-h)] md:min-h-[var(--planner-map-h)]"
           }`}
           style={{ ["--planner-map-h" as string]: `${mapHeight}px` }}
@@ -2422,24 +2447,24 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
         </div>
 
         {/* ── LOWER PANEL — 일정 timeline vs 관심 장소 search+list ── */}
-        <div className="flex flex-col border-t border-slate-200 bg-white">
+        <div className="flex flex-col border-t border-slate-200 bg-white md:mx-6 md:mt-5 md:rounded-3xl md:border md:border-gh-line md:shadow-[var(--gh-shadow-card)] dark:border-slate-800 dark:bg-slate-900">
           {!scheduleExpanded && (
-          <div className="px-4 pt-3">
-            <div className="inline-flex w-full rounded-2xl bg-slate-100 p-1 shadow-inner">
+          <div className="px-4 pt-3 md:px-6 md:pt-2">
+            <div className="inline-flex w-full rounded-2xl bg-gh-cream-deep p-1 md:rounded-none md:border-b md:border-gh-line md:bg-transparent md:p-0 md:shadow-none dark:bg-slate-800 md:dark:bg-transparent">
               {PLANNER_TABS.map((t) => {
                 const active = tab === t.key;
                 return (
                   <button
                     key={t.key}
                     onClick={() => setTab(t.key)}
-                    className={`relative z-10 flex-1 rounded-xl px-3 py-2 text-[13px] font-semibold transition-colors ${
-                      active ? "text-slate-900" : "text-slate-500 hover:text-slate-700"
+                    className={`gh-focus relative z-10 flex-1 rounded-xl px-3 py-2 text-[13px] font-semibold transition-colors md:min-h-12 md:flex-none md:rounded-none md:px-5 md:text-[16px] ${
+                      active ? "text-slate-900 md:font-bold md:text-gh-ink" : "text-slate-500 hover:text-slate-700 md:text-gh-muted"
                     }`}
                   >
                     {active && (
                       <motion.span
                         layoutId="plannerTabPill"
-                        className="absolute inset-0 -z-10 rounded-xl bg-white shadow-sm"
+                        className="absolute inset-0 -z-10 rounded-xl bg-white shadow-sm md:inset-x-2 md:inset-y-auto md:bottom-0 md:h-[3px] md:rounded-full md:bg-[image:var(--sunset-gradient)] md:shadow-none"
                         transition={{ type: "spring", stiffness: 500, damping: 34 }}
                       />
                     )}
@@ -2497,7 +2522,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
                       aria-label={monthViewOpen ? "월간 달력 접기" : "월간 달력 보기"}
                       aria-pressed={monthViewOpen}
                       className={`flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
-                        monthViewOpen ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-500 hover:bg-slate-50"
+                        monthViewOpen ? "border-gh-plum-deep bg-gh-plum-deep text-white" : "border-slate-200 text-slate-500 hover:bg-slate-50"
                       }`}
                     >
                       <CalendarDays size={13} />
@@ -2565,7 +2590,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
                       aria-label={scheduleExpanded ? "축소해서 보기" : "일정만 크게 보기"}
                       aria-pressed={scheduleExpanded}
                       className={`ml-1 flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
-                        scheduleExpanded ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-500 hover:bg-slate-50"
+                        scheduleExpanded ? "border-gh-plum-deep bg-gh-plum-deep text-white" : "border-slate-200 text-slate-500 hover:bg-slate-50"
                       }`}
                     >
                       {scheduleExpanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
@@ -2588,7 +2613,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
                     // "내 계획으로 담아가기"뿐이다.
                     // 내 계획인데 다른 계획이 열려 있는 뷰어 모드는 담아가기 대상이 아니므로 기존처럼 막는다.
                     disabled={copyingShared || (isViewerMode && Boolean(sharedData?.isOwner))}
-                    className="flex items-center gap-1.5 rounded-full border border-slate-200 px-3.5 py-2 text-[13.5px] font-semibold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30"
+                    className="flex items-center gap-1.5 gh-focus rounded-full border-[1.5px] border-[#e2603a] bg-white px-4 py-2 text-[13.5px] font-bold text-[#b8431c] transition-colors hover:bg-[#fff1ea] disabled:cursor-not-allowed disabled:opacity-30 dark:bg-transparent dark:text-orange-300"
                   >
                     <Save size={15} />
                     계획 저장
@@ -2596,7 +2621,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
                   <button
                     onClick={handleCaptureSchedule}
                     disabled={capturing || schedule.length === 0}
-                    className="flex items-center gap-1.5 rounded-full border border-slate-200 px-3.5 py-2 text-[13.5px] font-semibold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30"
+                    className="flex items-center gap-1.5 gh-focus rounded-full border border-gh-line px-3.5 py-2 text-[13.5px] font-semibold text-gh-ink-2 transition-colors hover:bg-gh-cream-deep disabled:cursor-not-allowed disabled:opacity-30"
                   >
                     <ImageDown size={15} />
                     {capturing ? "저장 중…" : "이미지로 저장"}
@@ -2604,7 +2629,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
                   <button
                     onClick={handleShareToKakao}
                     disabled={items.length === 0 || isViewerMode}
-                    className="flex items-center gap-1.5 rounded-full border border-slate-200 px-3.5 py-2 text-[13.5px] font-semibold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30"
+                    className="flex items-center gap-1.5 gh-focus rounded-full border border-gh-line px-3.5 py-2 text-[13.5px] font-semibold text-gh-ink-2 transition-colors hover:bg-gh-cream-deep disabled:cursor-not-allowed disabled:opacity-30"
                   >
                     <CordixIcon name="share" size={15} />
                     카카오톡 공유
@@ -2631,7 +2656,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
                     <button
                       onClick={() => setClearConfirmOpen(true)}
                       disabled={items.length === 0 || isViewerMode}
-                      className="flex items-center gap-1.5 rounded-full border border-slate-200 px-3.5 py-2 text-[13.5px] font-semibold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30"
+                      className="flex items-center gap-1.5 gh-focus rounded-full border border-gh-line px-3.5 py-2 text-[13.5px] font-semibold text-gh-ink-2 transition-colors hover:bg-gh-cream-deep disabled:cursor-not-allowed disabled:opacity-30"
                     >
                       <CordixIcon name="trash" size={15} />
                       비우기
@@ -2640,10 +2665,10 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
                   <button
                     onClick={handleOptimizeRoute}
                     disabled={schedule.length < 3}
-                    className="group relative ml-auto inline-flex items-center gap-1.5 rounded-full p-[1.5px] text-[11px] font-semibold shadow-sm transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:pointer-events-none"
-                    style={{ background: "linear-gradient(120deg,#FF6B6B,#F5A524,#4A90E2)" }}
+                    className="group gh-focus relative ml-auto inline-flex items-center gap-1.5 rounded-full p-[1.5px] text-[13px] font-semibold shadow-sm transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:pointer-events-none"
+                    style={{ background: "var(--sunset-gradient-strong)" }}
                   >
-                    <span className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-slate-800 transition-colors group-hover:bg-transparent group-hover:text-white">
+                    <span className="flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-gh-ink transition-colors group-hover:bg-transparent group-hover:text-white dark:bg-slate-900 dark:text-slate-100">
                       <Sparkles size={12} />
                       동선 최적화
                     </span>
@@ -3634,6 +3659,12 @@ function ScheduledCard({ item, display, order, maxDurationMinutes, minStartMinut
   // lines at all (they'd clip/overlap), so those render name+time+duration
   // together on one truncating line instead — see the `roomy ? … : …` below.
   const roomy = effectiveDuration >= 45;
+  // 시안 planner.jpg — 카드가 넓고(≥150px, 컨테이너 쿼리) 1시간 이상이면 왼쪽에 사진(저장소의 무료 사진이 맞을 때만, Google 호출 없음)
+  // 또는 같은 크기의 분류 아이콘 칸, 이름 아래 "지역 · 분류" 한 줄을 보인다. 좁은 칸(휴대폰 3일 보기)은 기존 모양 그대로.
+  const tall = effectiveDuration >= 60;
+  const photo = tall ? planPlacePhoto({ placeId: display.placeId || item.placeId, name: item.name, originalName: item.originalName }) : null;
+  const categoryLabel = planCategoryLabel(item.category ?? display.category);
+  const metaLine = [planAreaLabel(display.address), categoryLabel].filter(Boolean).join(" · ");
 
   return (
     <motion.div
@@ -3646,18 +3677,34 @@ function ScheduledCard({ item, display, order, maxDurationMinutes, minStartMinut
       animate={{ opacity: isDragging ? 0.3 : 1, scale: 1 }}
       style={{
         transform: transform ? CSS.Translate.toString(transform) : undefined,
-        background: `${display.color}12`,
+        background: `color-mix(in srgb, ${display.color} 5%, white)`,
         border: `1px solid ${display.color}40`,
         touchAction: "none",
         top,
         height,
       }}
-      className="pointer-events-auto absolute inset-x-0.5 z-10 flex cursor-pointer items-center overflow-hidden rounded-lg"
+      className="@container pointer-events-auto absolute inset-x-0.5 z-10 flex cursor-pointer items-center overflow-hidden rounded-lg shadow-[0_1px_3px_rgb(48_37_43/6%)] @[150px]:rounded-xl"
     >
       <span className="self-stretch" style={{ width: 4, background: display.color }} />
       {roomy ? (
-        <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 px-1.5 py-1">
-          <p className="truncate text-[11px] font-semibold leading-tight text-slate-900">{display.name}</p>
+        <div className="flex min-w-0 flex-1 items-center gap-2 px-1.5 py-1 @[150px]:px-2">
+          {tall && (
+            <span
+              className="hidden h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg @[150px]:flex @[220px]:h-14 @[220px]:w-14"
+              style={{ background: `${display.color}1f` }}
+            >
+              {photo ? (
+                // eslint-disable-next-line @next/next/no-img-element -- 저장소 정적 무료 사진(위키미디어), Google 호출 아님
+                <img src={photo.src} alt="" title={`사진: ${photo.credit} · ${photo.license}`} loading="lazy" draggable={false} className="h-full w-full object-cover" />
+              ) : (
+                <PlaceGlyph icon={planCategoryIcon(categoryLabel, display.icon)} size={18} color={display.color} />
+              )}
+            </span>
+          )}
+          <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
+          <p className="truncate text-[11px] font-semibold leading-tight text-slate-900 @[150px]:text-[13px] @[150px]:font-bold">{display.name}</p>
+          {metaLine && <p className="hidden truncate text-[10.5px] leading-tight text-slate-500 @[150px]:block">{metaLine}</p>}
+          {tall && categoryLabel && <p className="truncate text-[9.5px] leading-tight text-slate-500 @[150px]:hidden">{categoryLabel}</p>}
           <div className="flex min-w-0 items-center gap-1">
             <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-md" style={{ background: display.color }}>
               <PlaceGlyph icon={display.icon} size={9} color="white" />
@@ -3683,6 +3730,7 @@ function ScheduledCard({ item, display, order, maxDurationMinutes, minStartMinut
             >
               <X size={9} color="#94a3b8" />
             </button>
+          </div>
           </div>
         </div>
       ) : (

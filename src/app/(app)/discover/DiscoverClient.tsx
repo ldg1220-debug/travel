@@ -707,8 +707,12 @@ export function DiscoverPage() {
 
   return (
     <>
-    <div className="min-h-full bg-slate-50 font-sans text-slate-900">
-      <div className="mx-auto max-w-6xl px-4 pb-24 pt-8 sm:px-6">
+    <div className="min-h-full bg-gh-cream font-sans text-gh-ink">
+      <div className="mx-auto max-w-6xl px-4 pb-28 pt-8 sm:px-6 lg:pt-10">
+        <div className="mb-6">
+          <h1 className="text-[length:clamp(1.75rem,3vw,2.5rem)] font-extrabold leading-tight text-gh-ink">여행지 탐색</h1>
+          <p className="mt-2 text-[15px] text-gh-muted">가고 싶은 곳을 찾고 내 일정에 바로 담아 보세요.</p>
+        </div>
         {/* ── SEARCH + SEGMENTED TOGGLE ── */}
         <section className="mb-8">
           <div className="relative">
@@ -724,7 +728,7 @@ export function DiscoverPage() {
                 if (e.key === "Enter") runSearch();
               }}
               placeholder="어디로 떠나세요?"
-              className="h-14 rounded-2xl border-slate-200 bg-white pl-12 pr-20 text-base shadow-sm shadow-slate-200/60 transition-shadow focus-visible:ring-2 focus-visible:ring-brand-500 sm:pr-24"
+              className="h-14 rounded-2xl border-gh-line bg-white pl-12 pr-20 text-base shadow-[var(--gh-shadow-card)] transition-shadow focus-visible:ring-2 focus-visible:ring-gh-plum sm:h-16 sm:pr-32"
             />
             <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
               {isSearching && (
@@ -740,7 +744,7 @@ export function DiscoverPage() {
                 onClick={() => runSearch()}
                 disabled={!queryInput.trim()}
                 aria-label="검색"
-                className="h-10 rounded-xl bg-brand-700 px-3 text-[13px] font-semibold hover:bg-brand-800 sm:px-4"
+                className="h-10 rounded-xl bg-[image:var(--sunset-gradient-strong)] px-3 text-[14px] font-bold text-white hover:brightness-110 sm:h-12 sm:px-8 sm:text-[15px]"
               >
                 <CordixIcon name="search" size={15} className="sm:hidden" />
                 <span className="hidden sm:inline">검색</span>
@@ -776,17 +780,18 @@ export function DiscoverPage() {
             )}
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-2">
+          <div className="mt-5 flex gap-2">
             {SCOPES.map((s) => {
               const active = scope === s.key;
               return (
                 <button
                   key={s.key}
                   onClick={() => handleScopeChange(s.key)}
-                  className={`flex h-14 items-center justify-center gap-2 rounded-2xl border text-[15px] font-semibold shadow-sm transition-colors ${
+                  aria-pressed={active}
+                  className={`gh-focus flex h-12 flex-1 items-center justify-center gap-2 rounded-full border px-6 text-[15px] font-bold transition-colors sm:flex-none sm:px-8 ${
                     active
-                      ? "border-brand-200 bg-brand-50 text-brand-800"
-                      : "border-slate-200 bg-white text-slate-500 hover:text-slate-700"
+                      ? "border-[#e9a184] bg-[#fde6da] text-[#a8401a] dark:border-orange-400/50 dark:bg-orange-500/15 dark:text-orange-200"
+                      : "border-gh-line bg-white font-semibold text-gh-ink-2 shadow-sm hover:bg-gh-cream-deep"
                   }`}
                 >
                   <span className="text-lg leading-none">{s.flag}</span>
@@ -806,10 +811,10 @@ export function DiscoverPage() {
                   setRegionOpen(false);
                   setRegionPath([]);
                 }}
-                className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
+                className={`gh-focus inline-flex min-h-11 shrink-0 items-center rounded-full border px-5 py-1.5 text-[14px] font-semibold transition-colors ${
                   !seasonCheck && !hotCheck && regionPath.length === 0
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                    ? "border-transparent bg-[image:var(--sunset-gradient-strong)] text-white"
+                    : "border-gh-line bg-white text-gh-ink-2 hover:bg-gh-cream-deep"
                 }`}
               >
                 전체
@@ -818,8 +823,8 @@ export function DiscoverPage() {
               <button
                 onClick={() => setSeasonCheck((v) => !v)}
                 aria-pressed={seasonCheck}
-                className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
-                  seasonCheck ? "border-amber-500 bg-amber-500 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                className={`gh-focus inline-flex min-h-11 shrink-0 items-center rounded-full border px-5 py-1.5 text-[14px] font-semibold transition-colors ${
+                  seasonCheck ? "border-transparent bg-[image:var(--sunset-gradient-strong)] text-white" : "border-gh-line bg-white text-gh-ink-2 hover:bg-gh-cream-deep"
                 }`}
               >
                 {seasonCheck ? (
@@ -832,8 +837,8 @@ export function DiscoverPage() {
               <button
                 onClick={() => setHotCheck((v) => !v)}
                 aria-pressed={hotCheck}
-                className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
-                  hotCheck ? "border-rose-500 bg-rose-500 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                className={`gh-focus inline-flex min-h-11 shrink-0 items-center rounded-full border px-5 py-1.5 text-[14px] font-semibold transition-colors ${
+                  hotCheck ? "border-transparent bg-[image:var(--sunset-gradient-strong)] text-white" : "border-gh-line bg-white text-gh-ink-2 hover:bg-gh-cream-deep"
                 }`}
               >
                 {hotCheck ? (
@@ -847,10 +852,10 @@ export function DiscoverPage() {
               <button
                 onClick={() => setRegionOpen((v) => !v)}
                 aria-pressed={regionOpen || regionPath.length > 0}
-                className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
+                className={`gh-focus inline-flex min-h-11 shrink-0 items-center rounded-full border px-5 py-1.5 text-[14px] font-semibold transition-colors ${
                   regionOpen || regionPath.length > 0
-                    ? "border-brand-700 bg-brand-700 text-white"
-                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                    ? "border-transparent bg-[image:var(--sunset-gradient-strong)] text-white"
+                    : "border-gh-line bg-white text-gh-ink-2 hover:bg-gh-cream-deep"
                 }`}
               >
                 <CordixIcon name="pin" size={12} className="mr-1 inline -mt-0.5" />
@@ -957,14 +962,19 @@ export function DiscoverPage() {
               {/* ✨ AI 추천 동선 — 지역만 고르면 하루 코스를 자동으로 짜주는 코스 만들기로 연결 */}
               <button
                 onClick={() => router.push("/course")}
-                className="flex w-full items-center gap-3 rounded-2xl bg-gradient-to-r from-brand-600 to-brand-pink-600 px-4 py-4 text-left text-white shadow-md transition-opacity hover:opacity-95"
+                className="gh-focus flex w-full items-center gap-4 rounded-3xl bg-[image:var(--sunset-gradient-strong)] px-4 py-4 text-left text-white shadow-[0_10px_28px_rgb(201_74_18/22%)] transition hover:brightness-110 sm:px-6 sm:py-5"
               >
-                <Sparkles size={22} className="shrink-0" />
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#d2304f] shadow-sm sm:h-12 sm:w-12">
+                  <Sparkles size={22} aria-hidden />
+                </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-bold">AI 추천 동선으로 코스 짜기</span>
+                  <span className="block text-[16px] font-bold sm:text-[19px]">AI 추천 동선으로 코스 짜기</span>
                   <span className="block text-[12px] text-white/85">지역만 고르면 관광지·맛집·카페·야경을 하루 코스로 자동 구성해드려요</span>
                 </span>
-                <ChevronRight size={20} className="shrink-0 text-white/80" />
+                <span className="hidden shrink-0 items-center gap-1 rounded-full bg-white px-5 py-2.5 text-[14px] font-bold text-[#c2304f] sm:inline-flex">
+                  코스 만들기 <ChevronRight size={16} aria-hidden />
+                </span>
+                <ChevronRight size={20} className="shrink-0 text-white/80 sm:hidden" aria-hidden />
               </button>
 
               {trendingReal.length > 0 && (
@@ -982,7 +992,7 @@ export function DiscoverPage() {
                     caption={isLiveRegion ? "리뷰가 많은 순서예요" : "트레쥴이 골라둔 추천 장소"}
                     onSeeAll={trendingReal.length > COMPACT_SPOT_COUNT ? () => setExpandedSection("trending") : undefined}
                   />
-                  <div className="-mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">
+                  <div className="-mt-6 grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-4">
                     {trendingCompact.map((spot, i) => (
                       <SpotCard
                         key={spot.id}
@@ -1005,7 +1015,7 @@ export function DiscoverPage() {
                     caption="언제 가도 좋은 스테디셀러 명소"
                     onSeeAll={favoritesReal.length > COMPACT_SPOT_COUNT ? () => setExpandedSection("favorites") : undefined}
                   />
-                  <div className="-mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">
+                  <div className="-mt-6 grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-4">
                     {favoritesCompact.map((spot) => (
                       <SpotCard
                         key={spot.id}
@@ -1031,7 +1041,7 @@ export function DiscoverPage() {
                     }
                     onSeeAll={lodgingSpots.length > COMPACT_SPOT_COUNT ? () => setExpandedSection("lodging") : undefined}
                   />
-                  <div className="-mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">
+                  <div className="-mt-6 grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-4">
                     {lodgingCompact.map((spot, i) => (
                       <SpotCard key={spot.id} spot={spot} rank={i + 1} onAdd={() => handleAddSpot(spot)} onOpenDetail={() => handleOpenDetail(spot)} />
                     ))}
@@ -1212,22 +1222,20 @@ function SectionHeader({
   onSeeAll?: () => void;
 }) {
   return (
-    <div className="flex items-end justify-between">
-      <div>
-        <div className="flex items-center gap-2">
-          <span className={`flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 ${iconClass}`}>
-            <Icon size={17} />
-          </span>
-          <h2 className="text-xl font-bold tracking-tight">{title}</h2>
-        </div>
-        <p className="mt-1 pl-10 text-[13px] text-slate-500">{caption}</p>
+    <div className="flex items-end justify-between gap-3">
+      <div className="min-w-0">
+        <h2 className="flex items-center gap-2 text-[22px] font-extrabold tracking-tight text-gh-ink sm:text-[26px]">
+          <Icon size={20} className={`shrink-0 ${iconClass} sm:hidden`} />
+          {title}
+        </h2>
+        <p className="mt-1 text-[14px] text-gh-muted">{caption}</p>
       </div>
       {onSeeAll && (
         <button
           onClick={onSeeAll}
-          className="flex min-h-11 items-center gap-0.5 text-[13px] font-semibold text-slate-500 transition-colors hover:text-slate-700"
+          className="gh-focus flex min-h-11 shrink-0 items-center gap-0.5 rounded-lg text-[14px] font-semibold text-gh-ink-2 transition-colors hover:text-gh-ink"
         >
-          전체보기 <ChevronRight size={15} />
+          전체 보기 <ChevronRight size={16} />
         </button>
       )}
     </div>
@@ -1612,8 +1620,8 @@ function SearchResults({
                 <button
                   key={c.key}
                   onClick={() => handleCategoryClick(c.key)}
-                  className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
-                    active ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                  className={`gh-focus inline-flex min-h-11 shrink-0 items-center rounded-full border px-5 py-1.5 text-[14px] font-semibold transition-colors ${
+                    active ? "border-slate-900 bg-slate-900 text-white" : "border-gh-line bg-white text-gh-ink-2 hover:bg-gh-cream-deep"
                   }`}
                 >
                   {c.label}
@@ -1831,7 +1839,7 @@ function SearchResults({
 
 function SpotCardSkeleton() {
   return (
-    <div className="animate-pulse overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm">
+    <div className="animate-pulse overflow-hidden rounded-2xl border border-gh-line bg-white shadow-[var(--gh-shadow-card)]">
       <div className="h-28 bg-slate-200" />
       <div className="space-y-2 px-3 pb-3 pt-6">
         <div className="h-3.5 w-3/4 rounded bg-slate-200" />
@@ -1870,12 +1878,12 @@ export function SpotCard({
   return (
     <div
       onClick={onOpenDetail}
-      className="group cursor-pointer overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-200"
+      className="group cursor-pointer rounded-3xl border border-gh-line bg-white p-2 shadow-[var(--gh-shadow-card)] transition-all hover:-translate-y-0.5 hover:shadow-[var(--gh-shadow-popover)] sm:p-2.5 dark:border-slate-800 dark:bg-slate-900"
     >
-      {/* 사진이 없어도 같은 h-28 칸을 그려 한 줄 카드 높이를 맞춘다(이미지 요청 없음, #562). */}
+      {/* 사진이 없어도 같은 높이 칸을 그려 한 줄 카드 높이를 맞춘다(이미지 요청 없음, #562). */}
       <div
         data-testid={hasPhoto ? "spot-photo" : "spot-photo-placeholder"}
-        className={`relative h-28 ${hasPhoto ? "bg-slate-100" : "bg-slate-100/80"}`}
+        className={`relative h-28 overflow-hidden rounded-2xl sm:h-40 ${hasPhoto ? "bg-slate-100" : "bg-gh-cream-deep"}`}
       >
         {hasPhoto && (
           <>
@@ -1901,11 +1909,6 @@ export function SpotCard({
             )}
           </>
         )}
-        <div className="absolute right-2 top-2">
-          <Badge className="border-none bg-white/85 text-[10px] font-semibold text-slate-700 backdrop-blur">
-            {spot.tag}
-          </Badge>
-        </div>
         {rank && (
           <span
             className={`absolute left-2 top-2 flex h-6 w-6 items-center justify-center rounded-lg text-xs font-bold backdrop-blur ${
@@ -1915,13 +1918,16 @@ export function SpotCard({
             {rank}
           </span>
         )}
-        <span className="absolute -bottom-4 left-3 flex h-10 w-10 items-center justify-center rounded-xl border-2 border-white bg-white text-slate-700 shadow-md">
-          <Icon size={18} />
-        </span>
+        {!hasPhoto && (
+          <span className="absolute inset-0 flex items-center justify-center text-gh-muted" aria-hidden>
+            <Icon size={26} />
+          </span>
+        )}
       </div>
-      <div className="px-3 pb-3 pt-6">
-        <p className="truncate text-sm font-bold text-slate-900">{spot.name}</p>
-        <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
+      <div className="px-1.5 pb-1.5 pt-3 sm:px-2">
+        <span className="inline-block max-w-full truncate rounded-full bg-[#fde6da] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#9a3a10] dark:bg-orange-500/15 dark:text-orange-200">{spot.tag}</span>
+        <p className="mt-2 truncate text-[15px] font-bold text-gh-ink sm:text-[17px] dark:text-slate-100">{spot.name}</p>
+        <p className="mt-0.5 flex items-center gap-1 text-[12px] text-gh-muted">
           <CordixIcon name="pin" size={11} /> {spot.region}
         </p>
         <div className="mt-2 flex items-center">
@@ -1938,7 +1944,7 @@ export function SpotCard({
               onAdd();
             }}
             aria-label={`${spot.name} 일정에 추가`}
-            className="ml-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition-colors hover:bg-brand-600 hover:text-white"
+            className="gh-focus ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gh-line text-gh-ink-2 transition-colors hover:bg-gh-cream-deep"
           >
             <Plus size={15} />
           </button>
@@ -1979,7 +1985,7 @@ function LivePlaceCard({
       onClick={onOpenDetail}
       onMouseEnter={() => onHoverChange?.(true)}
       onMouseLeave={() => onHoverChange?.(false)}
-      className="group cursor-pointer overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-200"
+      className="group cursor-pointer overflow-hidden rounded-2xl border border-gh-line bg-white shadow-[var(--gh-shadow-card)] transition-all hover:-translate-y-0.5 hover:shadow-[var(--gh-shadow-popover)]"
     >
       {place.photoName ? (
         <div className="relative flex h-28 items-center justify-center bg-slate-100">
@@ -2098,7 +2104,7 @@ function RouteTemplateCard({ route, onAdd, onPreview }: { route: DiscoverRoute; 
   return (
     <div
       onClick={onPreview}
-      className="group cursor-pointer overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-sm transition-all hover:shadow-xl hover:shadow-slate-200"
+      className="group cursor-pointer overflow-hidden rounded-3xl border border-gh-line bg-white shadow-[var(--gh-shadow-card)] transition-all hover:shadow-[var(--gh-shadow-popover)]"
     >
       <div className={`relative overflow-hidden bg-gradient-to-br ${route.gradient} px-5 py-4`}>
         <div className="absolute inset-0 opacity-20 [background-image:radial-gradient(circle_at_80%_10%,white,transparent_45%)]" />

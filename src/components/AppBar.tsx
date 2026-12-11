@@ -33,7 +33,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/course": "코스 만들기",
   "/scrapbook": "여행 보관함",
   "/saved-places": "관심 장소 보관함",
-  "/feed": "후기 피드",
+  "/feed": "커뮤니티",
   "/community": "커뮤니티",
   "/messages": "메시지",
   "/my": "MY",
@@ -296,36 +296,49 @@ export function AppBar() {
           "커지게" 한다(고정 높이에 padding만 얹으면 아이콘이 눌려 보임).
           웹 브라우저에선 이 값이 항상 0이라 기존 모습 그대로다. */}
       <header
-        className="sticky top-0 z-40 flex min-h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white/95 px-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95"
+        className="sticky top-0 z-40 flex min-h-14 shrink-0 items-center justify-between border-b border-gh-line bg-gh-cream/95 px-3 backdrop-blur md:min-h-16 md:px-6 dark:border-slate-800 dark:bg-slate-900/95"
         style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
       >
-        <div className="flex min-w-0 items-center gap-1">
-          {/* 모바일: 왼쪽 슬롯은 비운다(햄버거 제거, BottomTabBar가 대신함) —
-              센터 타이틀이 시각적으로 가운데 오도록 오른쪽 아이콘 폭만큼
-              스페이서만 둔다. 데스크톱: 인라인 텍스트 메뉴. */}
+        {/* 데스크톱(md+): 시안(docs/design/2026-12-menu-ui) 처럼 왼쪽 로고 · 가운데 메뉴(활성 = 굵은 글자 + 노을 밑줄) · 오른쪽 도구.
+            모바일: 왼쪽은 비우고(BottomTabBar 가 메뉴) 가운데 페이지 제목 — 기존 그대로. */}
+        <div className="flex min-w-0 items-center gap-3">
           <div className="h-11 w-11 md:hidden" aria-hidden />
-          <nav aria-label="주요 메뉴" className="hidden items-center gap-1 md:flex">
-            {navTabs.map((tab) => {
-              const active = tab.isActive(pathname ?? "/");
-              return (
-                <Link
-                  key={tab.key}
-                  href={tab.href}
-                  onClick={(e) => navigateByDocumentIfNeeded(e, tab.href)}
-                  className={`flex h-11 items-center rounded-full px-3.5 text-[13.5px] font-semibold transition-colors ${
-                    active
-                      ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
-                      : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-                  }`}
-                >
-                  {tab.label}
-                </Link>
-              );
-            })}
-          </nav>
+          <Link href="/" aria-label="트레쥴 홈" className="gh-focus hidden shrink-0 items-center rounded-lg transition-opacity hover:opacity-80 md:flex">
+            <ThemedLogo form="wordmark" imgClassName="h-9 w-auto" textClassName="text-[26px]" />
+          </Link>
+          {isPlanner && (
+            <div className="hidden min-w-0 max-w-[14rem] overflow-hidden border-l border-gh-line pl-3 xl:block dark:border-slate-700">
+              <PlannerHeaderText
+                dateLabel={`${planHeaderDateLabel(activeDate, items, viewerContentPlan)}${isShared && viewerModeActive ? " · 공유됨" : ""}`}
+                title={plannerHeaderTitle}
+              />
+            </div>
+          )}
         </div>
 
-        <div className="flex min-w-0 flex-col items-center">
+        <nav aria-label="주요 메뉴" className="absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-1 md:flex" style={{ marginTop: "calc(env(safe-area-inset-top, 0px) / 2)" }}>
+          {navTabs.map((tab) => {
+            const active = tab.isActive(pathname ?? "/");
+            return (
+              <Link
+                key={tab.key}
+                href={tab.href}
+                onClick={(e) => navigateByDocumentIfNeeded(e, tab.href)}
+                aria-current={active ? "page" : undefined}
+                className={`gh-focus relative flex h-11 items-center rounded-lg px-4 text-[15px] transition-colors ${
+                  active
+                    ? "font-bold text-gh-ink dark:text-white"
+                    : "font-medium text-gh-muted hover:text-gh-ink dark:text-slate-400 dark:hover:text-slate-100"
+                }`}
+              >
+                {tab.label}
+                {active && <span aria-hidden className="absolute inset-x-3 bottom-1 h-[3px] rounded-full bg-[image:var(--sunset-gradient)]" />}
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="flex min-w-0 flex-col items-center md:hidden">
           {isPlanner ? (
             <>
               <PlannerHeaderText
@@ -358,7 +371,7 @@ export function AppBar() {
           <button
             onClick={() => setSavedPlansOpen(true)}
             aria-label="저장된 계획"
-            className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="gh-focus flex h-11 w-11 items-center justify-center rounded-full text-gh-ink-2 transition-colors hover:bg-gh-cream-deep dark:text-slate-300 dark:hover:bg-slate-800"
           >
             <CalendarRange size={18} />
           </button>
@@ -366,7 +379,7 @@ export function AppBar() {
             <button
               onClick={handleInvite}
               aria-label="초대하기"
-              className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="gh-focus flex h-11 w-11 items-center justify-center rounded-full text-gh-ink-2 transition-colors hover:bg-gh-cream-deep dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <UserPlus size={18} />
             </button>
