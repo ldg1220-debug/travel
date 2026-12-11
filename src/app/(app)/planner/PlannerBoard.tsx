@@ -96,7 +96,7 @@ import { useBackButtonClose } from "@/lib/useBackButtonClose";
 import { syncPlanToServer } from "@/lib/planSync";
 import { shareToKakao } from "@/lib/kakaoShare";
 import { trackFeatureEvent } from "@/lib/trackFeatureEvent";
-import { resolvePlanCopySource, planCopyProps, viewerBannerKind, viewerSaveButtonAction, COURSE_VIEWER_BANNER_TEXT, type PlanCopySource } from "@/lib/planCopySource";
+import { resolvePlanCopySource, planCopyProps, courseMeta, createSheetAbandonReporter, viewerBannerKind, viewerSaveButtonAction, COURSE_VIEWER_BANNER_TEXT, type PlanCopySource } from "@/lib/planCopySource";
 import { EmptyStateCard } from "@/components/EmptyStateCard";
 import { ShareImageSheet } from "@/components/ShareImageSheet";
 import type { ShareImageData, ShareImageDaySection } from "@/components/ShareImageCapture";
@@ -1061,7 +1061,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
   useEffect(() => {
     if (!sharedData || sharedData.isOwner || sharedData.isContentPlan !== true || coursePlanViewSent.current) return;
     coursePlanViewSent.current = true;
-    trackFeatureEvent("course_plan_view", "course", { region: sharedData.region ?? "", source: "course" });
+    trackFeatureEvent("course_plan_view", "course", { region: sharedData.region ?? "", source: "course", ...courseMeta(sharedData.title, sharedData.placesData) });
   }, [sharedData]);
 
   // "내 계획으로 담아가기" — 공유 링크를 받은 사람이 그 계획을 자기 것으로
@@ -1083,7 +1083,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
   })();
   const COPY_LOGIN_REASON = "이 계획을 담아가려면 로그인해주세요.";
   const copySource = resolvePlanCopySource(sharedData?.isContentPlan);
-  const copyProps = (extra: Record<string, unknown> = {}, source: PlanCopySource = copySource) => planCopyProps(source, sharedData?.region, extra);
+  const copyProps = (extra: Record<string, unknown> = {}, source: PlanCopySource = copySource) => planCopyProps(source, sharedData?.region, extra, courseMeta(sharedData?.title, sharedData?.placesData));
   const runCopyShared = async (token: string, choice: CopyPlanChoice = {}, resumed = false, storedSource?: string | null) => {
     const evSource = resolvePlanCopySource(sharedData?.isContentPlan, storedSource);
     setCopyingShared(true);
@@ -1121,6 +1121,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
   const handleCopyChoice = (choice: CopyPlanChoice) => {
     if (!shareToken) return;
     trackFeatureEvent("plan_copy_choice", "planner", copyProps({ undated: Boolean(choice.undated) }));
+    abandonRef.current?.settle();
     setDateSheet(null);
     if (!session?.user) {
       try {
@@ -1136,15 +1137,14 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
     }
     void runCopyShared(shareToken, choice);
   };
-  // 담아가기 시트가 열린 채 페이지를 떠나면 plan_copy_sheet_abandon 1건(시트 열 때마다 최대 1번).
+  // 담아가기 시트가 열린 채 화면이 사라지면 plan_copy_sheet_abandon 1건(시트 열 때마다 최대 1번).
+  // via: "pagehide"(탭 닫기·숨김) | "unmount"(뒤로 가기 등 앱 안 이동). 선택·닫기로 끝난 시트는 settle 되어 보내지 않는다.
+  const abandonRef = useRef<ReturnType<typeof createSheetAbandonReporter> | null>(null);
   useEffect(() => {
     if (dateSheet !== "copy") return;
-    let sent = false;
-    const send = () => {
-      if (sent) return;
-      sent = true;
-      trackFeatureEvent("plan_copy_sheet_abandon", "planner", copyProps());
-    };
+    const reporter = createSheetAbandonReporter((via) => trackFeatureEvent("plan_copy_sheet_abandon", "planner", copyProps({ via })));
+    abandonRef.current = reporter;
+    const send = () => reporter.fire("pagehide");
     const onHide = () => {
       if (document.visibilityState === "hidden") send();
     };
@@ -1153,6 +1153,9 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
     return () => {
       window.removeEventListener("pagehide", send);
       document.removeEventListener("visibilitychange", onHide);
+      // 선택·닫기는 settle 로 이미 끝났으므로, 여기까지 살아 있으면 화면이 사라진 것(언마운트).
+      reporter.fire("unmount");
+      if (abandonRef.current === reporter) abandonRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- copyProps 는 렌더마다 새로 만들어지는 클로저라 시트 열림 상태만 의존한다.
   }, [dateSheet]);
@@ -3290,6 +3293,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
             onClose={() => {
               // 고르지 않고 닫음(닫기·바깥 탭) — 담아가기 날짜 시트에서만 남긴다(측정만).
               if (dateSheet === "copy") trackFeatureEvent("plan_copy_sheet_dismiss", "planner", copyProps());
+              abandonRef.current?.settle();
               setDateSheet(null);
             }}
             onConfirm={(startDate) => {
