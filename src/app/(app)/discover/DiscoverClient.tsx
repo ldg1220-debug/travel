@@ -74,6 +74,7 @@ import type { Place, PlaceIcon, Region } from "@/lib/types";
 import { bookingProviders, isLodging, hasAffiliateLink } from "@/lib/affiliates";
 import { liveCategoryBucket, type LiveBucketKey } from "@/lib/liveCategoryBucket";
 import { haversineDistanceMeters } from "@/lib/geo";
+import { PageHeading } from "@/components/ui/gh";
 
 // Always client-only — see RoutePreviewMap.tsx / lib/maps/mapResize.ts.
 const RoutePreviewMap = dynamic(() => import("./RoutePreviewMap"), { ssr: false });
@@ -707,8 +708,9 @@ export function DiscoverPage() {
 
   return (
     <>
-    <div className="min-h-full bg-slate-50 font-sans text-slate-900">
+    <div className="min-h-full bg-gh-cream font-sans text-gh-ink">
       <div className="mx-auto max-w-6xl px-4 pb-24 pt-8 sm:px-6">
+        <PageHeading title="탐색" description="가고 싶은 곳을 찾고 내 일정에 바로 담아 보세요." />
         {/* ── SEARCH + SEGMENTED TOGGLE ── */}
         <section className="mb-8">
           <div className="relative">
@@ -724,7 +726,7 @@ export function DiscoverPage() {
                 if (e.key === "Enter") runSearch();
               }}
               placeholder="어디로 떠나세요?"
-              className="h-14 rounded-2xl border-slate-200 bg-white pl-12 pr-20 text-base shadow-sm shadow-slate-200/60 transition-shadow focus-visible:ring-2 focus-visible:ring-brand-500 sm:pr-24"
+              className="h-14 rounded-2xl border-gh-line bg-white pl-12 pr-20 text-base shadow-[var(--gh-shadow-card)] transition-shadow focus-visible:ring-2 focus-visible:ring-gh-plum sm:pr-24"
             />
             <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
               {isSearching && (
@@ -783,10 +785,11 @@ export function DiscoverPage() {
                 <button
                   key={s.key}
                   onClick={() => handleScopeChange(s.key)}
-                  className={`flex h-14 items-center justify-center gap-2 rounded-2xl border text-[15px] font-semibold shadow-sm transition-colors ${
+                  aria-pressed={active}
+                  className={`gh-focus flex h-14 items-center justify-center gap-2 rounded-2xl border text-[15px] font-semibold shadow-sm transition-colors ${
                     active
-                      ? "border-brand-200 bg-brand-50 text-brand-800"
-                      : "border-slate-200 bg-white text-slate-500 hover:text-slate-700"
+                      ? "border-gh-plum-deep bg-gh-plum-deep text-white"
+                      : "border-gh-line bg-white text-gh-ink-2 hover:bg-gh-cream-deep"
                   }`}
                 >
                   <span className="text-lg leading-none">{s.flag}</span>
@@ -806,10 +809,10 @@ export function DiscoverPage() {
                   setRegionOpen(false);
                   setRegionPath([]);
                 }}
-                className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
+                className={`gh-focus inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
                   !seasonCheck && !hotCheck && regionPath.length === 0
                     ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                    : "border-gh-line bg-white text-gh-ink-2 hover:bg-gh-cream-deep"
                 }`}
               >
                 전체
@@ -818,8 +821,8 @@ export function DiscoverPage() {
               <button
                 onClick={() => setSeasonCheck((v) => !v)}
                 aria-pressed={seasonCheck}
-                className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
-                  seasonCheck ? "border-amber-500 bg-amber-500 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                className={`gh-focus inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
+                  seasonCheck ? "border-amber-500 bg-amber-500 text-white" : "border-gh-line bg-white text-gh-ink-2 hover:bg-gh-cream-deep"
                 }`}
               >
                 {seasonCheck ? (
@@ -832,8 +835,8 @@ export function DiscoverPage() {
               <button
                 onClick={() => setHotCheck((v) => !v)}
                 aria-pressed={hotCheck}
-                className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
-                  hotCheck ? "border-rose-500 bg-rose-500 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                className={`gh-focus inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
+                  hotCheck ? "border-rose-500 bg-rose-500 text-white" : "border-gh-line bg-white text-gh-ink-2 hover:bg-gh-cream-deep"
                 }`}
               >
                 {hotCheck ? (
@@ -847,10 +850,10 @@ export function DiscoverPage() {
               <button
                 onClick={() => setRegionOpen((v) => !v)}
                 aria-pressed={regionOpen || regionPath.length > 0}
-                className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
+                className={`gh-focus inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
                   regionOpen || regionPath.length > 0
                     ? "border-brand-700 bg-brand-700 text-white"
-                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                    : "border-gh-line bg-white text-gh-ink-2 hover:bg-gh-cream-deep"
                 }`}
               >
                 <CordixIcon name="pin" size={12} className="mr-1 inline -mt-0.5" />
@@ -1612,8 +1615,8 @@ function SearchResults({
                 <button
                   key={c.key}
                   onClick={() => handleCategoryClick(c.key)}
-                  className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
-                    active ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                  className={`gh-focus inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
+                    active ? "border-slate-900 bg-slate-900 text-white" : "border-gh-line bg-white text-gh-ink-2 hover:bg-gh-cream-deep"
                   }`}
                 >
                   {c.label}
@@ -1831,7 +1834,7 @@ function SearchResults({
 
 function SpotCardSkeleton() {
   return (
-    <div className="animate-pulse overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm">
+    <div className="animate-pulse overflow-hidden rounded-2xl border border-gh-line bg-white shadow-[var(--gh-shadow-card)]">
       <div className="h-28 bg-slate-200" />
       <div className="space-y-2 px-3 pb-3 pt-6">
         <div className="h-3.5 w-3/4 rounded bg-slate-200" />
@@ -1870,7 +1873,7 @@ export function SpotCard({
   return (
     <div
       onClick={onOpenDetail}
-      className="group cursor-pointer overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-200"
+      className="group cursor-pointer overflow-hidden rounded-2xl border border-gh-line bg-white shadow-[var(--gh-shadow-card)] transition-all hover:-translate-y-0.5 hover:shadow-[var(--gh-shadow-popover)]"
     >
       {/* 사진이 없어도 같은 h-28 칸을 그려 한 줄 카드 높이를 맞춘다(이미지 요청 없음, #562). */}
       <div
@@ -1979,7 +1982,7 @@ function LivePlaceCard({
       onClick={onOpenDetail}
       onMouseEnter={() => onHoverChange?.(true)}
       onMouseLeave={() => onHoverChange?.(false)}
-      className="group cursor-pointer overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-200"
+      className="group cursor-pointer overflow-hidden rounded-2xl border border-gh-line bg-white shadow-[var(--gh-shadow-card)] transition-all hover:-translate-y-0.5 hover:shadow-[var(--gh-shadow-popover)]"
     >
       {place.photoName ? (
         <div className="relative flex h-28 items-center justify-center bg-slate-100">
@@ -2098,7 +2101,7 @@ function RouteTemplateCard({ route, onAdd, onPreview }: { route: DiscoverRoute; 
   return (
     <div
       onClick={onPreview}
-      className="group cursor-pointer overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-sm transition-all hover:shadow-xl hover:shadow-slate-200"
+      className="group cursor-pointer overflow-hidden rounded-3xl border border-gh-line bg-white shadow-[var(--gh-shadow-card)] transition-all hover:shadow-[var(--gh-shadow-popover)]"
     >
       <div className={`relative overflow-hidden bg-gradient-to-br ${route.gradient} px-5 py-4`}>
         <div className="absolute inset-0 opacity-20 [background-image:radial-gradient(circle_at_80%_10%,white,transparent_45%)]" />
