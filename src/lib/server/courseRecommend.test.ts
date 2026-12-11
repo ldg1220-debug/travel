@@ -735,6 +735,21 @@ describe("isTransitFacility — 페리 선착장은 제외하지 않는다 (작�
 });
 
 describe("isKoreanRestaurant — 해외 코스 한식당 상한 판정용 (작업지시서 2026-09-29 '#276 검증' §4)", () => {
+  it("korean_barbecue_restaurant 분류 + 중국어 한식 표기를 한식당으로 판정 (2026-12-11 홍콩·타이베이 실측)", () => {
+    expect(isKoreanRestaurant(place({ category: "korean_barbecue_restaurant", name: "Gamtai 金太 깜타이 （韓式風川烤鰻魚專門店）" }))).toBe(true);
+    expect(isKoreanRestaurant(place({ category: "korean_barbecue_restaurant", name: "성수동석갈비 聖水洞韓式豬排 seongsudong stone grilled" }))).toBe(true);
+    expect(isKoreanRestaurant(place({ category: "korean_barbecue_restaurant", name: "Some Grill" }))).toBe(true);
+    expect(isKoreanRestaurant(place({ category: "restaurant", name: "韩式烤肉" }))).toBe(true);
+    expect(isKoreanRestaurant(place({ category: "restaurant", name: "韓國料理" }))).toBe(true);
+  });
+
+  it("현지 음식점·일본 야키니쿠는 기존 판정 유지", () => {
+    expect(isKoreanRestaurant(place({ category: "dim_sum_restaurant", name: "팀호완" }))).toBe(false);
+    expect(isKoreanRestaurant(place({ category: "chinese_noodle_restaurant", name: "호흥키" }))).toBe(false);
+    expect(isKoreanRestaurant(place({ category: "taiwanese_restaurant", name: "딘타이펑 101점" }))).toBe(false);
+    expect(isKoreanRestaurant(place({ category: "yakiniku_restaurant", name: "불고기얏짱 칸다점" }))).toBe(false);
+  });
+
   it("flags a place by Google primaryType korean_restaurant", () => {
     expect(isKoreanRestaurant(place({ category: "korean_restaurant", name: "88식당 88 korean restaurant" }))).toBe(true);
   });

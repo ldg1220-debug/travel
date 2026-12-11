@@ -1246,15 +1246,15 @@ export function isTransitFacility(p: Place): boolean {
 // category 가 치킨/바비큐 등 식당 계열 구체 유형이어도 이름에 한글이 있으면 한식으로 본다("용궁리 김치마을"). 판단 기준:
 // 한식집이 흔히 갖는 구체 유형(KOREAN_LIKE_TYPES)만 허용하고, seafood_restaurant 등 그 밖의 구체 요리 유형은
 // 기존대로 제외한다 — ko 응답이 현지 식당을 한글 음역으로 돌려주는 경우의 오판을 막기 위해서.
-const KOREAN_NAME_PATTERN = /korean|korea\b|k-?bbq|한식|한국|한인|코리안|김치|韓国/i;
-const KOREAN_LIKE_TYPES: ReadonlySet<string> = new Set(["restaurant", "food", "chicken_restaurant", "barbecue_restaurant", "korean_barbecue"]);
+const KOREAN_NAME_PATTERN = /korean|korea\b|k-?bbq|한식|한국|한인|코리안|김치|韓国|韓式|韓國|韩式|韩国/i;
+const KOREAN_LIKE_TYPES: ReadonlySet<string> = new Set(["restaurant", "food", "chicken_restaurant", "barbecue_restaurant", "korean_barbecue", "korean_barbecue_restaurant"]);
 const HANGUL_PATTERN = /[가-힣]/;
 // 2026-12-08 — 한식 메뉴 단어(갈비·삼겹·불고기 등). 분류가 한글 라벨("음식점")이어도 한글 이름에 이 단어가 있으면 한식당. 현지 음역(팀호완·매텀팟타이·분보남보)에는 없는 단어만 넣는다.
 const KOREAN_MENU_PATTERN = /갈비|삼겹|불고기|곱창|막창|족발|보쌈|냉면|국밥|찜닭|닭갈비|순대|감자탕|설렁탕|칼국수|막걸리|포차|숯불구이|고기집|돼지고기구이/;
 const GENERIC_FOOD_LABELS: ReadonlySet<string> = new Set(["음식점", "식당", "기타", ""]);
 export function isKoreanRestaurant(p: Place): boolean {
   const category = p.category?.toLowerCase() ?? "";
-  if (category === "korean_restaurant" || KOREAN_NAME_PATTERN.test(p.name)) return true;
+  if (category === "korean_restaurant" || category === "korean_barbecue_restaurant" || KOREAN_NAME_PATTERN.test(p.name)) return true;
   if (KOREAN_MENU_PATTERN.test(p.name) && (KOREAN_LIKE_TYPES.has(category) || GENERIC_FOOD_LABELS.has(category))) return true;
   return HANGUL_PATTERN.test(p.name) && KOREAN_LIKE_TYPES.has(category);
 }
