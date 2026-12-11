@@ -2256,7 +2256,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
             <button
               onClick={() => handleCopySharedItinerary()}
               disabled={copyingShared}
-              className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-brand-700 px-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-brand-800 disabled:opacity-60"
+              className="flex h-8 shrink-0 items-center gap-1 gh-focus rounded-full bg-[image:var(--sunset-gradient-strong)] px-3 text-[12.5px] font-semibold text-white transition-colors hover:brightness-110 disabled:opacity-60"
             >
               <Download size={13} /> {copyingShared ? "담는 중…" : "내 계획으로 담아가기"}
             </button>
@@ -2272,7 +2272,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
             <p className="min-w-0 truncate text-[12.5px] text-slate-700">날짜 미정 계획이에요</p>
             <button
               onClick={() => setDateSheet("assign")}
-              className="h-8 shrink-0 rounded-full bg-slate-900 px-3 text-[12.5px] font-semibold text-white"
+              className="gh-focus h-8 shrink-0 rounded-full bg-gh-plum-deep px-3 text-[12.5px] font-semibold text-white"
             >
               날짜 정하기
             </button>
@@ -2497,7 +2497,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
                       aria-label={monthViewOpen ? "월간 달력 접기" : "월간 달력 보기"}
                       aria-pressed={monthViewOpen}
                       className={`flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
-                        monthViewOpen ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-500 hover:bg-slate-50"
+                        monthViewOpen ? "border-gh-plum-deep bg-gh-plum-deep text-white" : "border-slate-200 text-slate-500 hover:bg-slate-50"
                       }`}
                     >
                       <CalendarDays size={13} />
@@ -2565,7 +2565,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
                       aria-label={scheduleExpanded ? "축소해서 보기" : "일정만 크게 보기"}
                       aria-pressed={scheduleExpanded}
                       className={`ml-1 flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
-                        scheduleExpanded ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-500 hover:bg-slate-50"
+                        scheduleExpanded ? "border-gh-plum-deep bg-gh-plum-deep text-white" : "border-slate-200 text-slate-500 hover:bg-slate-50"
                       }`}
                     >
                       {scheduleExpanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
@@ -2588,7 +2588,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
                     // "내 계획으로 담아가기"뿐이다.
                     // 내 계획인데 다른 계획이 열려 있는 뷰어 모드는 담아가기 대상이 아니므로 기존처럼 막는다.
                     disabled={copyingShared || (isViewerMode && Boolean(sharedData?.isOwner))}
-                    className="flex items-center gap-1.5 rounded-full border border-slate-200 px-3.5 py-2 text-[13.5px] font-semibold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30"
+                    className="flex items-center gap-1.5 gh-focus rounded-full border border-gh-line px-3.5 py-2 text-[13.5px] font-semibold text-gh-ink-2 transition-colors hover:bg-gh-cream-deep disabled:cursor-not-allowed disabled:opacity-30"
                   >
                     <Save size={15} />
                     계획 저장
@@ -2596,7 +2596,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
                   <button
                     onClick={handleCaptureSchedule}
                     disabled={capturing || schedule.length === 0}
-                    className="flex items-center gap-1.5 rounded-full border border-slate-200 px-3.5 py-2 text-[13.5px] font-semibold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30"
+                    className="flex items-center gap-1.5 gh-focus rounded-full border border-gh-line px-3.5 py-2 text-[13.5px] font-semibold text-gh-ink-2 transition-colors hover:bg-gh-cream-deep disabled:cursor-not-allowed disabled:opacity-30"
                   >
                     <ImageDown size={15} />
                     {capturing ? "저장 중…" : "이미지로 저장"}
@@ -2604,7 +2604,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
                   <button
                     onClick={handleShareToKakao}
                     disabled={items.length === 0 || isViewerMode}
-                    className="flex items-center gap-1.5 rounded-full border border-slate-200 px-3.5 py-2 text-[13.5px] font-semibold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30"
+                    className="flex items-center gap-1.5 gh-focus rounded-full border border-gh-line px-3.5 py-2 text-[13.5px] font-semibold text-gh-ink-2 transition-colors hover:bg-gh-cream-deep disabled:cursor-not-allowed disabled:opacity-30"
                   >
                     <CordixIcon name="share" size={15} />
                     카카오톡 공유
@@ -2631,7 +2631,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
                     <button
                       onClick={() => setClearConfirmOpen(true)}
                       disabled={items.length === 0 || isViewerMode}
-                      className="flex items-center gap-1.5 rounded-full border border-slate-200 px-3.5 py-2 text-[13.5px] font-semibold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30"
+                      className="flex items-center gap-1.5 gh-focus rounded-full border border-gh-line px-3.5 py-2 text-[13.5px] font-semibold text-gh-ink-2 transition-colors hover:bg-gh-cream-deep disabled:cursor-not-allowed disabled:opacity-30"
                     >
                       <CordixIcon name="trash" size={15} />
                       비우기

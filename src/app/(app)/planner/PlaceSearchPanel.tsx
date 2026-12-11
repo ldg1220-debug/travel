@@ -88,7 +88,7 @@ export function PlaceSearchPanel({ region, onRegionChange, onSelect }: PlaceSear
         ))}
       </div>
 
-      <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+      <div className="flex items-center gap-2 rounded-xl border border-gh-line bg-gh-cream px-3 py-2 focus-within:border-gh-plum focus-within:shadow-[var(--gh-focus-ring)]">
         <Search size={14} className="shrink-0 text-slate-500" />
         <input
           value={query}
