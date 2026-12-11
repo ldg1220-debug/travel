@@ -41,6 +41,7 @@ import {
   Download,
 } from "lucide-react";
 import { CordixIcon } from "@/components/icons/CordixIcon";
+import { planAreaLabel, planCategoryIcon, planCategoryLabel, planPlacePhoto } from "@/lib/planPlaceCard";
 import { AffiliateDisclosureNote } from "@/components/AffiliateDisclosureNote";
 import { bookingProviders, hasAffiliateLink } from "@/lib/affiliates";
 import { PlannerFlightSection } from "@/components/PlannerFlightSection";
@@ -3658,6 +3659,12 @@ function ScheduledCard({ item, display, order, maxDurationMinutes, minStartMinut
   // lines at all (they'd clip/overlap), so those render name+time+duration
   // together on one truncating line instead — see the `roomy ? … : …` below.
   const roomy = effectiveDuration >= 45;
+  // 시안 planner.jpg — 카드가 넓고(≥150px, 컨테이너 쿼리) 1시간 이상이면 왼쪽에 사진(저장소의 무료 사진이 맞을 때만, Google 호출 없음)
+  // 또는 같은 크기의 분류 아이콘 칸, 이름 아래 "지역 · 분류" 한 줄을 보인다. 좁은 칸(휴대폰 3일 보기)은 기존 모양 그대로.
+  const tall = effectiveDuration >= 60;
+  const photo = tall ? planPlacePhoto({ placeId: display.placeId || item.placeId, name: item.name, originalName: item.originalName }) : null;
+  const categoryLabel = planCategoryLabel(item.category ?? display.category);
+  const metaLine = [planAreaLabel(display.address), categoryLabel].filter(Boolean).join(" · ");
 
   return (
     <motion.div
@@ -3670,18 +3677,34 @@ function ScheduledCard({ item, display, order, maxDurationMinutes, minStartMinut
       animate={{ opacity: isDragging ? 0.3 : 1, scale: 1 }}
       style={{
         transform: transform ? CSS.Translate.toString(transform) : undefined,
-        background: `${display.color}12`,
+        background: `color-mix(in srgb, ${display.color} 5%, white)`,
         border: `1px solid ${display.color}40`,
         touchAction: "none",
         top,
         height,
       }}
-      className="pointer-events-auto absolute inset-x-0.5 z-10 flex cursor-pointer items-center overflow-hidden rounded-lg"
+      className="@container pointer-events-auto absolute inset-x-0.5 z-10 flex cursor-pointer items-center overflow-hidden rounded-lg shadow-[0_1px_3px_rgb(48_37_43/6%)] @[150px]:rounded-xl"
     >
       <span className="self-stretch" style={{ width: 4, background: display.color }} />
       {roomy ? (
-        <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 px-1.5 py-1">
-          <p className="truncate text-[11px] font-semibold leading-tight text-slate-900">{display.name}</p>
+        <div className="flex min-w-0 flex-1 items-center gap-2 px-1.5 py-1 @[150px]:px-2">
+          {tall && (
+            <span
+              className="hidden h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg @[150px]:flex @[220px]:h-14 @[220px]:w-14"
+              style={{ background: `${display.color}1f` }}
+            >
+              {photo ? (
+                // eslint-disable-next-line @next/next/no-img-element -- 저장소 정적 무료 사진(위키미디어), Google 호출 아님
+                <img src={photo.src} alt="" title={`사진: ${photo.credit} · ${photo.license}`} loading="lazy" draggable={false} className="h-full w-full object-cover" />
+              ) : (
+                <PlaceGlyph icon={planCategoryIcon(categoryLabel, display.icon)} size={18} color={display.color} />
+              )}
+            </span>
+          )}
+          <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
+          <p className="truncate text-[11px] font-semibold leading-tight text-slate-900 @[150px]:text-[13px] @[150px]:font-bold">{display.name}</p>
+          {metaLine && <p className="hidden truncate text-[10.5px] leading-tight text-slate-500 @[150px]:block">{metaLine}</p>}
+          {tall && categoryLabel && <p className="truncate text-[9.5px] leading-tight text-slate-500 @[150px]:hidden">{categoryLabel}</p>}
           <div className="flex min-w-0 items-center gap-1">
             <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-md" style={{ background: display.color }}>
               <PlaceGlyph icon={display.icon} size={9} color="white" />
@@ -3707,6 +3730,7 @@ function ScheduledCard({ item, display, order, maxDurationMinutes, minStartMinut
             >
               <X size={9} color="#94a3b8" />
             </button>
+          </div>
           </div>
         </div>
       ) : (
