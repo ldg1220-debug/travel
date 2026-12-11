@@ -62,15 +62,14 @@ export function FilterChip({
       type="button"
       aria-pressed={selected}
       className={cn(
-        "gh-focus inline-flex h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3.5 text-[13px] font-semibold transition-colors",
+        "gh-focus inline-flex h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-4 text-[14px] transition-colors",
         selected
-          ? "border-gh-plum-deep bg-gh-plum-deep text-white"
-          : "border-gh-line bg-white text-gh-ink-2 hover:bg-gh-cream-deep dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300",
+          ? "border-[#f3cdb9] bg-[#fde6da] font-bold text-gh-ink dark:border-orange-400/40 dark:bg-orange-500/20 dark:text-orange-100"
+          : "border-gh-line bg-white font-medium text-gh-ink-2 hover:bg-gh-cream-deep dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300",
         className,
       )}
       {...props}
     >
-      {selected && <span aria-hidden>✓</span>}
       {children}
     </button>
   );
@@ -92,10 +91,10 @@ export function GhCard({ className, ...props }: ComponentProps<"div">) {
 /** 세그먼트 탭 클래스 — 활성은 색 + 하단 밑줄 대신 채움(색 외 표시: aria-selected). */
 export function segmentTabClass(active: boolean): string {
   return cn(
-    "gh-focus flex-1 rounded-full px-3 py-2 text-[13px] font-semibold transition-colors min-h-10",
+    "gh-focus min-h-10 flex-1 rounded-full px-5 py-2 text-[14px] transition-colors sm:flex-none sm:px-7",
     active
-      ? "bg-white text-gh-plum-deep shadow-sm ring-1 ring-gh-line dark:bg-slate-900 dark:text-slate-100"
-      : "text-gh-muted hover:text-gh-ink dark:text-slate-400 dark:hover:text-slate-200",
+      ? "bg-gh-cream-deep font-bold text-gh-ink shadow-[0_2px_8px_rgb(48_37_43/8%)] dark:bg-slate-700 dark:text-slate-100"
+      : "font-medium text-gh-muted hover:text-gh-ink dark:text-slate-400 dark:hover:text-slate-200",
   );
 }
-export const segmentTabListClass = "mb-4 flex gap-1 rounded-full bg-gh-cream-deep p-1 dark:bg-slate-800";
+export const segmentTabListClass = "mb-5 flex gap-1 rounded-full border border-gh-line bg-white p-1 sm:inline-flex dark:border-slate-700 dark:bg-slate-800";

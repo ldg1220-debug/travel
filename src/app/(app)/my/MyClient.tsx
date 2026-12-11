@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
-import { LogOut, ChevronRight } from "lucide-react";
+import { LogOut, ChevronRight, MessageCircle, UserRound, CircleUserRound, Bookmark, Plane } from "lucide-react";
 import { CordixIcon, type CordixIconName } from "@/components/icons/CordixIcon";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { LoginModal } from "@/components/LoginModal";
@@ -15,6 +15,23 @@ import { ROOT_ADMIN_EMAIL } from "@/lib/server/rootAdmin";
 import { formatDateLabel } from "@/lib/timeline";
 import { useItineraryStore } from "@/store/itineraryStore";
 import { clearRecentSearchesStorage } from "@/lib/useRecentSearches";
+
+/** MY 제목 — 시안처럼 굵은 제목 아래 노을색 밑줄. */
+function MyHeading() {
+  return (
+    <div className="mb-6">
+      <h1 className="text-[length:clamp(1.75rem,3vw,2.5rem)] font-extrabold leading-tight text-gh-ink dark:text-slate-100">MY</h1>
+      <span aria-hidden className="mt-1 block h-1 w-14 rounded-full bg-[image:var(--sunset-gradient)]" />
+    </div>
+  );
+}
+
+/** 비로그인 MY — 로그인하면 쓸 수 있는 것(설명 문구만). */
+const MY_GUEST_FEATURES = [
+  { Icon: CircleUserRound, title: "프로필", body: "로그인하시면 프로필을 설정할 수 있어요." },
+  { Icon: Bookmark, title: "저장한 여행", body: "로그인하시면 저장한 여행을 모아볼 수 있어요." },
+  { Icon: Plane, title: "여행 기록", body: "로그인하시면 여행 기록을 남길 수 있어요." },
+] as const;
 
 /** 메뉴 한 줄 — href가 있으면 Link, 없으면 버튼(onClick). 오른쪽은 항상 화살표(또는 커스텀 slot, 다크모드 토글용). */
 function MenuRow({
@@ -36,7 +53,7 @@ function MenuRow({
 }) {
   const content = (
     <>
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gh-cream-deep text-gh-ink-2 dark:bg-slate-800 dark:text-slate-200">
         <CordixIcon name={icon} size={17} />
       </span>
       <span className="min-w-0 flex-1 text-left">
@@ -47,7 +64,7 @@ function MenuRow({
     </>
   );
   const className =
-    "flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-slate-100 disabled:opacity-50 disabled:hover:bg-transparent dark:hover:bg-slate-800";
+    "gh-focus flex min-h-11 w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-gh-cream disabled:opacity-50 disabled:hover:bg-transparent dark:hover:bg-slate-800";
   if (href) {
     return (
       <Link href={href} className={className}>
@@ -64,7 +81,7 @@ function MenuRow({
 
 function Section({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
-    <div className="mb-4 rounded-3xl border border-gh-line bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900">
+    <div className="mb-4 rounded-3xl border border-gh-line bg-white p-2 shadow-[var(--gh-shadow-card)] dark:border-slate-800 dark:bg-slate-900">
       {title && <p className="px-3 pb-1 pt-2 text-[11.5px] font-bold uppercase tracking-wide text-slate-500">{title}</p>}
       <div className="space-y-0.5">{children}</div>
     </div>
@@ -136,21 +153,39 @@ export default function MyClient() {
   if (status !== "loading" && !loggedIn) {
     return (
       <div className="min-h-full bg-gh-cream font-sans text-gh-ink dark:bg-slate-950 dark:text-slate-100">
-        <div className="mx-auto max-w-lg px-4 pb-24 pt-8 sm:px-6">
-          <h1 className="mb-6 text-[length:clamp(1.5rem,2vw,2rem)] font-bold leading-tight text-gh-ink">MY</h1>
-          <div className="flex flex-col items-center justify-center rounded-3xl border border-gh-line bg-white py-20 shadow-[var(--gh-shadow-card)] text-center dark:border-slate-800 dark:bg-slate-900/40">
-            <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500 dark:bg-slate-800">
-              <CordixIcon name="user" size={24} />
-            </span>
-            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">로그인이 필요해요</p>
-            <p className="mt-1 text-[13px] text-slate-500">프로필, 메시지, 저장한 여행을 보려면 로그인해주세요.</p>
-            <button
-              onClick={() => setLoginOpen(true)}
-              className="gh-focus mt-5 min-h-11 rounded-full bg-[image:var(--sunset-gradient-strong)] px-6 text-[14px] font-semibold text-white hover:brightness-110"
-            >
-              로그인하기
-            </button>
-          </div>
+        <div className="mx-auto max-w-5xl px-4 pb-28 pt-8 sm:px-6 lg:pt-10">
+          <MyHeading />
+          {/* 시안 my.jpg — 넓은 중앙 로그인 안내 패널 + 로그인하면 쓸 수 있는 것 3칸(설명만, 가짜 값 없음). */}
+          <section className="rounded-[1.75rem] border border-gh-line bg-white/90 px-5 pb-5 pt-10 shadow-[var(--gh-shadow-card)] sm:px-8 sm:pt-14 dark:border-slate-800 dark:bg-slate-900/60">
+            <div className="flex flex-col items-center text-center">
+              <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[#ffe8dc] text-[#c94a12] sm:h-24 sm:w-24 dark:bg-slate-800 dark:text-orange-300">
+                <UserRound size={38} strokeWidth={1.6} aria-hidden />
+              </span>
+              <h2 className="mt-5 text-[1.6rem] font-bold leading-tight text-gh-ink sm:text-[2rem] dark:text-slate-100">로그인이 필요해요</h2>
+              <p className="mt-3 max-w-sm text-[15px] leading-relaxed text-gh-muted dark:text-slate-400">
+                프로필, 메시지, 저장한 여행을 보려면
+                <br />
+                로그인해 주세요.
+              </p>
+              <button
+                onClick={() => setLoginOpen(true)}
+                className="gh-focus mt-7 inline-flex min-h-[3.25rem] w-full max-w-xs items-center justify-center rounded-full bg-[image:var(--sunset-gradient-strong)] px-8 text-[16px] font-bold text-white shadow-[0_10px_24px_rgb(201_74_18/22%)] hover:brightness-110"
+              >
+                로그인하기
+              </button>
+            </div>
+            <ul className="mt-10 grid gap-3 rounded-3xl bg-gh-cream/70 p-3 sm:grid-cols-3 sm:gap-4 sm:p-4 dark:bg-slate-900">
+              {MY_GUEST_FEATURES.map(({ Icon, title, body }) => (
+                <li key={title} className="flex items-center gap-4 rounded-2xl bg-white px-4 py-4 sm:flex-col sm:px-5 sm:py-7 sm:text-center dark:bg-slate-800/60">
+                  <Icon size={30} strokeWidth={1.6} className="shrink-0 text-gh-ink dark:text-slate-200" aria-hidden />
+                  <div>
+                    <p className="text-[16px] font-bold text-gh-ink sm:text-[17px] dark:text-slate-100">{title}</p>
+                    <p className="mt-1 text-[13px] leading-relaxed text-gh-muted dark:text-slate-400">{body}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
         {loginOpen && <LoginModal onClose={() => setLoginOpen(false)} />}
       </div>
@@ -159,12 +194,12 @@ export default function MyClient() {
 
   return (
     <div className="min-h-full bg-gh-cream font-sans text-gh-ink dark:bg-slate-950 dark:text-slate-100">
-      <div className="mx-auto max-w-lg px-4 pb-24 pt-8 sm:px-6">
-        <h1 className="mb-6 text-[length:clamp(1.5rem,2vw,2rem)] font-bold leading-tight text-gh-ink">MY</h1>
+      <div className="mx-auto max-w-5xl px-4 pb-28 pt-8 sm:px-6 lg:pt-10">
+        <MyHeading />
 
         {/* 프로필 요약 */}
-        <div className="mb-4 flex items-center gap-3 rounded-3xl border border-gh-line bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-brand-600 to-brand-pink-600 text-lg font-bold text-white">
+        <div className="flex items-center gap-4 rounded-[1.75rem] border border-gh-line bg-white p-5 shadow-[var(--gh-shadow-card)] sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+          <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[image:var(--sunset-gradient-strong)] text-lg font-bold text-white">
             {session?.user?.image ? (
               // eslint-disable-next-line @next/next/no-img-element -- OAuth avatar / uploaded blob URL
               <img src={session.user.image} alt="" className="h-full w-full object-cover" />
@@ -173,20 +208,37 @@ export default function MyClient() {
             )}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[15px] font-bold text-slate-900 dark:text-slate-100">{session?.user?.nickname ?? "여행자"}</p>
-            {session?.user?.email && <p className="truncate text-[12px] text-slate-500">{session.user.email}</p>}
+            <p className="truncate text-[18px] font-bold text-gh-ink dark:text-slate-100">{session?.user?.nickname ?? "여행자"}</p>
+            {session?.user?.email && <p className="truncate text-[13px] text-gh-muted">{session.user.email}</p>}
           </div>
           <button
             onClick={() => setProfileOpen(true)}
-            className="shrink-0 rounded-full border border-slate-200 px-3 py-1.5 text-[12px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="gh-focus min-h-10 shrink-0 rounded-full border border-gh-line px-4 text-[13px] font-semibold text-gh-ink-2 transition-colors hover:bg-gh-cream-deep dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             프로필 편집
           </button>
         </div>
 
-        <Section>
-          <MenuRow icon="message" label="메시지" href="/messages" />
-        </Section>
+        {/* 바로가기 3칸 — 시안 my.jpg 의 프로필·저장한 여행·여행 기록 자리(실제 화면으로 이동만, 숫자 없음). */}
+        <nav aria-label="MY 바로가기" className="mt-4 grid grid-cols-3 gap-2 sm:gap-4">
+          {[
+            { href: "/messages", Icon: MessageCircle, title: "메시지" },
+            { href: "/scrapbook", Icon: Bookmark, title: "여행 보관함" },
+            { href: "/saved-places", Icon: Plane, title: "관심 장소" },
+          ].map(({ href, Icon, title }) => (
+            <Link
+              key={href}
+              href={href}
+              className="gh-focus flex min-h-24 flex-col items-center justify-center gap-2 rounded-2xl border border-gh-line bg-white px-2 py-4 text-center transition-colors hover:bg-gh-cream-deep sm:min-h-28 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800"
+            >
+              <Icon size={26} strokeWidth={1.6} className="text-gh-ink dark:text-slate-200" aria-hidden />
+              <span className="text-[13.5px] font-bold text-gh-ink sm:text-[15px] dark:text-slate-100">{title}</span>
+            </Link>
+          ))}
+        </nav>
+
+        <div className="mt-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4">
+        <div>
 
         {/* 내 후기 — 최근 10개만. 전체 여행별 관리는 각 계획의 후기
             작성/수정 흐름을 그대로 쓰고, 여긴 훑어보기용 목록. */}
@@ -220,6 +272,8 @@ export default function MyClient() {
           )}
         </Section>
 
+        </div>
+        <div>
         <Section title="보관함">
           <MenuRow icon="trip-archive" label="여행 보관함" href="/scrapbook" />
           <MenuRow icon="saved-card-heart" label="관심 장소 보관함" href="/saved-places" />
@@ -246,6 +300,9 @@ export default function MyClient() {
           <MenuRow icon="folder" label="이용약관" href="/terms" />
           <MenuRow icon="folder" label="개인정보처리방침" href="/privacy" />
         </Section>
+
+        </div>
+        </div>
 
         <button
           onClick={handleLogout}
