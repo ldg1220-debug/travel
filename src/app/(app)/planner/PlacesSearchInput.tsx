@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Search, Loader2 } from "lucide-react";
 import { trackFeatureEvent, type FeatureEventSurface } from "@/lib/trackFeatureEvent";
 import { liveCategoryBucket } from "@/lib/liveCategoryBucket";
+import { limitedSearchMessage, OVERSEAS_FOUND_NOTICE } from "@/lib/placeSearchNotice";
 import type { Place, Region } from "@/lib/types";
 
 const DEBOUNCE_MS = 400;
@@ -11,6 +12,8 @@ const DEBOUNCE_MS = 400;
 interface PlacesSearchInputProps {
   region: Region;
   onSelect: (place: Place) => void;
+  /** 지정하면 국내 모드에서 해외 도시 이름(예: 삿포로)을 해외로 다시 찾아 주고, 그 결과를 고르면 계획 region 을 바꾼다(작업지시서 2026-12-13). */
+  onRegionChange?: (region: Region) => void;
   /** Which page embeds this box — defaults to "planner" since that's where it originated; CourseClient passes "course". */
   surface?: FeatureEventSurface;
 }
@@ -23,11 +26,13 @@ interface PlacesSearchInputProps {
  * place's own name, so "카이유칸 근처 맛집" returned nothing — this box now
  * behaves identically to discover's search for that kind of query.
  */
-export function PlacesSearchInput({ region, onSelect, surface = "planner" }: PlacesSearchInputProps) {
+export function PlacesSearchInput({ region, onSelect, onRegionChange, surface = "planner" }: PlacesSearchInputProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Place[]>([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
+  const [overseasFound, setOverseasFound] = useState(false);
+  const [limitedMessage, setLimitedMessage] = useState<string | null>(null);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestIdRef = useRef(0);
@@ -46,16 +51,22 @@ export function PlacesSearchInput({ region, onSelect, surface = "planner" }: Pla
     debounceRef.current = setTimeout(async () => {
       setLoading(true);
       try {
-        const url = `/api/places/search?region=${region}&q=${encodeURIComponent(trimmedQuery)}`;
+        const url = `/api/places/search?region=${region}&q=${encodeURIComponent(trimmedQuery)}${onRegionChange && region === "domestic" ? "&overseasFallback=1" : ""}`;
         const res = await fetch(url);
-        const data = (await res.json()) as { places?: Place[] };
+        const data = (await res.json()) as { places?: Place[]; limited?: boolean; quotaResetAt?: string; overseasFallback?: boolean };
         if (requestIdRef.current === thisRequestId) {
           const places = data.places ?? [];
           setResults(places);
+          setOverseasFound(Boolean(data.overseasFallback) && places.length > 0);
+          setLimitedMessage(data.limited && places.length === 0 ? limitedSearchMessage(data.quotaResetAt) : null);
           trackFeatureEvent("place_search", surface, { query: trimmedQuery.slice(0, 80), region, resultCount: places.length, empty: places.length === 0 });
         }
       } catch {
-        if (requestIdRef.current === thisRequestId) setResults([]);
+        if (requestIdRef.current === thisRequestId) {
+          setResults([]);
+          setOverseasFound(false);
+          setLimitedMessage(null);
+        }
       } finally {
         if (requestIdRef.current === thisRequestId) setLoading(false);
       }
@@ -64,12 +75,15 @@ export function PlacesSearchInput({ region, onSelect, surface = "planner" }: Pla
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [trimmedQuery, region, surface]);
+  }, [trimmedQuery, region, surface, onRegionChange]);
 
   const handleSelect = (place: Place) => {
+    // 해외로 다시 찾은 결과를 고르면 계획을 해외로 바꾼다(지도도 구글 지도로 바뀐다).
+    if (overseasFound && region !== "international") onRegionChange?.("international");
     onSelect(place);
     setQuery("");
     setResults([]);
+    setOverseasFound(false);
     setOpen(false);
   };
 
@@ -92,6 +106,7 @@ export function PlacesSearchInput({ region, onSelect, surface = "planner" }: Pla
 
       {open && visibleResults.length > 0 && (
         <div className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+          {overseasFound && <p className="border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] font-semibold text-slate-600">{OVERSEAS_FOUND_NOTICE}</p>}
           {visibleResults.map((p) => (
             <button
               key={p.id}
@@ -119,7 +134,7 @@ export function PlacesSearchInput({ region, onSelect, surface = "planner" }: Pla
 
       {open && !showLoading && trimmedQuery && visibleResults.length === 0 && (
         <div className="absolute inset-x-0 top-full z-30 mt-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[12px] text-slate-500 shadow-lg">
-          검색 결과가 없어요.
+          {limitedMessage ?? "검색 결과가 없어요."}
         </div>
       )}
     </div>

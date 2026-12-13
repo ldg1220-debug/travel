@@ -129,7 +129,29 @@ export function runWithFullWarmShare<T>(fn: () => Promise<T>): Promise<T> {
 }
 /** 백그라운드 출처가 쓸 수 있는 하루 몫 — 기본은 상한의 WARM_SHARE_OF_DAILY, runWithFullWarmShare 안에서는 상한 전부. */
 function backgroundCap(limit: number): number {
-  return fullShareContext.getStore() ? limit : warmCap(limit);
+  return fullShareContext.getStore() ? fullWarmCap(limit) : warmCap(limit);
+}
+/** 작업지시서 2026-12-13 "계획 화면 해외 검색" §1-4④ — 전부 워밍이 써서 이용자 검색이 막히던 것을 막는다: full share 안에서도 하루 이만큼은 이용자용으로 남긴다. */
+export const USER_MIN_RESERVE = 25;
+/** full share 의 워밍 상한 = 오늘 상한 − USER_MIN_RESERVE (단, 기본 워밍 몫 warmCap 보다 작아지지는 않는다 — 작은 상한에서 full share 가 기본보다 나빠지는 걸 막는다). */
+export function fullWarmCap(limit: number): number {
+  return Math.max(warmCap(limit), limit - USER_MIN_RESERVE);
+}
+
+/**
+ * 작업지시서 2026-12-13 "계획 화면 해외 검색" §1-3 — 하루 몫이 차서 Google 을 부르지 않은 요청을 "결과 없음"과 구분한다.
+ * runWithLimitTracker 안에서 markSearchLimited() 가 불리면 tracker.limited 가 true. 새 DB 쓰기 없이 메모리 값만 올린다.
+ */
+export interface LimitTracker {
+  limited: boolean;
+}
+const limitContext = new AsyncLocalStorage<LimitTracker>();
+export function runWithLimitTracker<T>(tracker: LimitTracker, fn: () => Promise<T>): Promise<T> {
+  return limitContext.run(tracker, fn);
+}
+export function markSearchLimited(): void {
+  const t = limitContext.getStore();
+  if (t) t.limited = true;
 }
 
 /**

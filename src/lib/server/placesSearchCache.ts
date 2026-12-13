@@ -8,6 +8,39 @@ const MAX_ENTRIES = 300;
 /** 이보다 짧은 질의는 Google 을 부르지 않는다(한 글자 입력 중 호출 방지). 좌표(내 주변)·pageToken 요청에는 적용하지 않는다. */
 export const MIN_SEARCH_QUERY_CHARS = 2;
 
+/**
+ * 작업지시서 2026-12-13 "계획 화면 해외 검색" §1-4③ — 서버 메모리 캐시는 Vercel 인스턴스가 바뀌면 사라지므로, 실제 Google 결과만 기존 place_candidate_cache 행에 하루 보관한다(새 테이블·마이그레이션 없음).
+ * 키 접두 `places-search:` · 보관 24시간. DB 오류는 조용히 무시한다(캐시일 뿐).
+ */
+export const SEARCH_DB_TTL_HOURS = 24;
+const DB_PREFIX = "places-search:v1:";
+
+export async function getStoredSearch<T>(key: string): Promise<T | null> {
+  try {
+    const { pool } = await import("./db");
+    const r = await pool.query<{ payload: T }>(
+      `select payload from place_candidate_cache where cache_key = $1 and created_at > now() - ($2::int * interval '1 hour')`,
+      [DB_PREFIX + key, SEARCH_DB_TTL_HOURS],
+    );
+    return r.rows[0]?.payload ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function setStoredSearch(key: string, value: unknown): Promise<void> {
+  try {
+    const { pool } = await import("./db");
+    await pool.query(
+      `insert into place_candidate_cache (cache_key, payload) values ($1, $2::jsonb)
+       on conflict (cache_key) do update set payload = excluded.payload, created_at = now()`,
+      [DB_PREFIX + key, JSON.stringify(value)],
+    );
+  } catch {
+    // 보관 실패는 검색을 막지 않는다
+  }
+}
+
 const store = new Map<string, { at: number; value: unknown }>();
 
 export function searchCacheKey(parts: { region: string; category: string; query: string; hasToken: boolean }): string {

@@ -24,6 +24,8 @@ import {
   placesFieldTier,
   reserveMapsOp,
   runWithFullWarmShare,
+  fullWarmCap,
+  USER_MIN_RESERVE,
   runWithTextProTally,
   releaseMapsOp,
   runWithMapsSource,
@@ -171,14 +173,20 @@ describe("일 단위 페이싱", () => {
     expect((await runWithMapsSource("warm", () => reserveMapsOp("text-enterprise", NOW))).allowed).toBe(false); // 워밍 상한 floor(38×0.75)=28 도달
     expect((await reserveMapsOp("text-enterprise", NOW)).allowed).toBe(true); // 사용자는 38 까지
   });
-  // 작업지시서 2026-12-08 §1-1 — 저장본 없는 색인 코스 워밍은 워밍 몫이 다 차도 오늘 상한 100%까지(월 가드는 그대로).
-  it("runWithFullWarmShare 안의 워밍은 워밍 몫(75%)이 차도 오늘 상한까지 허용, 오늘 상한에 닿으면 거절", async () => {
-    const monthKey = mapsOpsKey("text-enterprise", NOW);
-    const dayKey = mapsDayKey("text-enterprise", NOW);
-    fakeStore({ [monthKey]: 271, [dayKey]: 28, [mapsSourceDayKey("text-enterprise", "warm", NOW)]: 28 });
-    expect((await runWithMapsSource("warm", () => runWithFullWarmShare(() => reserveMapsOp("text-enterprise", NOW)))).allowed).toBe(true);
-    fakeStore({ [monthKey]: 281, [dayKey]: 38, [mapsSourceDayKey("text-enterprise", "warm", NOW)]: 38 });
-    expect((await runWithMapsSource("warm", () => runWithFullWarmShare(() => reserveMapsOp("text-enterprise", NOW)))).allowed).toBe(false);
+  // 작업지시서 2026-12-08 §1-1 — 저장본 없는 색인 코스 워밍은 워밍 몫이 다 차도 오늘 상한까지. 2026-12-13 §1-4④ — 단 이용자용 최소 몫(USER_MIN_RESERVE)은 남긴다.
+  it("runWithFullWarmShare 안의 워밍은 워밍 몫(75%)을 넘어 쓰되 이용자 최소 몫을 남기고 거절", async () => {
+    const day20 = new Date("2026-10-20T15:00:00Z"); // text-pro 오늘 상한 261
+    expect(fullWarmCap(261)).toBe(261 - USER_MIN_RESERVE);
+    fakeStore({ [mapsOpsKey("text-pro", day20)]: 1365 + 195, [mapsDayKey("text-pro", day20)]: 195, [mapsSourceDayKey("text-pro", "warm", day20)]: 195 });
+    expect((await runWithMapsSource("warm", () => runWithFullWarmShare(() => reserveMapsOp("text-pro", day20)))).allowed).toBe(true); // 75% 몫(195)을 넘어도
+    const reserveCap = 261 - USER_MIN_RESERVE;
+    fakeStore({ [mapsOpsKey("text-pro", day20)]: 1365 + reserveCap, [mapsDayKey("text-pro", day20)]: reserveCap, [mapsSourceDayKey("text-pro", "warm", day20)]: reserveCap });
+    expect((await runWithMapsSource("warm", () => runWithFullWarmShare(() => reserveMapsOp("text-pro", day20)))).allowed).toBe(false); // 이용자 몫은 남는다
+    expect((await reserveMapsOp("text-pro", day20)).allowed).toBe(true); // 이용자는 계속 가능
+  });
+  it("작은 상한(오늘 상한 38)에서는 full share 가 기본 워밍 몫(28)보다 나빠지지 않는다", () => {
+    expect(fullWarmCap(38)).toBe(warmCap(38));
+    expect(fullWarmCap(155)).toBe(155 - USER_MIN_RESERVE);
   });
   it("오늘 상한에 닿으면 사용자도 거절", async () => {
     fakeStore({ [mapsOpsKey("text-enterprise", NOW)]: 281, [mapsDayKey("text-enterprise", NOW)]: 38 });
