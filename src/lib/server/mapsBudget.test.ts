@@ -164,50 +164,51 @@ describe("일 단위 페이싱", () => {
     expect(dailyPacingLimit(900, 0, 31)).toBe(29);
   });
 
-  it("사용자 요청은 오늘 상한까지, 워밍은 오늘 상한의 75%까지", async () => {
+  it("사용자 요청은 오늘 상한까지, 워밍은 오늘 상한의 50%까지", async () => {
     const monthKey = mapsOpsKey("text-enterprise", NOW);
     const dayKey = mapsDayKey("text-enterprise", NOW);
     // 월 243(오늘 이전 243 − 오늘 0 → 오늘 상한 38). 오늘 이미 28건 → 월 271
     fakeStore({ [monthKey]: 271, [dayKey]: 28, [mapsSourceDayKey("text-enterprise", "warm", NOW)]: 28 });
     // 오늘 이전 사용 = 271 − 28 = 243 → 상한 floor(657/17) = 38
-    expect((await runWithMapsSource("warm", () => reserveMapsOp("text-enterprise", NOW))).allowed).toBe(false); // 워밍 상한 floor(38×0.75)=28 도달
+    expect((await runWithMapsSource("warm", () => reserveMapsOp("text-enterprise", NOW))).allowed).toBe(false); // 워밍 상한 floor(38×0.5)=19 도달
     expect((await reserveMapsOp("text-enterprise", NOW)).allowed).toBe(true); // 사용자는 38 까지
   });
-  // 작업지시서 2026-12-08 §1-1 — 저장본 없는 색인 코스 워밍은 워밍 몫이 다 차도 오늘 상한까지. 2026-12-13 §1-4④ — 단 이용자용 최소 몫(USER_MIN_RESERVE)은 남긴다.
-  it("runWithFullWarmShare 안의 워밍은 워밍 몫(75%)을 넘어 쓰되 이용자 최소 몫을 남기고 거절", async () => {
+  // 작업지시서 2026-12-13 warm-diet-user-search §1-2 — full share 안에서도 워밍은 오늘 상한의 50%까지만. 나머지는 이용자 몫.
+  it("runWithFullWarmShare 안의 워밍도 오늘 상한의 50% 에서 거절하고 이용자는 계속 가능", async () => {
     const day20 = new Date("2026-10-20T15:00:00Z"); // text-pro 오늘 상한 261
-    expect(fullWarmCap(261)).toBe(261 - USER_MIN_RESERVE);
-    fakeStore({ [mapsOpsKey("text-pro", day20)]: 1365 + 195, [mapsDayKey("text-pro", day20)]: 195, [mapsSourceDayKey("text-pro", "warm", day20)]: 195 });
-    expect((await runWithMapsSource("warm", () => runWithFullWarmShare(() => reserveMapsOp("text-pro", day20)))).allowed).toBe(true); // 75% 몫(195)을 넘어도
-    const reserveCap = 261 - USER_MIN_RESERVE;
-    fakeStore({ [mapsOpsKey("text-pro", day20)]: 1365 + reserveCap, [mapsDayKey("text-pro", day20)]: reserveCap, [mapsSourceDayKey("text-pro", "warm", day20)]: reserveCap });
-    expect((await runWithMapsSource("warm", () => runWithFullWarmShare(() => reserveMapsOp("text-pro", day20)))).allowed).toBe(false); // 이용자 몫은 남는다
+    expect(fullWarmCap(261)).toBe(warmCap(261));
+    expect(fullWarmCap(261)).toBe(130);
+    fakeStore({ [mapsOpsKey("text-pro", day20)]: 1365 + 129, [mapsDayKey("text-pro", day20)]: 129, [mapsSourceDayKey("text-pro", "warm", day20)]: 129 });
+    expect((await runWithMapsSource("warm", () => runWithFullWarmShare(() => reserveMapsOp("text-pro", day20)))).allowed).toBe(true); // 130 번째까지
+    fakeStore({ [mapsOpsKey("text-pro", day20)]: 1365 + 130, [mapsDayKey("text-pro", day20)]: 130, [mapsSourceDayKey("text-pro", "warm", day20)]: 130 });
+    expect((await runWithMapsSource("warm", () => runWithFullWarmShare(() => reserveMapsOp("text-pro", day20)))).allowed).toBe(false); // 50% 도달
     expect((await reserveMapsOp("text-pro", day20)).allowed).toBe(true); // 이용자는 계속 가능
   });
-  it("작은 상한(오늘 상한 38)에서는 full share 가 기본 워밍 몫(28)보다 나빠지지 않는다", () => {
+  it("full share 상한은 기본 워밍 몫과 같다(오늘 상한 38 · 155)", () => {
     expect(fullWarmCap(38)).toBe(warmCap(38));
-    expect(fullWarmCap(155)).toBe(155 - USER_MIN_RESERVE);
+    expect(fullWarmCap(155)).toBe(77);
+    expect(155 - fullWarmCap(155)).toBeGreaterThanOrEqual(USER_MIN_RESERVE); // 이용자 몫은 최소 몫 이상
   });
   it("오늘 상한에 닿으면 사용자도 거절", async () => {
     fakeStore({ [mapsOpsKey("text-enterprise", NOW)]: 281, [mapsDayKey("text-enterprise", NOW)]: 38 });
     expect((await reserveMapsOp("text-enterprise", NOW)).allowed).toBe(false);
   });
-  // 작업지시서 2026-10-20 "#331 검증" §2① — text-pro 도 같은 일 페이싱. 10/20 기준 (4500−1365)/12 ≈ 261/일, 워밍은 75%.
-  it("text-pro 도 일 페이싱 — 사용자는 오늘 상한까지, 워밍은 75%까지, 상한에 닿으면 거절", async () => {
+  // 작업지시서 2026-10-20 "#331 검증" §2① — text-pro 도 같은 일 페이싱. 10/20 기준 (4500−1365)/12 ≈ 261/일, 워밍은 50%.
+  it("text-pro 도 일 페이싱 — 사용자는 오늘 상한까지, 워밍은 50%까지, 상한에 닿으면 거절", async () => {
     const day20 = new Date("2026-10-20T15:00:00Z"); // 태평양 10/20 → 남은 날 12
     expect(dailyPacingLimit(4500, 1365, daysRemainingInMonth(day20))).toBe(261);
     // 오늘 이전 사용 1,365, 오늘 195건 → 월 1,560
     fakeStore({ [mapsOpsKey("text-pro", day20)]: 1560, [mapsDayKey("text-pro", day20)]: 195, [mapsSourceDayKey("text-pro", "warm", day20)]: 195 });
-    expect((await runWithMapsSource("warm", () => reserveMapsOp("text-pro", day20))).allowed).toBe(false); // 워밍 상한 195 도달
+    expect((await runWithMapsSource("warm", () => reserveMapsOp("text-pro", day20))).allowed).toBe(false); // 워밍 상한(130) 넘음
     expect((await reserveMapsOp("text-pro", day20)).allowed).toBe(true); // 사용자는 261 까지
     fakeStore({ [mapsOpsKey("text-pro", day20)]: 1626, [mapsDayKey("text-pro", day20)]: 261 });
     expect((await reserveMapsOp("text-pro", day20)).allowed).toBe(false);
   });
-  // 작업지시서 2026-10-21 "#333 검증" §2② — 하루 Pro 사용량을 출처(user · warm · rebuild)별로 센다. rebuild(사용자 방문이 응답 뒤 일으킨 재생성)는 워밍과 같은 75% 몫.
-  it("출처별 오늘 호출 수를 세고, rebuild 도 워밍처럼 오늘 상한의 75% 까지만", async () => {
+  // 작업지시서 2026-10-21 "#333 검증" §2② — 하루 Pro 사용량을 출처(user · warm · rebuild)별로 센다. rebuild(사용자 방문이 응답 뒤 일으킨 재생성)는 워밍과 같은 50% 몫.
+  it("출처별 오늘 호출 수를 세고, rebuild 도 워밍처럼 오늘 상한의 50% 까지만", async () => {
     const day20 = new Date("2026-10-20T15:00:00Z");
     const store = fakeStore({ [mapsOpsKey("text-pro", day20)]: 1560, [mapsDayKey("text-pro", day20)]: 195, [mapsSourceDayKey("text-pro", "rebuild", day20)]: 195 });
-    expect((await runWithMapsSource("rebuild", () => reserveMapsOp("text-pro", day20))).allowed).toBe(false); // 75% = 195 도달
+    expect((await runWithMapsSource("rebuild", () => reserveMapsOp("text-pro", day20))).allowed).toBe(false); // 50%(130) 넘음
     expect((await reserveMapsOp("text-pro", day20)).allowed).toBe(true);
     expect(store.get(mapsSourceDayKey("text-pro", "user", day20))).toBe(1);
     expect(store.get(mapsSourceDayKey("text-pro", "rebuild", day20))).toBe(195); // 거절된 호출은 세지 않는다
@@ -231,7 +232,7 @@ describe("일 단위 페이싱", () => {
     await runWithMapsSource("warm", () => runWithMapsRoute("search", () => reserveMapsOp("text-pro", day20)));
     expect(store.get(mapsRouteDayKey("text-pro", "search", day20))).toBe(1); // warm 은 경로를 세지 않는다
   });
-  // 작업지시서 2026-10-22 "#336 검증" §2① — 워밍·재생성 몫은 warm+rebuild 사용분만으로 센다. 사용자 사용이 오늘 상한의 절반을 넘어도 재생성은 자기 몫(75%)까지 돈다.
+  // 작업지시서 2026-10-22 "#336 검증" §2① — 워밍·재생성 몫은 warm+rebuild 사용분만으로 센다. 사용자 사용이 오늘 상한의 절반을 넘어도 재생성은 자기 몫(50%)까지 돈다.
   it("사용자 요청이 먼저 절반을 넘겨도 재생성·워밍은 자기 몫만큼 돈다(총 사용이 오늘 상한 안일 때)", async () => {
     const day20 = new Date("2026-10-20T15:00:00Z"); // 오늘 상한 261, 백그라운드 몫 195
     const user = mapsSourceDayKey("text-pro", "user", day20);
@@ -351,7 +352,7 @@ describe("콘솔 하루 상한 집계 (text-search-all · get-place-all)", () =>
     expect(store2.get(mapsDayKey("text-search-all", NOW))).toBe(10);
   });
 
-  it("워밍 크론은 집계 상한의 75%(67)까지만", async () => {
+  it("워밍 크론은 집계 상한의 50%(45)까지만", async () => {
     fakeStore({ [mapsDayKey("text-search-all", NOW)]: 67, [mapsSourceDayKey("text-search-all", "warm", NOW)]: 67 });
     expect((await runWithMapsSource("warm", () => reserveMapsOp("text-pro", NOW))).allowed).toBe(false);
     expect((await reserveMapsOp("text-pro", NOW)).allowed).toBe(true);
@@ -390,11 +391,10 @@ describe("photos 페이싱 · 화면 분류", () => {
 
 // 작업지시서 2026-12-02 warm-budget-skip §1① — 색인 12개 워밍(약 96~100회)이 들어가는 몫
 describe("warmCap", () => {
-  it("오늘 상한 145 → 워밍 몫 108(0.75), 12개 워밍 실사용량(~100)이 들어간다", () => {
-    expect(WARM_SHARE_OF_DAILY).toBe(0.75);
-    expect(warmCap(145)).toBe(108);
-    expect(warmCap(145)).toBeGreaterThanOrEqual(100);
-    expect(warmCap(10)).toBe(7);
+  it("오늘 상한 145 → 워밍 몫 72(0.5) — 국내 + 최근 방문 해외 코스만 워밍하므로 이 안에 든다", () => {
+    expect(WARM_SHARE_OF_DAILY).toBe(0.5);
+    expect(warmCap(145)).toBe(72);
+    expect(warmCap(10)).toBe(5);
   });
 });
 

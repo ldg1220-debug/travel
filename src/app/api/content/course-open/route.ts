@@ -5,6 +5,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
 import { pool } from "@/lib/server/db";
 import { COURSE_ALGO_VERSION, courseBuilderUrlFor, getCourseBrief, isLiveGooglePlaceId, parseDays, peekBrief, resolveScope, TransientApiFailureError, UnsupportedRegionError, type CourseBriefSpot } from "@/lib/server/courseBrief";
+import { isIndexedCourse } from "@/lib/indexedCourses";
+import { recordCourseVisit } from "@/lib/server/courseVisits";
 import { applyDisplayNamesReadOnly } from "@/lib/server/placeDisplayNames";
 import { DEFAULT_DURATION_MINUTES, formatTime, shiftISODate, todayISODate } from "@/lib/timeline";
 import type { ItineraryItem, Region } from "@/lib/types";
@@ -185,6 +187,8 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
   // 오래됐으면(스키마 버전 없음·placeId/좌표 없음·24시간 경과) 캐시된 브리프로만 새 일정을 만들어 교체한다. 캐시된 브리프가 없으면 기존 일정을 유지한다
   // (추가 Places 호출 없음). 교체는 옛 행의 contentKey 를 비워 URL 은 살려 두고(그 링크를 가진 사람은 그대로 본다) 새 행을 만든다. "담아가기" 복사본
   // (origin='copy')과 사용자 계획은 이 조회/UPDATE 의 대상이 아니다(origin='content' 로만 좁힘).
+  // 작업지시서 2026-12-13 warm-diet-user-search §1-1 — 사람이 course-open 으로 연 코스도 방문으로 남긴다(워밍 크론이 해외 색인 코스를 고르는 기준). 봇·내부·API 호출은 남기지 않는다.
+  if (visitSource(request) === "user" && isIndexedCourse(region, days)) recordCourseVisit(region, days);
   const contentKey = `${resolveScope(region)}:${region.trim().toLowerCase()}:${days}:v${COURSE_ALGO_VERSION}`;
   const isPreview = request.nextUrl.searchParams.get("preview") === "1";
   let retireId: number | null = null;

@@ -85,7 +85,8 @@ export const PACED_SKUS: ReadonlySet<MapsSku> = new Set<MapsSku>(["text-enterpri
 export const DAILY_PACING_MIN = 10;
 /** 워밍 크론이 쓸 수 있는 오늘 상한의 비율 — 나머지는 사용자 요청용으로 남긴다. */
 // 2026-12-02 0.5 → 0.75: 색인 코스 12개 워밍이 약 96~100회(9개에 72회 실측)라 72회 상한에서 도쿄·다낭·홍콩이 pacing 으로 건너뛰어졌다. 사용자 몫(오늘 상한 전체)·월 한도는 그대로다.
-export const WARM_SHARE_OF_DAILY = 0.75;
+// 2026-12-13 0.75 → 0.5(동근님 직접 요청 · 지시서 warm-diet-user-search): 하루 2~3명이 보는 코스 때문에 몫을 거의 다 쓰던 것을 줄여 나머지 50% 를 이용자 장소 검색에 남긴다.
+export const WARM_SHARE_OF_DAILY = 0.5;
 /** 워밍·재생성이 오늘 쓸 수 있는 최대 호출 수 — 오늘 상한(limit)의 WARM_SHARE_OF_DAILY. */
 export function warmCap(limit: number): number {
   return Math.floor(limit * WARM_SHARE_OF_DAILY);
@@ -127,15 +128,18 @@ const fullShareContext = new AsyncLocalStorage<boolean>();
 export function runWithFullWarmShare<T>(fn: () => Promise<T>): Promise<T> {
   return fullShareContext.run(true, fn);
 }
-/** 백그라운드 출처가 쓸 수 있는 하루 몫 — 기본은 상한의 WARM_SHARE_OF_DAILY, runWithFullWarmShare 안에서는 상한 전부. */
+/** 백그라운드 출처가 쓸 수 있는 하루 몫 — runWithFullWarmShare 안에서도 상한의 WARM_SHARE_OF_DAILY(50%)다(fullWarmCap). */
 function backgroundCap(limit: number): number {
   return fullShareContext.getStore() ? fullWarmCap(limit) : warmCap(limit);
 }
 /** 작업지시서 2026-12-13 "계획 화면 해외 검색" §1-4④ — 전부 워밍이 써서 이용자 검색이 막히던 것을 막는다: full share 안에서도 하루 이만큼은 이용자용으로 남긴다. */
 export const USER_MIN_RESERVE = 25;
-/** full share 의 워밍 상한 = 오늘 상한 − USER_MIN_RESERVE (단, 기본 워밍 몫 warmCap 보다 작아지지는 않는다 — 작은 상한에서 full share 가 기본보다 나빠지는 걸 막는다). */
+/**
+ * full share 의 워밍 상한 — 2026-12-13 지시서 warm-diet-user-search §1-2: 워밍은 full share 안에서도 오늘 상한의 50%(warmCap)까지만 쓴다.
+ * 나머지 50% 는 이용자 몫이다(이전의 "상한 − USER_MIN_RESERVE" 는 이보다 커서 더 이상 쓰지 않는다).
+ */
 export function fullWarmCap(limit: number): number {
-  return Math.max(warmCap(limit), limit - USER_MIN_RESERVE);
+  return warmCap(limit);
 }
 
 /**
@@ -356,7 +360,7 @@ async function bump(key: string, delta: 1 | -1): Promise<void> {
 /**
  * 호출 직전에 부른다. 거절 사유 세 가지:
  *  ① quota429 — 오늘 Google 이 이 SKU 를 429(RESOURCE_EXHAUSTED, 콘솔 하루 상한 도달)로 거절했다 → 그날 남은 호출 skip
- *  ② pacing — (Enterprise) 오늘 상한을 넘었다. 사용자 요청은 오늘 상한까지, 워밍 크론은 오늘 상한의 75%까지(WARM_SHARE_OF_DAILY)
+ *  ② pacing — (Enterprise) 오늘 상한을 넘었다. 사용자 요청은 오늘 상한까지, 워밍 크론은 오늘 상한의 50%까지(WARM_SHARE_OF_DAILY)
  *  ③ 월 한도(무료 한도의 90%)
  * 허용이면 월·일 카운터를 +1 한다 — Google 이 실제로 처리하지 못한 호출(429/5xx/타임아웃)은 settleGuarded 가 되돌린다.
  * 거절하면 로그 `[mapsBudget] sku= count= limit= action=skip|pacing|quota429`.
