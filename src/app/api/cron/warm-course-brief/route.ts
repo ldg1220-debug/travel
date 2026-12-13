@@ -1,12 +1,12 @@
 import { purgeExpiredPlacesCache } from "@/lib/server/placesRetention";
-import { groupTasksByRegion } from "@/lib/server/courseVisits";
+import { fetchRecentlyVisitedTasks, groupTasksByRegion } from "@/lib/server/courseVisits";
 import { INDEXED_COURSES } from "@/lib/indexedCourses";
 import { purgeOldUserAgents, recordWarmRun, recordWarmUsage, type WarmCourseUsage, warmErrorLabel, warmSourceFrom } from "@/lib/server/courseBuildStatus";
 import { isMapsThrottled, runWithFullWarmShare, runWithMapsSource, runWithTextProTally, throttledSkus, type TextProTally } from "@/lib/server/mapsBudget";
-import { fullShareKind, fullShareSummary, orderWarmTasks, usesFullDailyShare, warmTaskKey, withTransientRetry } from "@/lib/server/warmPlan";
+import { fullShareKind, fullShareSummary, orderWarmTasks, selectWarmTargets, usesFullDailyShare, warmTaskKey, WARM_HUMAN_VISIT_WINDOW_MS, withTransientRetry } from "@/lib/server/warmPlan";
 import { NextRequest, NextResponse } from "next/server";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
-import { getCourseBrief, isFreshBriefPayload, mapWithConcurrency, pickStaleTasks, TransientApiFailureError, type CourseDays, type WarmTask } from "@/lib/server/courseBrief";
+import { getCourseBrief, isFreshBriefPayload, mapWithConcurrency, pickStaleTasks, resolveScope, TransientApiFailureError, type CourseDays, type WarmTask } from "@/lib/server/courseBrief";
 
 /**
  * Vercel Cron(vercel.json, 하루 1회) — 블로그 파이프라인이 실제로 쓸
@@ -60,7 +60,7 @@ const WARM_CONCURRENCY = 3; // 지시서 §A-3 권장값
 // 작업지시서 2026-10-14 "긴급: #319 이후 Places 호출 비용" §2③ — 매일 20지역 일괄 재조회는 Places 무료 한도(Enterprise 월 1,000회)를 넘는다.
 // 최근 26시간 안에 방문(코스 페이지 · course-brief 요청)된 조합만, 그중 캐시가 곧 만료되는(20시간 이상 묵은) 것부터 갱신한다.
 // 작업지시서 2026-10-15 "긴급: 평점 검색(Enterprise) 하루 만에 243/900" §2④ — 후보 풀이 지역 단위로 공유되므로 단위를 "조합 5개"에서 "지역 2개"로 바꿨다:
-// WARM_DAILY_MAX = 하루에 갱신할 지역 수(기본 2) — 그 지역의 방문된(만료 임박) 일수는 전부 같은 풀로 만든다. 워밍은 Places 호출을 오늘 상한의 WARM_SHARE_OF_DAILY(75%)까지만 쓴다(mapsBudget).
+// WARM_DAILY_MAX = 하루에 갱신할 지역 수(기본 2) — 그 지역의 방문된(만료 임박) 일수는 전부 같은 풀로 만든다. 워밍은 Places 호출을 오늘 상한의 WARM_SHARE_OF_DAILY(50%)까지만 쓴다(mapsBudget).
 // 방문 없는 조합은 만료된 채로 두고 다음 첫 요청 때 만든다(월 예산 가드 안에서). 환경 변수 WARM_DAILY_MAX 로 조정한다.
 const WARM_DAILY_MAX_DEFAULT = 12; // 2026-10-23 "#338 검증" §2② — 2 → 10. 사이트맵 코스 절반이 비어 있어 하루 2지역으로는 줄지 않았다(워밍 몫 = 오늘 상한의 50% 안에서만 돈다)
 // 캐시 TTL 26시간, 크론은 하루 1회(24h 간격) — 22h 기준이면 크론 직후 2시간 뒤에 생긴 캐시가 건너뛰어져 만료→missing 이 반복됐다(#357 A안, 동근님 승인).
@@ -90,12 +90,16 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
   // 작업지시서 2026-10-28 "사람이 열 때만" — 워밍 대상은 색인 대상 코스(src/data/indexedCourses.json)뿐이고, 2시간 이상 묵은 것은 매 크론 갱신한다(#357).
   // 방문 기반 선정·빈 조합 미리 채우기·미뤄진 조합 우선은 폐지했다 — 나머지 코스는 사람이 열 때 만든다.
   const indexedTasks: WarmTask[] = INDEXED_COURSES.map((c) => ({ region: c.region, days: c.days as CourseDays }));
-  const expiring = await pickStaleTasks(indexedTasks, indexedTasks.length, { minAgeMs: WARM_MIN_AGE_MS, tieSeed: Math.floor((Date.now() + 9 * 3600_000) / 86_400_000) }); // 오래된 순(캐시 없음·지난 워밍 실패 포함) · 동률은 날짜로 돌린다
+  // 작업지시서 2026-12-13 warm-diet-user-search §1-1 — 국내는 매일, 해외는 최근 7일 안에 사람이 연 코스만 워밍한다(방문 기록은 사람 방문만 남긴다). 방문 없는 해외 코스는 만료된 채 두고 사람이 처음 열 때 만든다.
+  // 방문 기록을 못 읽으면(빈 목록) 해외는 이번엔 건너뛴다 — 하루 몫을 방문 없는 코스에 쓰지 않는다.
+  const visitedKeys = new Set((await fetchRecentlyVisitedTasks(WARM_HUMAN_VISIT_WINDOW_MS)).map(warmTaskKey));
+  const warmTargets = selectWarmTargets(indexedTasks, visitedKeys, (region) => resolveScope(region) === "overseas");
+  const expiring = await pickStaleTasks(warmTargets, warmTargets.length, { minAgeMs: WARM_MIN_AGE_MS, tieSeed: Math.floor((Date.now() + 9 * 3600_000) / 86_400_000) }); // 오래된 순(캐시 없음·지난 워밍 실패 포함) · 동률은 날짜로 돌린다
   // 작업지시서 2026-12-08 §1-1 — 저장본이 없는(missing) 색인 코스를 맨 앞에: 하루만 워밍이 빠져도 그 페이지는 500/일시 화면이 된다. 그 코스는 워밍 몫이 다 쓰여도 오늘 상한 100%까지 쓸 수 있다.
-  const missingTasks = await pickStaleTasks(indexedTasks, indexedTasks.length, { missingOnly: true }).catch(() => [] as WarmTask[]);
+  const missingTasks = await pickStaleTasks(warmTargets, warmTargets.length, { missingOnly: true }).catch(() => [] as WarmTask[]);
   const missingKeys = new Set(missingTasks.map(warmTaskKey));
   // 작업지시서 2026-12-09 — 이번에 갱신하지 않으면 다음 워밍 전에 TTL 이 끝나는 색인 코스도 missing 처럼 오늘 상한 100%까지 쓴다(순서는 missing → 만료 임박 → 나머지). 오늘 상한·월 한도 가드는 그대로.
-  const expiringSoonTasks = await pickStaleTasks(indexedTasks, indexedTasks.length, { expiringBeforeNextWarmOnly: true }).catch(() => [] as WarmTask[]);
+  const expiringSoonTasks = await pickStaleTasks(warmTargets, warmTargets.length, { expiringBeforeNextWarmOnly: true }).catch(() => [] as WarmTask[]);
   const expiringSoonKeys = new Set(expiringSoonTasks.map(warmTaskKey));
   const indexedKeys = new Set(indexedTasks.map(warmTaskKey));
   const regionGroups = groupTasksByRegion(orderWarmTasks(expiring, missingKeys, indexedKeys, expiringSoonKeys), warmDailyMax());
@@ -151,7 +155,7 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
   await recordWarmUsage(usage); // health courseBuild.warmRuns / warmTextProPerCourse
   await purgeOldUserAgents(); // 이틀 넘은 User-Agent 카운터 정리
   const source = warmSourceFrom(request.headers.get("user-agent"), request.headers.get("x-warm-source"));
-  await recordWarmRun(`처리 ${warmed.length}건(성공 ${warmed.filter((w) => w.ok).length} · 저장대상 ${warmed.filter((w) => w.cacheable).length}) · 색인 대상 ${indexedTasks.length} · 갱신 대상 ${expiring.length} · 지역 ${regionGroups.length}${fullShareSummary(warmed)}${warmFailureSummary(warmed)}`, new Date(), source); // health courseBuild.lastWarm*
+  await recordWarmRun(`처리 ${warmed.length}건(성공 ${warmed.filter((w) => w.ok).length} · 저장대상 ${warmed.filter((w) => w.cacheable).length}) · 색인 대상 ${indexedTasks.length} · 워밍 대상 ${warmTargets.length} · 갱신 대상 ${expiring.length} · 지역 ${regionGroups.length}${fullShareSummary(warmed)}${warmFailureSummary(warmed)}`, new Date(), source); // health courseBuild.lastWarm*
 
   // 작업지시서 2026-10-14 "Google Places 데이터 보관 기간 점검" §2 — 보관 기간이 지난 Places 유래 캐시 행(이름·평점 26h+2h · 좌표 30일)을 지운다.
   const purged = await purgeExpiredPlacesCache().catch((err) => {
@@ -160,5 +164,5 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
   });
   if (purged) console.log(`[warm-course-brief] places cache purge: content=${purged.content} latLng=${purged.latLng} degradedPools=${purged.degradedPools ?? 0}`);
 
-  return NextResponse.json({ ok: true, purged, indexed: indexedTasks.length, expiring: expiring.length, dailyMaxRegions: warmDailyMax(), regions: regionGroups.length, batchSize: batch.length, processed: warmed.length, skippedByDeadline: skipped, elapsedMs: Date.now() - startedAt, warmed });
+  return NextResponse.json({ ok: true, purged, indexed: indexedTasks.length, warmTargets: warmTargets.length, expiring: expiring.length, dailyMaxRegions: warmDailyMax(), regions: regionGroups.length, batchSize: batch.length, processed: warmed.length, skippedByDeadline: skipped, elapsedMs: Date.now() - startedAt, warmed });
 });

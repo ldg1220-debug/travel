@@ -86,3 +86,14 @@ export async function withTransientRetry<T>(attempt: () => Promise<T>, opts: { i
     return { value: await attempt(), retried: true };
   }
 }
+
+/** 해외 색인 코스를 워밍할지 보는 최근 사람 방문 창 — 작업지시서 2026-12-13 warm-diet-user-search §1-1. course-visit 행은 7일간 보관된다(placesRetention). */
+export const WARM_HUMAN_VISIT_WINDOW_MS = 7 * 24 * 3600_000;
+
+/**
+ * 워밍 대상 고르기 — 국내 색인 코스는 항상, 해외 색인 코스는 최근 7일 안에 사람 방문(visitedKeys, 봇 제외로 기록된 것)이 있을 때만.
+ * 빠진 해외 코스는 만료된 채 두고 사람이 처음 열 때 만든다. 순수 함수 — DB·Google 에 닿지 않는다.
+ */
+export function selectWarmTargets<T extends PlanTask>(indexed: readonly T[], visitedKeys: ReadonlySet<string>, isOverseas: (region: string) => boolean): T[] {
+  return indexed.filter((t) => !isOverseas(t.region) || visitedKeys.has(warmTaskKey(t)));
+}

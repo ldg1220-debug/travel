@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { expiresBeforeNextWarm, fullShareKind, fullShareSummary, nextWarmAt, orderWarmTasks, usesFullDailyShare, warmTaskKey, withTransientRetry } from "./warmPlan";
+import { expiresBeforeNextWarm, fullShareKind, fullShareSummary, nextWarmAt, orderWarmTasks, selectWarmTargets, usesFullDailyShare, warmTaskKey, withTransientRetry } from "./warmPlan";
 
 // 작업지시서 2026-12-08 "색인 코스 500" §1-1.
 const t = (region: string, days: number) => ({ region, days });
@@ -102,5 +102,24 @@ describe("withTransientRetry — transient 는 1회만 재시도", () => {
     const attempt = vi.fn().mockRejectedValue(new Error("transient"));
     await expect(withTransientRetry(attempt, { isTransient, canRetry: async () => false })).rejects.toThrow("transient");
     expect(attempt).toHaveBeenCalledTimes(1);
+  });
+});
+
+// 작업지시서 2026-12-13 warm-diet-user-search §1-1 · §1-5
+describe("selectWarmTargets — 해외는 최근 사람 방문이 있을 때만", () => {
+  const all = [t("오사카", 3), t("제주", 3), t("경주", 3), t("도쿄", 3)];
+  const overseas = (r: string) => r === "오사카" || r === "도쿄";
+  it("방문 기록이 없으면 해외 코스는 빠지고 국내는 항상 포함", () => {
+    expect(selectWarmTargets(all, new Set(), overseas).map(warmTaskKey)).toEqual(["제주/3", "경주/3"]);
+  });
+  it("7일 안 사람 방문이 있는 해외 코스는 포함", () => {
+    expect(selectWarmTargets(all, new Set(["오사카/3"]), overseas).map(warmTaskKey)).toEqual(["오사카/3", "제주/3", "경주/3"]);
+  });
+  it("봇 방문은 방문 기록에 남지 않으므로(visitedKeys 에 없음) 해외 코스는 제외", () => {
+    // 봇은 recordCourseVisit 을 부르지 않는다(page.tsx classifyVisit === "human" 일 때만) — 기록이 없는 것과 같다.
+    expect(selectWarmTargets([t("도쿄", 3)], new Set(), overseas)).toEqual([]);
+  });
+  it("방문 기록이 있어도 색인 목록에 없는 코스는 만들지 않는다", () => {
+    expect(selectWarmTargets(all, new Set(["다낭/4"]), overseas).map(warmTaskKey)).toEqual(["제주/3", "경주/3"]);
   });
 });
