@@ -15,6 +15,7 @@ import {
   dailyPacingLimit,
   daysRemainingInMonth,
   mapsBudgetLimit,
+  hasMapsHeadroom,
   mapsDayKey,
   mapsOpsKey,
   mapsQuota429Key,
@@ -245,6 +246,26 @@ describe("일 단위 페이싱", () => {
     // 총 사용이 오늘 상한이면 백그라운드도 거절(사용자 몫을 침범하지 않는다)
     fakeStore({ [mapsOpsKey("text-pro", day20)]: 1365 + 261, [mapsDayKey("text-pro", day20)]: 261, [user]: 261 });
     expect((await runWithMapsSource("rebuild", () => reserveMapsOp("text-pro", day20))).allowed).toBe(false);
+  });
+  // 작업지시서 2026-12-13 user-share-now — 워밍이 오늘 몫을 다 써도 이용자 몫(상한−워밍 몫)은 남는다.
+  it("워밍이 오늘 상한을 다 써도 이용자는 자기 몫(50%) 안에서 허용 · 소진 시 거절 · 백그라운드는 기존대로", async () => {
+    const day20 = new Date("2026-10-20T15:00:00Z"); // text-pro 오늘 상한 261, 워밍 몫 130, 이용자 몫 131
+    const warm = mapsSourceDayKey("text-pro", "warm", day20);
+    const user = mapsSourceDayKey("text-pro", "user", day20);
+    fakeStore({ [mapsOpsKey("text-pro", day20)]: 1365 + 261, [mapsDayKey("text-pro", day20)]: 261, [warm]: 261 });
+    expect((await reserveMapsOp("text-pro", day20)).allowed).toBe(true); // 이용자 사용 0 < 131
+    expect(await hasMapsHeadroom("text-pro", day20)).toBe(true);
+    expect((await runWithMapsSource("warm", () => reserveMapsOp("text-pro", day20))).allowed).toBe(false); // 백그라운드는 그대로
+    // 이용자 몫 소진: 총 261 중 워밍 130 + 이용자 131 → 거절
+    fakeStore({ [mapsOpsKey("text-pro", day20)]: 1365 + 261, [mapsDayKey("text-pro", day20)]: 261, [warm]: 130, [user]: 131 });
+    expect((await reserveMapsOp("text-pro", day20)).allowed).toBe(false);
+    expect(await hasMapsHeadroom("text-pro", day20)).toBe(false);
+  });
+  it("월 한도에 닿으면 이용자 몫이 남아도 거절", async () => {
+    const day20 = new Date("2026-10-20T15:00:00Z");
+    const limit = mapsBudgetLimit("text-pro");
+    fakeStore({ [mapsOpsKey("text-pro", day20)]: limit, [mapsDayKey("text-pro", day20)]: 261, [mapsSourceDayKey("text-pro", "warm", day20)]: 261 });
+    expect((await reserveMapsOp("text-pro", day20)).allowed).toBe(false);
   });
   it("페이싱 SKU 가 아닌 것(static 등)은 일 상한 없이 월 한도만", async () => {
     fakeStore({ [mapsOpsKey("static", NOW)]: 8000, [mapsDayKey("static", NOW)]: 5000 });

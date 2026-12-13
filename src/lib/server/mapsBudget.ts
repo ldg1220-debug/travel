@@ -331,6 +331,12 @@ export async function todayLimitFor(sku: MapsSku, now = new Date()): Promise<num
   return dailyPacingLimit(monthLimit, month - (today ?? 0), daysRemainingInMonth(now));
 }
 
+/** 이용자 보장 몫 — 오늘 사용자 사용분(총 − 백그라운드)이 상한−워밍 몫 안인가. 읽기 실패(null)면 보장 몫 없음으로 본다. */
+async function userShareOpen(sku: MapsSku, today: number, todayLimit: number, now: Date): Promise<boolean> {
+  const bgUsed = (await readBackgroundToday(sku, now)) ?? 0;
+  return today - bgUsed < todayLimit - warmCap(todayLimit);
+}
+
 /**
  * 예약 없이 "지금 이 SKU 를 더 쓸 여유가 있는가"만 본다(작업지시서 2026-11-24 #388).
  * 월 한도·오늘 페이싱 상한에 이미 닿았을 때만 false. 숫자를 못 읽으면(DB 장애) 기존 동작 유지를 위해 true.
@@ -343,7 +349,9 @@ export async function hasMapsHeadroom(sku: MapsSku, now = new Date()): Promise<b
   if (month == null) return true;
   if (month >= limit) return false;
   if (PACED_SKUS.has(sku) && today != null) {
-    return today < dailyPacingLimit(limit, month - today, daysRemainingInMonth(now));
+    const todayLimit = dailyPacingLimit(limit, month - today, daysRemainingInMonth(now));
+    if (today < todayLimit) return true;
+    return isBackgroundSource(currentMapsSource()) ? false : userShareOpen(sku, today, todayLimit, now);
   }
   return true;
 }
@@ -388,7 +396,10 @@ export async function reserveMapsOp(sku: MapsSku, now = new Date()): Promise<{ a
         const bg = isBackgroundSource(sourceContext.getStore());
         const bgUsed = bg ? ((await readBackgroundToday(sku, now)) ?? 0) : 0;
         const cap = bg ? backgroundCap(todayLimit) : todayLimit;
-        if ((bg ? bgUsed : today) >= cap || today >= todayLimit) {
+        // 사용자: 총 사용이 오늘 상한 안이거나, 워밍이 먼저 몫을 다 써도 이용자 사용분이 보장 몫(상한−워밍 몫) 안이면 허용한다(2026-12-13 user-share-now).
+        // 그날 총 사용량이 todayLimit 을 넘을 수 있지만 다음 날 페이싱이 남은 월 예산으로 자동 조정되고, 월 한도(④)·콘솔 하루 상한(③)·429(①)가 무료 한도를 지킨다.
+        const userAllowed = bg ? false : today < todayLimit || (await userShareOpen(sku, today, todayLimit, now));
+        if (bg ? (bgUsed >= cap || today >= todayLimit) : !userAllowed) {
           console.warn(`[mapsBudget] sku=${sku} today=${today} bgUsed=${bgUsed} todayLimit=${todayLimit} cap=${cap} source=${sourceContext.getStore() ?? "user"} action=pacing`);
           return { allowed: false, count: month, limit };
         }
@@ -558,7 +569,7 @@ export async function isMapsThrottled(sku: MapsSku, now = new Date()): Promise<b
       const today = await readMapsOpsToday(sku, now);
       if (month != null && today != null) {
         const todayLimit = dailyPacingLimit(limit, month - today, daysRemainingInMonth(now));
-        if (today >= todayLimit) return true;
+        if (today >= todayLimit && (isBackgroundSource(currentMapsSource()) || !(await userShareOpen(sku, today, todayLimit, now)))) return true;
         if (isBackgroundSource(currentMapsSource())) {
           const bgUsed = await readBackgroundToday(sku, now);
           return bgUsed != null && bgUsed >= backgroundCap(todayLimit);
