@@ -5,7 +5,8 @@ import { X, Loader2, Plus, Hash, ImageDown } from "lucide-react";
 import { CordixIcon } from "@/components/icons/CordixIcon";
 import { VisibilitySelector } from "@/components/VisibilitySelector";
 import type { SavedPlan, Region } from "@/lib/types";
-import { fetchMyReviews, fetchMyTripPost, fetchTripPost, saveTripPost, searchPlaces, uploadReviewPhotos, type Review, type Visibility } from "@/lib/api";
+import { limitedSearchMessage } from "@/lib/placeSearchNotice";
+import { fetchMyReviews, fetchMyTripPost, fetchTripPost, saveTripPost, searchPlacesWithNotice, uploadReviewPhotos, type Review, type Visibility } from "@/lib/api";
 import { PlaceReviewEditSheet, type PlaceStub } from "@/components/PlaceReviewEditSheet";
 import { PhotoLightbox } from "@/components/PhotoLightbox";
 import { ScheduleSnapshotCapture } from "@/components/ScheduleSnapshotCapture";
@@ -554,6 +555,7 @@ function PlaceSearchBox({
 
   const trimmedQuery = query.trim();
   const visibleResults = trimmedQuery ? results : [];
+  const [limitedMessage, setLimitedMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -561,10 +563,12 @@ function PlaceSearchBox({
     debounceRef.current = setTimeout(async () => {
       setLoading(true);
       try {
-        const places = await searchPlaces(region, trimmedQuery);
+        const { places, limited, quotaResetAt } = await searchPlacesWithNotice(region, trimmedQuery);
+        setLimitedMessage(limited && places.length === 0 ? limitedSearchMessage(quotaResetAt) : null);
         setResults(places.filter((p) => !excludeIds.has(p.id)).map((p) => ({ placeId: p.id, name: p.name })));
       } catch {
         setResults([]);
+        setLimitedMessage(null);
       } finally {
         setLoading(false);
       }
@@ -600,6 +604,7 @@ function PlaceSearchBox({
         />
         {loading && <Loader2 size={13} className="shrink-0 animate-spin text-slate-500" />}
       </div>
+      {limitedMessage && visibleResults.length === 0 && trimmedQuery && !loading && <p className="mt-2 px-1 text-[12px] text-slate-500">{limitedMessage}</p>}
       {visibleResults.length > 0 && (
         <div className="mt-2 max-h-40 space-y-1 overflow-y-auto">
           {visibleResults.map((p) => (

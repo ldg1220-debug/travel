@@ -2316,7 +2316,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
           {tab === "schedule" && (
             <div className="absolute inset-x-3 top-3 z-20 flex items-center gap-2">
               <div className="min-w-0 flex-1">
-                <PlacesSearchInput region={region} onSelect={handlePlaceDiscovered} />
+                <PlacesSearchInput region={region} onSelect={handlePlaceDiscovered} onRegionChange={setRegion} />
               </div>
               <button
                 onClick={toggleMapCollapsed}
