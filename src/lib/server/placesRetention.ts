@@ -19,23 +19,14 @@ export const PLACES_CONTENT_PURGE_MS = PLACES_CONTENT_TTL_MS + 2 * 60 * 60 * 100
 export interface PurgeResult {
   content: number;
   latLng: number;
-  degradedPools?: number;
 }
 
-/**
- * 평점이 하나도 없는 후보 풀(예산 가드 강등 결과, 5곳 이상) 행을 지운다 — 작업지시서 2026-10-16 "#323 후에도 해외 코스 500" ①.
- * 읽기 쪽(courseRecommend.usableCachedPool)이 이미 이런 풀을 만나면 예산이 풀린 경우 재조회/막힌 경우 게이트 통과로 처리하지만,
- * 행 자체를 지워 두면 다음 요청이 곧바로 Enterprise 재조회를 한다. 워밍 크론이 purge 때 함께 부른다.
- */
-export async function purgeDegradedCandidatePools(): Promise<number> {
-  const r = await pool.query(
-    `delete from place_candidate_cache
-      where (cache_key like 'overseas:%' or cache_key like 'landmark%')
-        and jsonb_typeof(payload) = 'array' and jsonb_array_length(payload) >= 5
-        and not exists (select 1 from jsonb_array_elements(payload) e where e->>'rating' is not null)`,
-  );
-  return r.rowCount ?? 0;
-}
+// 작업지시서 2026-12-14 "워밍 몫 절감" §1 — "평점이 하나도 없는 후보 풀(5곳 이상)은 예산 강등 결과이니 지운다"(2026-10-16 #323 ①)는 purge 를 없앴다.
+// 그 판정은 2026-10-20 "평점은 장소를 눌렀을 때만" 이전(후보 검색이 Enterprise 필드마스크로 평점을 받던 시절)의 전제다. 그 뒤 후보 검색은
+// Pro 필드마스크(courseRecommend.GOOGLE_TOP_FIELD_MASK)로 고정돼 **정상 풀에는 평점이 없다** — 그래서 이 purge 는 강등된 풀이 아니라
+// 워밍 크론이 방금 만든 정상 후보 풀(overseas:%·landmark%)을 매일 지웠다. 그 결과 다음 날 워밍이 전부 콜드로 돌아
+// 코스당 8~19회(색인 12개 합계 131회)의 text-pro 를 다시 썼고, 워밍 몫(오늘 상한의 50%, 75회)을 넘겨 코스가 매일 4~5개씩 빠졌다(#357 의 missing 반복).
+// 보관 기간은 그대로다 — 콘텐츠 행은 아래 purgeExpiredPlacesCache 가 28시간에서 지운다(읽기 TTL 26시간).
 
 /**
  * place_candidate_cache 에서 보관 기간이 지난 Places 유래 행을 지운다.
@@ -59,6 +50,5 @@ export async function purgeExpiredPlacesCache(): Promise<PurgeResult> {
   await pool.query(`delete from spot_place_metrics where updated_at < now() - ($1 || ' milliseconds')::interval`, [String(PLACES_CONTENT_PURGE_MS)]).catch(() => undefined);
   // 방문 기록(course-visit)은 26시간 창으로만 쓰므로 7일 지난 것은 정리한다(Places 값은 없다).
   await pool.query(`delete from place_candidate_cache where created_at < now() - interval '7 days' and cache_key like 'course-visit:%'`);
-  const degradedPools = await purgeDegradedCandidatePools().catch(() => 0);
-  return { content: content.rowCount ?? 0, latLng: latLng.rowCount ?? 0, degradedPools };
+  return { content: content.rowCount ?? 0, latLng: latLng.rowCount ?? 0 };
 }
