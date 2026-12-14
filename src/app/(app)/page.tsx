@@ -3,8 +3,8 @@ import { HomePage } from "./HomeClient";
 import { TravelpayoutsDriveScript } from "@/components/TravelpayoutsDriveScript";
 import { PopularCoursesSection } from "@/components/PopularCoursesSection";
 
-const TITLE = "트레쥴 - 지도로 짜는 여행 일정";
-const DESCRIPTION = "지도와 타임라인으로 여행 일정을 계획하세요. AI 추천 코스, 실시간 장소 검색, 여행 보관함까지 한 곳에서.";
+const TITLE = "트레쥴 - 여행 일정 짜기·여행 코스·AI 여행 플래너";
+const DESCRIPTION = "명소·맛집을 담으면 이동 시간과 거리를 계산해 일자별 동선을 짜 주는 AI 여행 플래너. 여행 코스 추천, 항공·숙소·eSIM까지 한 화면에서.";
 
 // 작업지시서(2026-08-24, "아고다 반려 진단 + 제휴 심사 공통 요건") 3항 —
 // canonical·openGraph가 없었다.
