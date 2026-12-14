@@ -457,6 +457,10 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
         이 코스로 내 일정 만들기
       </CourseCtaLink>
 
+      {/* 숙소 제휴(작업지시서 2026-12-14 "워밍 몫 절감·전환" §2) — 같은 페이지의 "이 코스로 내 일정 만들기" 클릭이 위 11 : 아래 1(7일)이라
+          제휴 블록도 본문(일자별 카드) 뒤에서 지도·CTA 바로 아래로 올린다. 링크·문구·고지는 그대로이고 위치만 바뀐다. */}
+      <LodgingAffiliateLinks region={region} providers={lodgingLinks} className="mt-4 rounded-2xl border border-slate-100 px-3 py-2 dark:border-slate-800" />
+
       {/* 일자별 카드 — 장소 · 종류 · 다음 이동을 텍스트로 렌더한다(이미지만 X, 블로그 일자 카드와 같은 데이터). */}
       <div className="mt-6 space-y-5">
         {dayGroups.map((group) => (
@@ -518,7 +522,6 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       {/* 평점은 코스에 없다 — 이름·위치가 Google 콘텐츠라 출처만 밝힌다(작업지시서 2026-10-20). */}
       <GoogleAttribution variant="place" className="mt-3" />
 
-      <LodgingAffiliateLinks region={region} providers={lodgingLinks} />
       {/* 항공권 — 날짜 고르기 + 검색. 가격은 "최근 검색된 최저가"(예시)이고 없으면 가격 줄만 안내로 바뀐다. */}
       <FlightPriceCard card={flightCard} region={region} days={brief.days} surface="course" />
       {/* 해외 코스만 — 각 사 홈페이지로 가는 제휴 링크(특정 상품 추천 아님). */}

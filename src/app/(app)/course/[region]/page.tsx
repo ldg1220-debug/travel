@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
-import { isSupportedRegion } from "@/lib/server/courseBrief";
+import { isSupportedRegion, resolveScope } from "@/lib/server/courseBrief";
 import { resolveRegionAlias } from "@/lib/discoverData";
 import { splitTypicalPages, typicalDayRank } from "@/lib/regionTypicalDays";
 import { fetchConfirmedCoursePages, parentOfRegion, pickRegionImageUrl, pickRegionHubLinks } from "@/lib/server/coursePageIndex";
 import { buildRegionHubDescription, buildRegionHubJsonLd, COURSE_HUB_PATH, courseCanonicalPath, courseRegionHubPath, dayDisplayLabel, daysToLabel } from "@/lib/coursePages";
 import { TravelpayoutsDriveScript } from "@/components/TravelpayoutsDriveScript";
 import { AdSlot } from "@/components/AdSlot";
+import { LodgingAffiliateLinks } from "@/components/LodgingAffiliateLinks";
+import { lodgingAffiliateProviders } from "@/lib/lodgingAffiliate";
 
 /**
  * `/course/{지역}` — 지역 허브. 작업지시서 2026-10-12 "코스 페이지가 고아입니다" §2②: 그 지역의 확인된 모든 일수 코스 링크와
@@ -59,6 +61,9 @@ export default async function RegionHubPage({ params }: { params: Promise<Params
   const confirmed = await fetchConfirmedCoursePages();
   const pages = confirmed.filter((p) => p.region === region).sort((a, b) => a.days - b.days);
   const related = pickRegionHubLinks(region, confirmed, parentOfRegion);
+  // 작업지시서 2026-12-14 §2 — 지역 허브(검색 유입이 먼저 머무는 곳)에는 제휴 링크가 하나도 없었다. 코스 상세와 같은 생성기·문구를 그대로 쓰고
+  // 코스가 하나도 없는 허브에서는 렌더하지 않는다(확인된 코스 0개 = 아직 안내할 것이 없는 페이지).
+  const lodgingLinks = pages.length > 0 ? lodgingAffiliateProviders({ city: region, region: resolveScope(region) === "domestic" ? "domestic" : "international" }) : [];
   const linkGroups = [
     { title: "같은 나라·지역의 다른 코스", items: related.sameCountry },
     { title: "다른 여행지 코스", items: related.otherDestinations },
@@ -105,6 +110,8 @@ export default async function RegionHubPage({ params }: { params: Promise<Params
           );
         })()
       )}
+      {/* 숙소 제휴 — 코스 목록을 고른 직후(구매 의도가 가장 높은 지점). 제휴 id 가 없으면 컴포넌트가 아무것도 그리지 않는다. */}
+      <LodgingAffiliateLinks region={region} providers={lodgingLinks} className="mt-6" />
       {/* 광고 — 이 지역 코스 목록을 다 본 지점(2026-12-14 수익화 초안, env 없으면 렌더 안 됨). */}
       <AdSlot kind="bottom" className="mt-8 border-t border-slate-100 pt-4 dark:border-slate-800" />
       {linkGroups.length > 0 && (
