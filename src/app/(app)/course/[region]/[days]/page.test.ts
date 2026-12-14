@@ -357,7 +357,7 @@ describe("코스 페이지 — 검색 로봇", () => {
 });
 
 // 작업지시서 2026-10-28 "코스 페이지는 사람이 열 때만" — 색인 대상(indexedCourses.json)이 아닌 코스는 noindex · JSON-LD 없음, 사람만 그 자리에서 생성한다.
-describe("코스 페이지 — 색인 대상 12개 외에는 요청 시 생성", () => {
+describe("코스 페이지 — 색인 대상 13개 외에는 요청 시 생성", () => {
   beforeEach(() => {
     getCourseBriefMock.mockReset();
     getCourseBriefMock.mockResolvedValue(thickBrief());
@@ -373,6 +373,11 @@ describe("코스 페이지 — 색인 대상 12개 외에는 요청 시 생성",
     const html = renderToStaticMarkup(await CoursePage({ params }));
     return { metadata, html };
   };
+
+  it("삿포로 3박4일은 색인 대상 — metadata 에 noindex 가 없다", async () => {
+    const { metadata } = await render("삿포로", "3박4일");
+    expect(metadata.robots).toBeUndefined();
+  });
 
   it("색인 대상(경주 2박3일)은 색인 허용 + JSON-LD 2개", async () => {
     const { metadata, html } = await render("경주", "2박3일");

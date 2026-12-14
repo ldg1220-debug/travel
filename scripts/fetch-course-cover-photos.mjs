@@ -34,6 +34,7 @@ const CITIES = {
   타이베이: ["taipei", ["Taipei 101 skyline", "Taipei 101"]],
   부산: ["busan", ["Gwangan Bridge Busan", "Haeundae Beach Busan"]],
   제주: ["jeju", ["Seongsan Ilchulbong", "Seongsan Ilchulbong Jeju"]],
+  삿포로: ["sapporo", ["Sapporo Clock Tower", "Sapporo Odori Park", "Hokkaido Shrine Sapporo", "Sapporo TV Tower", "Sapporo skyline"]],
   경주: ["gyeongju", ["Bulguksa", "Bulguksa temple Gyeongju"]],
 };
 

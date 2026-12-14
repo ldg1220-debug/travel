@@ -277,7 +277,11 @@ export async function recordWarmUsage(courses: WarmCourseUsage[], now = new Date
 export interface WarmBudgetFit {
   /** 최근 워밍 색인 코스 1건당 평균 text-pro(성공한 빌드만). 기록 없으면 null. */
   warmTextProPerCourse: number | null;
-  /** 평균 × 색인 코스 수 = 12개를 매일 새로 만들 때 필요한 text-pro. */
+  /**
+   * 평균 × 색인 코스 수(INDEXED_COURSES.length — 지금 13개) = 매일 전부 새로 만들 때 필요한 text-pro.
+   * 13번째(삿포로)를 넣은 뒤 `워밍 몫 부족` 경고가 뜨는 것은 정상이다 — 경고를 없애려고 MAPS_FREE_LIMITS·WARM_SHARE_OF_DAILY 를 올리지 않는다.
+   * 몫이 모자라면 계절 코스가 먼저 돌고(warmPlan orderWarmTasks) 밀린 코스는 stale 서빙(#680)으로 200 을 유지한다.
+   */
   warmDailyNeed: number | null;
   /** 오늘 text-pro 상한 × WARM_SHARE_OF_DAILY. */
   warmDailyShare: number | null;
