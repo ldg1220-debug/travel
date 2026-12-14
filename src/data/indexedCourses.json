@@ -10,5 +10,6 @@
   { "region": "홍콩", "days": 3 },
   { "region": "제주", "days": 3 },
   { "region": "부산", "days": 2 },
-  { "region": "경주", "days": 3 }
+  { "region": "경주", "days": 3 },
+  { "region": "삿포로", "days": 4 }
 ]

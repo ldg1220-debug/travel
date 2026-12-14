@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { expiresBeforeNextWarm, fullShareKind, fullShareSummary, nextWarmAt, orderWarmTasks, selectWarmTargets, usesFullDailyShare, warmTaskKey, withTransientRetry } from "./warmPlan";
+import { expiresBeforeNextWarm, fullShareKind, fullShareSummary, nextWarmAt, orderWarmTasks, seasonalWarmKeys, selectWarmTargets, usesFullDailyShare, warmTaskKey, withTransientRetry } from "./warmPlan";
 
 // 작업지시서 2026-12-08 "색인 코스 500" §1-1.
 const t = (region: string, days: number) => ({ region, days });
@@ -14,6 +14,24 @@ describe("orderWarmTasks — missing 먼저", () => {
   it("missing 이 없으면 순서 그대로", () => {
     const expiring = [t("도쿄", 3), t("오사카", 3)];
     expect(orderWarmTasks(expiring, new Set(), indexed).map(warmTaskKey)).toEqual(["도쿄/3", "오사카/3"]);
+  });
+});
+
+describe("계절 코스 — 12~2월 삿포로는 만료 임박 다음, 나머지 앞", () => {
+  const idx = new Set(["오사카/3", "삿포로/4", "도쿄/3", "제주/2"]);
+  const input = [t("오사카", 3), t("제주", 2), t("삿포로", 4), t("도쿄", 3)];
+  it("seasonalWarmKeys: 겨울(KST)에만 삿포로", () => {
+    expect([...seasonalWarmKeys(input, Date.parse("2026-12-14T00:00:00Z"))]).toEqual(["삿포로/4"]);
+    expect([...seasonalWarmKeys(input, Date.parse("2026-12-31T16:00:00Z"))]).toEqual(["삿포로/4"]); // KST 1월
+    expect(seasonalWarmKeys(input, Date.parse("2026-06-14T00:00:00Z")).size).toBe(0);
+    expect(seasonalWarmKeys(input, Date.parse("2026-02-28T16:00:00Z")).size).toBe(0); // KST 3월 1일
+  });
+  it("missing → 만료 임박 → 계절 → 나머지 → 색인 밖", () => {
+    const order = orderWarmTasks([...input, t("부산", 2)], new Set(["도쿄/3"]), idx, new Set(["제주/2"]), new Set(["삿포로/4"]));
+    expect(order.map(warmTaskKey)).toEqual(["도쿄/3", "제주/2", "삿포로/4", "오사카/3", "부산/2"]);
+  });
+  it("계절 키가 없으면 기존 순서", () => {
+    expect(orderWarmTasks(input, new Set(), idx).map(warmTaskKey)).toEqual(["오사카/3", "제주/2", "삿포로/4", "도쿄/3"]);
   });
 });
 
