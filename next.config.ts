@@ -32,6 +32,18 @@ const MAP_CONNECT_HOSTS =
 // 추가한다.
 const TP_DRIVE_HOST = "https://emrldtp.com";
 
+// 애드센스(2026-12-14 "트레쥴 수익화·SEO 점검" 초안) — 광고 스크립트·광고 요청·
+// 광고 iframe 은 서로 다른 호스트를 쓴다. 하나라도 CSP 에 없으면 광고가 조용히
+// 비어 버린다(콘솔에 "Refused to load ... script-src" 만 남는다).
+// 값이 비어 있는(승인 전) 지금도 이 호스트를 열어두는 비용은 없다 — 스크립트를
+// 실제로 받는 것은 AdSlot 이 렌더될 때뿐이다.
+const AD_SCRIPT_HOSTS =
+  "https://pagead2.googlesyndication.com https://*.googlesyndication.com https://googleads.g.doubleclick.net https://*.doubleclick.net https://www.googletagservices.com https://adservice.google.com";
+const AD_CONNECT_HOSTS =
+  "https://pagead2.googlesyndication.com https://*.googlesyndication.com https://googleads.g.doubleclick.net https://*.doubleclick.net https://*.google.com https://*.adtrafficquality.google";
+const AD_FRAME_HOSTS =
+  "https://googleads.g.doubleclick.net https://*.doubleclick.net https://tpc.googlesyndication.com https://www.google.com https://*.googlesyndication.com";
+
 // 'unsafe-inline'/'unsafe-eval' are unfortunately required here — Next.js's
 // own hydration script is inline, and the Google Maps JS SDK injects both
 // inline scripts and inline styles for its UI controls. This is the same
@@ -41,11 +53,12 @@ const TP_DRIVE_HOST = "https://emrldtp.com";
 // execute code, so the risk/benefit of locking that one down is poor.
 const APP_CSP = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' 'unsafe-eval' ${MAP_SCRIPT_HOSTS} ${TP_DRIVE_HOST}`,
+  `script-src 'self' 'unsafe-inline' 'unsafe-eval' ${MAP_SCRIPT_HOSTS} ${TP_DRIVE_HOST} ${AD_SCRIPT_HOSTS}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  `connect-src 'self' ${MAP_CONNECT_HOSTS} ${TP_DRIVE_HOST}`,
+  `connect-src 'self' ${MAP_CONNECT_HOSTS} ${TP_DRIVE_HOST} ${AD_CONNECT_HOSTS}`,
+  `frame-src ${AD_FRAME_HOSTS}`,
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",

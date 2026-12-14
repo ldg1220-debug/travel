@@ -1,5 +1,6 @@
 import type { PublicTripPostArticle } from "@/lib/tripPostSeo";
 import Link from "next/link";
+import { AdSlot } from "@/components/AdSlot";
 import { clipContent, matchIndexedCourseLink, regionLabel } from "@/lib/tripPostSeo";
 
 /**
@@ -42,6 +43,8 @@ export function TripPostSsrSummary({ post }: { post: PublicTripPostArticle }) {
           </Link>
         </p>
       )}
+      {/* 광고 — 공개 후기 본문 끝(2026-12-14 수익화 초안). */}
+      <AdSlot kind="bottom" className="mt-6" />
     </article>
   );
 }

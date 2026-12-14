@@ -6,6 +6,7 @@ import { buildCourseHubDescription, buildCourseHubJsonLd, buildCourseHubTitle, C
 import { getSpecialOffers } from "@/lib/server/flightPrices";
 import { FlightSpecialSection } from "@/components/FlightSpecialSection";
 import { TravelpayoutsDriveScript } from "@/components/TravelpayoutsDriveScript";
+import { AdSlot } from "@/components/AdSlot";
 
 /**
  * `/course/all` — 코스 허브. 작업지시서 2026-10-12 "코스 페이지가 고아입니다" §2①: 사이트의 어떤 상위 페이지에서도 코스 페이지로
@@ -99,6 +100,8 @@ export default async function CourseHubPage() {
           </ul>
         </section>
       ))}
+      {/* 광고 — 코스 목록 끝(2026-12-14 수익화 초안). */}
+      <AdSlot kind="bottom" className="mt-8 border-t border-slate-100 pt-4 dark:border-slate-800" />
     </div>
   );
 }
