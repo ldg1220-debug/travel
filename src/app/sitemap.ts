@@ -64,6 +64,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/course", changeFrequency: "weekly", priority: 0.8 },
     { path: "/community", changeFrequency: "daily", priority: 0.7 },
     { path: "/scrapbook", changeFrequency: "weekly", priority: 0.5 },
+    // 2026-12-14 — 운영자·문의·광고/제휴 고지(애드센스 심사·E-E-A-T).
+    { path: "/about", changeFrequency: "yearly", priority: 0.4 },
     { path: "/privacy", changeFrequency: "yearly", priority: 0.2, lastModified: PRIVACY_LAST_MODIFIED },
     { path: "/terms", changeFrequency: "yearly", priority: 0.2, lastModified: TERMS_LAST_MODIFIED },
   ];

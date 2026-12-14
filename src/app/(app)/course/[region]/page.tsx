@@ -7,6 +7,7 @@ import { splitTypicalPages, typicalDayRank } from "@/lib/regionTypicalDays";
 import { fetchConfirmedCoursePages, parentOfRegion, pickRegionImageUrl, pickRegionHubLinks } from "@/lib/server/coursePageIndex";
 import { buildRegionHubDescription, buildRegionHubJsonLd, COURSE_HUB_PATH, courseCanonicalPath, courseRegionHubPath, dayDisplayLabel, daysToLabel } from "@/lib/coursePages";
 import { TravelpayoutsDriveScript } from "@/components/TravelpayoutsDriveScript";
+import { AdSlot } from "@/components/AdSlot";
 
 /**
  * `/course/{지역}` — 지역 허브. 작업지시서 2026-10-12 "코스 페이지가 고아입니다" §2②: 그 지역의 확인된 모든 일수 코스 링크와
@@ -104,6 +105,8 @@ export default async function RegionHubPage({ params }: { params: Promise<Params
           );
         })()
       )}
+      {/* 광고 — 이 지역 코스 목록을 다 본 지점(2026-12-14 수익화 초안, env 없으면 렌더 안 됨). */}
+      <AdSlot kind="bottom" className="mt-8 border-t border-slate-100 pt-4 dark:border-slate-800" />
       {linkGroups.length > 0 && (
         <nav aria-label="관련 코스" className="mt-8 border-t border-slate-100 pt-4 dark:border-slate-800">
           {linkGroups.map((g, i) => (
