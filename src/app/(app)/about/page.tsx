@@ -112,11 +112,22 @@ export default function AboutPage() {
               </a>
             </p>
           ) : (
-            <p className="text-[12.5px] text-slate-500 dark:text-slate-400">문의 메일 주소는 배포 전에 입력합니다.</p>
+            // 2026-12-15 — 전용 문의 메일이 정해지기 전에는 개발용 안내("배포 전에 입력") 대신
+            // 이미 운영 중인 문의 경로(MY › 문의하기, 개인정보처리방침의 연락처)를 안내한다.
+            <p>
+              문의: MY ›{" "}
+              <Link href="/my" className="font-semibold text-brand-700 underline dark:text-brand-400">
+                문의하기
+              </Link>{" "}
+              또는{" "}
+              <Link href="/privacy" className="font-semibold text-brand-700 underline dark:text-brand-400">
+                개인정보처리방침
+              </Link>
+              에 적힌 연락처
+            </p>
           )}
           <p className="text-[12.5px] text-slate-500 dark:text-slate-400">
-            오류 제보·삭제 요청(후기·사진)·제휴 문의 모두 같은 주소로 받습니다. 영업일 기준 2~3일 안에
-            답장드립니다.
+            오류 제보·삭제 요청(후기·사진)·제휴 문의 모두 위 경로로 받고, 확인하는 대로 답장드립니다.
           </p>
         </div>
       </section>
