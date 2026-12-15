@@ -46,6 +46,7 @@ import { TicketLink } from "@/components/TicketLink";
 import { hasTicketLink, ticketLinkUrl } from "@/lib/ticketAffiliate";
 import { FlightPriceCard } from "@/components/FlightPriceCard";
 import { getFlightCard } from "@/lib/server/flightPrices";
+import { TravelGearLinks } from "@/components/TravelGearLinks";
 import { EsimAffiliateLinks } from "@/components/EsimAffiliateLinks";
 import { courseEsimSubId, esimAffiliateLinks } from "@/lib/travelpayoutsEsim";
 import { lodgingAffiliateProviders } from "@/lib/lodgingAffiliate";
@@ -460,6 +461,8 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       {/* 숙소 제휴(작업지시서 2026-12-14 "워밍 몫 절감·전환" §2) — 같은 페이지의 "이 코스로 내 일정 만들기" 클릭이 위 11 : 아래 1(7일)이라
           제휴 블록도 본문(일자별 카드) 뒤에서 지도·CTA 바로 아래로 올린다. 링크·문구·고지는 그대로이고 위치만 바뀐다. */}
       <LodgingAffiliateLinks region={region} providers={lodgingLinks} className="mt-4 rounded-2xl border border-slate-100 px-3 py-2 dark:border-slate-800" />
+      {/* 여행 준비물 제휴(쿠팡 파트너스) — env 가 비면 렌더 0. */}
+      <TravelGearLinks region={region} surface="course" />
 
       {/* 일자별 카드 — 장소 · 종류 · 다음 이동을 텍스트로 렌더한다(이미지만 X, 블로그 일자 카드와 같은 데이터). */}
       <div className="mt-6 space-y-5">

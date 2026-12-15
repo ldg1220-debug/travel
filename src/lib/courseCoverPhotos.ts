@@ -1,7 +1,7 @@
 /**
  * 코스 도시 표지 실사진 출처 기록 — 작업지시서 2026-11-30 city-cover-photos.
  * 위키미디어 공용(CC0 · Public domain · CC BY · CC BY-SA)만. 채우는 방법: scripts/fetch-course-cover-photos.mjs.
- * 12개 색인 도시 모두 실사진이 있다(세부·홍콩은 2026-12-01 hk-cebu-cover 에서 가로 ≥1200·비율 ≥1.3 으로 완화해 추가). 사진이 없는 도시는 null —
+ * 13개 색인 도시 모두 실사진이 있다(세부·홍콩은 2026-12-01 hk-cebu-cover 에서 가로 ≥1200·비율 ≥1.3 으로 완화해 추가). 사진이 없는 도시는 null —
  * 홈 카드는 같은 높이의 대체 칸을 그리고, 일러스트·다른 도시 사진으로 대체하지 않는다.
  */
 export interface CourseCoverPhoto {
@@ -28,6 +28,7 @@ export const COURSE_COVER_PHOTOS: Record<string, CourseCoverPhoto> = {
   제주: {"src": "/course-covers/photos/jeju.webp", "credit": "Basile Morin", "license": "CC BY-SA 4.0", "sourceUrl": "https://commons.wikimedia.org/wiki/File:Hydrangea_macrophylla_in_front_of_Seongsan_Ilchulbong_volcano_at_blue_hour_in_Jeju_Island_South_Korea.jpg", "spot": "성산일출봉"},
   세부: {"src": "/course-covers/photos/cebu.webp", "credit": "LMP 2001", "license": "CC BY-SA 4.0", "sourceUrl": "https://commons.wikimedia.org/wiki/File:Santo_Ni%C3%B1o_Basilica_Cebu_City_at_dawn_2026-07-12.jpg", "spot": "산토니뇨 바실리카"},
   홍콩: {"src": "/course-covers/photos/hongkong.webp", "credit": "Benh LIEU SONG (Flickr)", "license": "CC BY-SA 4.0", "sourceUrl": "https://commons.wikimedia.org/wiki/File:Hong_Kong_Harbour_Night_2019-06-11.jpg", "spot": "빅토리아 하버 야경"},
+  삿포로: {"src": "/course-covers/photos/sapporo.webp", "credit": "contri", "license": "CC BY-SA 4.0", "sourceUrl": "https://commons.wikimedia.org/wiki/File:Odori_Park_in_Sapporo_-_Hokkaido_Prefecture_at_night_in_March_2026.jpg", "spot": "오도리 공원"},
   경주: {"src": "/course-covers/photos/gyeongju.webp", "credit": "Basile Morin", "license": "CC BY-SA 4.0", "sourceUrl": "https://commons.wikimedia.org/wiki/File:Bulguksa_temple_entrance_gate_stairs_flower_bed_and_blue_sky_in_Gyeongju_South_Korea.jpg", "spot": "불국사"},
 };
 

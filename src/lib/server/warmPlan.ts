@@ -12,6 +12,16 @@ export function warmTaskKey(t: PlanTask): string {
   return `${t.region}/${t.days}`;
 }
 
+/** 계절 코스 — 이 달(1~12)에 워밍을 앞세울 색인 코스. 겨울 성수기 삿포로(12~2월). 색인 목록(indexedCourses.json)은 건드리지 않고 순서에만 쓴다. */
+export const SEASONAL_WARM_COURSES: ReadonlyArray<{ region: string; months: readonly number[] }> = [{ region: "삿포로", months: [12, 1, 2] }];
+
+/** now(한국 시각 기준 월)에 계절 코스인 작업의 키 집합. */
+export function seasonalWarmKeys<T extends PlanTask>(tasks: readonly T[], nowMs: number): Set<string> {
+  const month = new Date(nowMs + 9 * 3600_000).getUTCMonth() + 1;
+  const regions = new Set(SEASONAL_WARM_COURSES.filter((c) => c.months.includes(month)).map((c) => c.region));
+  return new Set(tasks.filter((t) => regions.has(t.region)).map(warmTaskKey));
+}
+
 /** 워밍 크론 시각(vercel.json `0 8 * * *`) — 다음 워밍 예정 시각 계산용. 크론 시각을 바꾸면 여기도 같이 바꾼다. */
 export const WARM_CRON_HOUR_UTC = 8;
 
@@ -33,16 +43,18 @@ export function expiresBeforeNextWarm(createdAtMs: number, nowMs: number, ttlMs:
 }
 
 /**
- * 처리 순서: ① 저장본이 없는(missing) 색인 코스 → ② 이번에 갱신 안 하면 다음 워밍 전에 만료되는 색인 코스(expiringSoonKeys) → ③ 나머지 색인 코스 → ④ 색인 밖.
+ * 처리 순서: ① 저장본이 없는(missing) 색인 코스 → ② 이번에 갱신 안 하면 다음 워밍 전에 만료되는 색인 코스(expiringSoonKeys) → ③ 지금 계절 코스(seasonalKeys, 예: 12~2월 삿포로) → ④ 나머지 색인 코스 → ⑤ 색인 밖.
+ * 몫이 모자라 13개를 다 못 돌 때 밀리는 것은 뒤쪽(④)이다. 밀린 코스는 새 오류 없이 저장본 stale 서빙(#680)으로 200 을 유지한다.
  * 입력(expiring)은 이미 "오래된 순"(pickStaleTasks)이라 각 묶음 안의 순서는 입력 순서를 따른다.
  * indexedKeys 에 없는 것은 ④로 간다(지금은 색인 대상만 워밍하므로 사실상 빈 묶음).
  */
-export function orderWarmTasks<T extends PlanTask>(expiring: readonly T[], missingKeys: ReadonlySet<string>, indexedKeys?: ReadonlySet<string>, expiringSoonKeys?: ReadonlySet<string>): T[] {
+export function orderWarmTasks<T extends PlanTask>(expiring: readonly T[], missingKeys: ReadonlySet<string>, indexedKeys?: ReadonlySet<string>, expiringSoonKeys?: ReadonlySet<string>, seasonalKeys?: ReadonlySet<string>): T[] {
   const rank = (t: T): number => {
     const k = warmTaskKey(t);
-    if (indexedKeys && !indexedKeys.has(k)) return 3;
+    if (indexedKeys && !indexedKeys.has(k)) return 4;
     if (missingKeys.has(k)) return 0;
-    return expiringSoonKeys?.has(k) ? 1 : 2;
+    if (expiringSoonKeys?.has(k)) return 1;
+    return seasonalKeys?.has(k) ? 2 : 3;
   };
   return expiring
     .map((t, i) => ({ t, i, r: rank(t) }))

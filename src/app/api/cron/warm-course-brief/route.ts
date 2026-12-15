@@ -3,7 +3,7 @@ import { fetchRecentlyVisitedTasks, groupTasksByRegion } from "@/lib/server/cour
 import { INDEXED_COURSES } from "@/lib/indexedCourses";
 import { purgeOldUserAgents, recordWarmRun, recordWarmUsage, type WarmCourseUsage, warmErrorLabel, warmSourceFrom } from "@/lib/server/courseBuildStatus";
 import { isMapsThrottled, runWithFullWarmShare, runWithMapsSource, runWithTextProTally, throttledSkus, type TextProTally } from "@/lib/server/mapsBudget";
-import { fullShareKind, fullShareSummary, orderWarmTasks, selectWarmTargets, usesFullDailyShare, warmTaskKey, WARM_HUMAN_VISIT_WINDOW_MS, withTransientRetry } from "@/lib/server/warmPlan";
+import { fullShareKind, fullShareSummary, orderWarmTasks, seasonalWarmKeys, selectWarmTargets, usesFullDailyShare, warmTaskKey, WARM_HUMAN_VISIT_WINDOW_MS, withTransientRetry } from "@/lib/server/warmPlan";
 import { NextRequest, NextResponse } from "next/server";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
 import { getCourseBrief, isFreshBriefPayload, mapWithConcurrency, pickStaleTasks, resolveScope, TransientApiFailureError, type CourseDays, type WarmTask } from "@/lib/server/courseBrief";
@@ -102,7 +102,7 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
   const expiringSoonTasks = await pickStaleTasks(warmTargets, warmTargets.length, { expiringBeforeNextWarmOnly: true }).catch(() => [] as WarmTask[]);
   const expiringSoonKeys = new Set(expiringSoonTasks.map(warmTaskKey));
   const indexedKeys = new Set(indexedTasks.map(warmTaskKey));
-  const regionGroups = groupTasksByRegion(orderWarmTasks(expiring, missingKeys, indexedKeys, expiringSoonKeys), warmDailyMax());
+  const regionGroups = groupTasksByRegion(orderWarmTasks(expiring, missingKeys, indexedKeys, expiringSoonKeys, seasonalWarmKeys(indexedTasks, Date.now())), warmDailyMax());
   const batch = regionGroups.flat();
 
   const startedAt = Date.now();
