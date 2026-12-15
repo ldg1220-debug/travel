@@ -1,3 +1,4 @@
+import { INDEXED_COURSES } from "./indexedCourses";
 import { hasHangul, stripNameTail } from "./placeDisplayName";
 import { REQUIRED_LANDMARK_NAMES, matchesLandmarkName } from "./requiredLandmarkNames";
 import { altLabelFor } from "./regionTypicalDaysData";
@@ -484,6 +485,22 @@ export function buildCourseHubTitle(regionCount: number): string {
 
 export function buildCourseHubDescription(regionCount: number, pageCount: number): string {
   return `${regionCount}개 도시, ${pageCount}개 여행 코스를 한눈에. 일정별(당일치기·1박2일·2박3일…) 일자별 동선 지도 · 이동 시간을 정리했어요.`;
+}
+
+/**
+ * 화면에 보이는 "코스 수" — 홈 여권 스탬프·인기 코스 머리말/버튼·허브 제목이 모두 같은 분모를 쓰게 한다.
+ *
+ * 2026-12-15 실측: 홈 한 화면에 스탬프 `TRADULE 13 개 도시 코스` 와 버튼 `전체 12개 코스 보기` 가 같이 떴다.
+ * 스탬프는 색인 목록(indexedCourses.json)의 13개 도시를, 버튼은 DB 가 확인한 코스 페이지 12개(조합)를 세고 있었다 —
+ * 13번째로 넣은 삿포로는 목록에는 있는데 코스는 아직 만들어지지 않아(페이지는 "코스를 만드는 중이에요") 버튼 쪽에서 빠졌다.
+ * 이제 둘 다 "지금 열리는 코스"(확인된 코스 페이지)에서 센다 — 아직 만들어지지 않은 도시는 숫자에 들어가지 않는다.
+ * 확인된 조합을 하나도 못 읽었을 때(DB 장애)만 색인 목록 수로 대신한다 — 그때는 인기 코스 섹션 자체가 그려지지 않아
+ * 스탬프 옆에 비교할 숫자가 없다.
+ */
+export function publicCourseCounts(pages: readonly { region: string; days: number }[]): { cities: number; courses: number } {
+  const courses = new Set(pages.map((p) => `${p.region}/${p.days}`)).size;
+  if (courses === 0) return { cities: new Set(INDEXED_COURSES.map((c) => c.region)).size, courses: INDEXED_COURSES.length };
+  return { cities: new Set(pages.map((p) => p.region)).size, courses };
 }
 
 /** 허브 JSON-LD — CollectionPage + 코스 페이지 ItemList + BreadcrumbList. */

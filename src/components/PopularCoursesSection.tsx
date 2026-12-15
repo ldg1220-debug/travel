@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { fetchConfirmedCoursePages, pickPopularCourses, regionMeta } from "@/lib/server/coursePageIndex";
 import { courseCoverPhoto } from "@/lib/courseCoverPhotos";
-import { COURSE_HUB_PATH, courseCanonicalPath, daysToLabel, dayDisplayLabel } from "@/lib/coursePages";
+import { COURSE_HUB_PATH, courseCanonicalPath, daysToLabel, dayDisplayLabel, publicCourseCounts } from "@/lib/coursePages";
 import homeFeatureConfig from "@/data/homeFeature.json";
 import { resolveHomeFeature, type HomeFeatureConfig } from "@/lib/homeFeature";
 import { FeaturedLayout, PopularCourseGrid, type PopularCardItem } from "./PopularCourseCards";
@@ -40,7 +40,8 @@ export async function PopularCoursesSection({ limit = 12, embedded = false }: { 
   const popular = pickPopularCourses(confirmed, limit);
   if (popular.length === 0) return null;
   const featuredPage = embedded ? resolveHomeFeature(homeFeatureConfig as HomeFeatureConfig, confirmed) : null;
-  const regionCount = new Set(popular.map((p) => p.region)).size;
+  // 머리말·버튼의 숫자는 홈 여권 스탬프와 같은 분모(publicCourseCounts) — 한 화면에서 두 숫자가 어긋나지 않는다.
+  const counts = publicCourseCounts(confirmed);
   const cfg = homeFeatureConfig as HomeFeatureConfig;
   const items = popular.filter((p) => !(featuredPage && p.region === featuredPage.region)).map(toItem);
   return (
@@ -59,20 +60,20 @@ export async function PopularCoursesSection({ limit = 12, embedded = false }: { 
             <p className="mt-1.5 text-[14px] text-gh-ink-2 dark:text-slate-400">명소·맛집·이동 순서까지 일자별로 짜 둔 코스를 골라 내 일정으로 담아 가세요.</p>
           </div>
           <Link href={COURSE_HUB_PATH} className="inline-flex min-h-11 items-center rounded-full border border-gh-ink/80 px-5 text-[14px] font-bold text-gh-ink hover:bg-white dark:border-slate-500 dark:text-slate-100 dark:hover:bg-slate-800">
-            전체 {confirmed.length}개 코스 보기
+            전체 {counts.courses}개 코스 보기
           </Link>
         </div>
       ) : (
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[14px] font-bold text-brand-700 dark:text-brand-400">{regionCount}개 지역 · 일자별 동선</p>
+          <p className="text-[14px] font-bold text-brand-700 dark:text-brand-400">{counts.cities}개 지역 · 일자별 동선</p>
           <h2 id="popular-courses-heading" className="mt-1 text-xl font-extrabold text-slate-900 dark:text-slate-100 lg:text-[30px]">
             인기 여행 코스
           </h2>
           <p className="mt-1.5 text-[14px] text-slate-600 dark:text-slate-400">명소·맛집·이동 순서까지 짜 둔 코스를 골라 내 일정으로 담아 가세요.</p>
         </div>
         <Link href={COURSE_HUB_PATH} className="inline-flex min-h-11 items-center rounded-xl border border-brand-700 px-4 text-[14px] font-bold text-brand-700 hover:bg-brand-50 dark:border-brand-400 dark:text-brand-400 dark:hover:bg-slate-800">
-          전체 {confirmed.length}개 코스 보기
+          전체 {counts.courses}개 코스 보기
         </Link>
       </div>
       )}

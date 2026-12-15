@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { HomePage } from "./HomeClient";
 import { TravelpayoutsDriveScript } from "@/components/TravelpayoutsDriveScript";
 import { PopularCoursesSection } from "@/components/PopularCoursesSection";
+import { publicCourseCounts } from "@/lib/coursePages";
+import { fetchConfirmedCoursePages } from "@/lib/server/coursePageIndex";
 
 const TITLE = "트레쥴 - 여행 일정 짜기·여행 코스·AI 여행 플래너";
 const DESCRIPTION = "명소·맛집을 담으면 이동 시간과 거리를 계산해 일자별 동선을 짜 주는 AI 여행 플래너. 여행 코스 추천, 항공·숙소·eSIM까지 한 화면에서.";
@@ -66,7 +68,9 @@ const JSON_LD = {
 // 인기 코스 섹션이 DB(최근 30일 200 기록)를 읽으므로 빌드 시점 정적 생성이 아니라 요청 시 렌더(목록은 10분 메모).
 export const dynamic = "force-dynamic";
 
-export default function Page() {
+export default async function Page() {
+  // 여권 스탬프 숫자와 인기 코스 버튼 숫자가 같은 분모를 쓰도록, 서버에서 한 번 세어 내려준다(목록은 10분 메모라 추가 DB 비용 없음).
+  const courseCount = publicCourseCounts(await fetchConfirmedCoursePages()).cities;
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
@@ -75,7 +79,7 @@ export default function Page() {
       <TravelpayoutsDriveScript />
       {/* 작업지시서 2026-10-12 "코스 페이지가 고아입니다" §2③ — 서버 렌더 정적 링크(크롤러용).
           2026-11-30 design-illustrations §4 — 본문 폭 안에 그리려고 HomePage 의 슬롯으로 넘긴다(처음 온 방문자는 4단계 안내 아래). */}
-      <HomePage popularSlot={<PopularCoursesSection embedded />} />
+      <HomePage courseCount={courseCount} popularSlot={<PopularCoursesSection embedded />} />
     </>
   );
 }

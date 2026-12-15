@@ -37,7 +37,7 @@ import type { SavedPlan } from "@/lib/types";
 // 웰컴→V2 취향퀴즈→V1 코치마크 전체 흐름)은 이번 PR 범위 밖(별도 PR로
 // 진행하기로 합의) — "완전 신규" 히어로는 그 전까지 AI 코스/직접 계획
 // 버튼 2개짜리 축약판으로만 처리한다.
-export function HomePage({ popularSlot }: { popularSlot?: ReactNode } = {}) {
+export function HomePage({ popularSlot, courseCount }: { popularSlot?: ReactNode; /** 서버가 센 지금 열리는 코스 수 — 여권 스탬프와 인기 코스 버튼이 같은 숫자를 쓰게 한다(`publicCourseCounts`). */ courseCount?: number } = {}) {
   const isFirstVisit = useIsFirstVisit();
   const { data: session } = useSession();
   const router = useRouter();
@@ -81,7 +81,7 @@ export function HomePage({ popularSlot }: { popularSlot?: ReactNode } = {}) {
   return (
     <div className="min-h-full bg-gh-cream bg-[radial-gradient(ellipse_70%_45%_at_85%_0%,#fde9ef_0%,transparent_70%),radial-gradient(ellipse_50%_35%_at_0%_0%,#fff3e5_0%,transparent_70%)] bg-no-repeat font-sans text-gh-ink dark:bg-slate-950 dark:bg-none dark:text-slate-100">
       <div className="mx-auto max-w-3xl px-4 pb-24 pt-6 sm:px-6 sm:pt-10 lg:max-w-5xl xl:max-w-6xl">
-        <HomeHero nickname={nickname} search={search} />
+        <HomeHero nickname={nickname} search={search} courseCount={courseCount} />
 
         {/* 처음 온 방문자(저장된 계획 없음)에겐 4단계 안내 위(2026-12-07 popular-courses-design), 기존 사용자는 맨 아래(예전 순서). 한 곳에만 그린다. */}
         {isFirstVisit && popularSlot}
@@ -96,6 +96,7 @@ export function HomePage({ popularSlot }: { popularSlot?: ReactNode } = {}) {
 
 /** 히어로 아래 "빠른 목적지" — 실제 색인 코스 페이지로 바로 가는 링크(검색·지도 호출 없음). */
 const QUICK_COURSES = INDEXED_COURSES.filter((c) => ["도쿄", "오사카", "다낭", "제주", "부산"].includes(c.region));
+/** 여권 스탬프 수의 폴백 — 페이지가 서버에서 센 값(`publicCourseCounts` — 지금 열리는 코스)을 넘기지 않을 때만 쓴다(단독 렌더·테스트). */
 const INDEXED_REGION_COUNT = new Set(INDEXED_COURSES.map((c) => c.region)).size;
 
 function QuickCourseChips() {
@@ -199,7 +200,7 @@ function useHeroState(): HeroState | null {
  * 텍스트·CTA만 사용자 상태에 따라 바뀐다. 각 CTA 클릭은 `home_hero_cta`로
  * 계측한다(#169 인프라 재사용) — 개편 전후 전환율을 비교하기 위함.
  */
-function HomeHero({ nickname, search }: { nickname?: string | null; search: ReactNode }) {
+function HomeHero({ nickname, search, courseCount }: { nickname?: string | null; search: ReactNode; courseCount?: number }) {
   const router = useRouter();
   const state = useHeroState();
   const setActiveDate = useItineraryStore((s) => s.setActiveDate);
@@ -319,7 +320,7 @@ function HomeHero({ nickname, search }: { nickname?: string | null; search: Reac
         <HeroStats />
       </div>
 
-      <HeroCollage courseCount={INDEXED_REGION_COUNT} />
+      <HeroCollage courseCount={courseCount ?? INDEXED_REGION_COUNT} />
     </section>
   );
 }
