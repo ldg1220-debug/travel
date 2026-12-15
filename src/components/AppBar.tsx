@@ -39,6 +39,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/my": "MY",
   "/terms": "이용약관",
   "/privacy": "개인정보처리방침",
+  "/data-deletion": "데이터 삭제 안내",
   "/admin/reports": "신고 관리",
   "/admin": "관리자 대시보드",
   "/admin/users": "관리자 지정",

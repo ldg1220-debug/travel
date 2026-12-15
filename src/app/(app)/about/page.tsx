@@ -139,6 +139,10 @@ export default function AboutPage() {
         <Link href="/terms" className="font-semibold text-brand-700 hover:underline dark:text-brand-400">
           이용약관
         </Link>
+        {/* 2026-12-15 — Meta 앱의 "사용자 데이터 삭제" URL로 쓰는 공개 안내 페이지. */}
+        <Link href="/data-deletion" className="font-semibold text-brand-700 hover:underline dark:text-brand-400">
+          데이터 삭제 안내
+        </Link>
         <Link href="/course/all" className="font-semibold text-brand-700 hover:underline dark:text-brand-400">
           여행 코스 모음
         </Link>
