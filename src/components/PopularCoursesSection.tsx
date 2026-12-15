@@ -56,7 +56,7 @@ export async function PopularCoursesSection({ limit = 12, embedded = false }: { 
             <h2 id="popular-courses-heading" className="mt-1 text-[28px] font-extrabold tracking-[-0.03em] text-gh-ink dark:text-slate-100 lg:text-[40px]">
               인기 여행 코스
             </h2>
-            <p className="mt-1.5 text-[14px] text-gh-ink-2 dark:text-slate-400">{regionCount}개 지역 · 명소·맛집·이동 순서까지 짜 둔 코스를 골라 내 일정으로 담아 가세요.</p>
+            <p className="mt-1.5 text-[14px] text-gh-ink-2 dark:text-slate-400">명소·맛집·이동 순서까지 일자별로 짜 둔 코스를 골라 내 일정으로 담아 가세요.</p>
           </div>
           <Link href={COURSE_HUB_PATH} className="inline-flex min-h-11 items-center rounded-full border border-gh-ink/80 px-5 text-[14px] font-bold text-gh-ink hover:bg-white dark:border-slate-500 dark:text-slate-100 dark:hover:bg-slate-800">
             전체 {confirmed.length}개 코스 보기

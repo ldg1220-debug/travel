@@ -60,7 +60,8 @@ export default function AboutPage() {
       <section className="mt-5 space-y-2 text-[13.5px] leading-relaxed text-slate-700 dark:text-slate-300">
         <p>
           트레쥴은 여행지와 일수를 고르면 관광지·맛집·카페를 하루 동선으로 묶어 지도와 타임라인으로 보여주는
-          서비스입니다. 마음에 드는 코스는 내 일정으로 담아 날짜별로 고칠 수 있고, 다녀온 여행은 후기로 남길 수
+          서비스입니다. Google Maps·카카오 장소 데이터로 이동 시간과 거리를 계산해 다니기 편한 순서의 일자별
+          일정을 만들고, 항공·숙소·eSIM 링크까지 같은 화면에서 이어 드립니다. 마음에 드는 코스는 내 일정으로 담아 날짜별로 고칠 수 있고, 다녀온 여행은 후기로 남길 수
           있어요.
         </p>
         <p>

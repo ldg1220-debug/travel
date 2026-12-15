@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { useItineraryStore } from "@/store/itineraryStore";
 import { ReviewThumb } from "@/components/ReviewThumb";
 import { HeroCollage } from "./HeroCollage";
-import { HERO_BUTTON_ROW_CLASS, HERO_PRIMARY_BTN_CLASS, HERO_SECONDARY_BTN_CLASS, HeroPlaceholder, HeroText, NewVisitorHeroText, shouldRenderLatestFeed } from "./HeroLayout";
+import { HERO_BUTTON_ROW_CLASS, HERO_PRIMARY_BTN_CLASS, HERO_SECONDARY_BTN_CLASS, HERO_METHOD_POINTS, HeroPlaceholder, HeroText, NewVisitorHeroText, pickLatestFeedPosts, shouldRenderLatestFeed } from "./HeroLayout";
 import { INDEXED_COURSES } from "@/lib/indexedCourses";
 import { COURSE_HUB_PATH, courseCanonicalPath } from "@/lib/coursePages";
 import type { CourseDays } from "@/lib/server/courseBrief";
@@ -119,15 +119,17 @@ function QuickCourseChips() {
   );
 }
 
-/** 에디토리얼 숫자 띠 — 숫자는 실제 값(색인 도시 수, 온보딩 4단계)만. */
+/** 에디토리얼 띠 — 도시 수 대신 트레쥴 방식 3개(2026-12-14). 숫자는 실제 값(온보딩 4단계)만. */
 function HeroStats() {
   return (
     <dl className="mt-8 flex flex-wrap items-baseline gap-x-8 gap-y-3 border-t border-gh-line pt-5 dark:border-slate-800">
-      <div className="flex items-baseline gap-2">
-        <dt className="sr-only">큐레이션 코스</dt>
-        <dd className="font-editorial text-[40px] leading-none text-gh-ink dark:text-slate-100">{INDEXED_REGION_COUNT}</dd>
-        <dd className="text-[13px] text-gh-muted dark:text-slate-400">개 도시 큐레이션 코스</dd>
-      </div>
+      <dt className="sr-only">트레쥴 방식</dt>
+      {HERO_METHOD_POINTS.map((point) => (
+        <dd key={point} className="flex items-center gap-1.5 text-[14px] font-semibold text-gh-ink dark:text-slate-100">
+          <Check size={14} aria-hidden="true" className="text-gh-coral" />
+          {point}
+        </dd>
+      ))}
       <div className="flex items-baseline gap-2">
         <dt className="sr-only">일정 완성 단계</dt>
         <dd className="font-editorial text-[40px] leading-none text-gh-ink dark:text-slate-100">4</dd>
@@ -656,11 +658,13 @@ function LatestFeedSection() {
   const [posts, setPosts] = useState<FeedPost[] | null>(null);
 
   useEffect(() => {
-    fetchFeed(1, 4).then((data) => setPosts(data.posts));
+    fetchFeed(1, 12).then((data) => setPosts(data.posts));
   }, []);
 
   // 불러오는 중(null)·0건 모두 자리를 차지하지 않는다(CLS 방지) — 결과가 있을 때만 그린다.
   if (posts === null || !shouldRenderLatestFeed(posts)) return null;
+  // 같은 작성자 글은 1건까지만. 작성자가 1명뿐이면 "최신"이라 부르지 않는다(2026-12-14).
+  const { picked, authorCount } = pickLatestFeedPosts(posts, 4);
 
   return (
     <section className="mt-10">
@@ -669,7 +673,7 @@ function LatestFeedSection() {
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-brand-600 dark:bg-slate-800">
             <CordixIcon name="feed-announce" size={17} />
           </span>
-          <h2 className="text-xl font-bold tracking-tight">최신 여행 후기</h2>
+          <h2 className="text-xl font-bold tracking-tight">{authorCount > 1 ? "최신 여행 후기" : "여행 후기"}</h2>
         </div>
         <Link href="/feed" className="flex min-h-11 shrink-0 items-center gap-0.5 text-[12.5px] font-semibold text-brand-600 hover:text-brand-800">
           더 보기 <ChevronRight size={14} />
@@ -678,7 +682,7 @@ function LatestFeedSection() {
 
       {(
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {posts.map((post) => (
+          {picked.map((post) => (
             <Link
               key={post.id}
               href={`/trip/${post.id}`}
