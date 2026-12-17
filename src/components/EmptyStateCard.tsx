@@ -19,7 +19,7 @@ export function EmptyStateCard({
   action?: { label: string; onClick: () => void };
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-warm-hairline bg-warm-surface-alt/60 py-20 text-center dark:border-slate-800 dark:bg-slate-900/40">
+    <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-gh-line bg-gh-cream-deep/60 py-20 text-center dark:border-slate-800 dark:bg-slate-900/40">
       <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-warm-surface text-brand-600 ring-1 ring-warm-hairline dark:bg-slate-800 dark:text-brand-400 dark:ring-slate-700">
         {icon}
       </span>
@@ -28,7 +28,7 @@ export function EmptyStateCard({
       {action && (
         <button
           onClick={action.onClick}
-          className="mt-4 rounded-full bg-brand-700 px-4 py-2 text-[12.5px] font-semibold text-white transition-colors hover:bg-brand-800"
+          className="gh-focus mt-4 min-h-11 rounded-full bg-[image:var(--sunset-gradient-strong)] px-5 text-[13px] font-semibold text-white transition-colors hover:brightness-110"
         >
           {action.label}
         </button>

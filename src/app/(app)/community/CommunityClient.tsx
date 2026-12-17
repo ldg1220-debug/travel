@@ -13,6 +13,7 @@ import { COMMUNITY_CATEGORIES, communityCategoryLabel, isCommunityCategory } fro
 import { LoginModal } from "@/components/LoginModal";
 import { CommunityPostComposer } from "@/components/CommunityPostComposer";
 import { UserProfileSheet } from "@/components/UserProfileSheet";
+import { FilterChip } from "@/components/ui/gh";
 import { CommunitySegmentTabs } from "@/components/CommunitySegmentTabs";
 
 const SEARCH_DEBOUNCE_MS = 400;
@@ -68,52 +69,39 @@ export function CommunityPage() {
   };
 
   return (
-    <div className="min-h-full bg-slate-50 font-sans text-slate-900">
-      {/* feed/page.tsx와 같은 이유로 2xl에서 한 번 더 넓힘 — 아래 grid도 맞춤. */}
-      <div className="mx-auto max-w-lg px-4 pb-24 pt-8 sm:px-6 lg:max-w-3xl lg:px-8 2xl:max-w-6xl">
-        <CommunitySegmentTabs current="community" />
-        <div className="mb-6 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <CordixIcon name="group" size={20} stroke="#BC5200" />
-            <h2 className="text-2xl font-bold tracking-tight">커뮤니티</h2>
-          </div>
+    <div className="min-h-full bg-gh-cream font-sans text-gh-ink">
+      {/* 후기 피드(/feed)와 같은 틀: 제목 + 대표 CTA → 세그먼트 탭 → 둥근 검색 → 필터 칩. */}
+      <div className="mx-auto max-w-5xl px-4 pb-28 pt-8 sm:px-6 lg:pt-10">
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <h1 className="text-[length:clamp(1.75rem,3vw,2.5rem)] font-extrabold leading-tight text-gh-ink">커뮤니티</h1>
           <button
             onClick={handleWrite}
-            className="flex shrink-0 items-center gap-1 rounded-full bg-brand-700 px-3 py-1.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-brand-800"
+            className="gh-focus flex min-h-12 shrink-0 items-center gap-1.5 rounded-full bg-[image:var(--sunset-gradient-strong)] px-6 text-[14px] font-bold text-white shadow-[0_8px_20px_rgb(201_74_18/20%)] transition-colors hover:brightness-110 sm:px-8 sm:text-[15px]"
           >
-            <CordixIcon name="pencil" size={13} /> 글쓰기
+            <CordixIcon name="pencil" size={14} /> 글쓰기
           </button>
         </div>
+        <CommunitySegmentTabs current="community" />
 
-        <div className="mb-4 flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5">
-          <Search size={15} className="shrink-0 text-slate-500" />
+        <div className="mb-4 flex h-12 items-center gap-2 rounded-full border border-gh-line bg-white px-5 focus-within:border-gh-plum focus-within:shadow-[var(--gh-focus-ring)] sm:h-14">
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="제목, 내용으로 검색"
-            className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none"
+            aria-label="커뮤니티 글 검색"
+            className="min-w-0 flex-1 bg-transparent text-[14.5px] outline-none placeholder:text-gh-muted"
           />
+          <Search size={19} className="shrink-0 text-gh-ink-2" aria-hidden />
         </div>
 
-        <div className="mb-6 flex flex-wrap gap-1.5">
-          <button
-            onClick={() => setCategory("all")}
-            className={`rounded-full px-3 py-1.5 text-[12.5px] font-bold transition-colors ${
-              category === "all" ? "bg-brand-700 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"
-            }`}
-          >
+        <div className="-mx-4 mb-6 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+          <FilterChip selected={category === "all"} onClick={() => setCategory("all")}>
             전체
-          </button>
+          </FilterChip>
           {COMMUNITY_CATEGORIES.map((c) => (
-            <button
-              key={c.slug}
-              onClick={() => setCategory(c.slug)}
-              className={`rounded-full px-3 py-1.5 text-[12.5px] font-bold transition-colors ${
-                category === c.slug ? "bg-brand-700 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"
-              }`}
-            >
+            <FilterChip key={c.slug} selected={category === c.slug} onClick={() => setCategory(c.slug)}>
               {c.label}
-            </button>
+            </FilterChip>
           ))}
         </div>
 
@@ -126,7 +114,7 @@ export function CommunityPage() {
             subtitle={query ? "다른 검색어로 찾아보세요." : "가장 먼저 글을 남겨보세요."}
           />
         ) : (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             {posts.map((post) => (
               <CommunityPostCard
                 key={post.id}
@@ -143,7 +131,7 @@ export function CommunityPage() {
             <button
               onClick={loadMore}
               disabled={loadingMore}
-              className="flex min-h-11 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-60"
+              className="flex min-h-11 items-center gap-1.5 gh-focus rounded-full border border-gh-line bg-white px-4 py-2 text-[13px] font-semibold text-gh-ink-2 transition-colors hover:bg-gh-cream-deep disabled:opacity-60"
             >
               {loadingMore && <Loader2 size={13} className="animate-spin" />} 더 보기
             </button>
@@ -179,11 +167,12 @@ function CommunityPostCard({ post, onOpen, onOpenProfile }: { post: CommunityPos
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") onOpen();
       }}
-      className="group block w-full cursor-pointer rounded-3xl border border-slate-200/70 bg-white p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lg"
+      aria-label={post.title}
+      className="gh-focus group block w-full cursor-pointer rounded-3xl border border-gh-line bg-white p-5 text-left shadow-[var(--gh-shadow-card)] transition-all hover:-translate-y-0.5 hover:shadow-[var(--gh-shadow-popover)]"
     >
       <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="text-[12px] font-bold text-brand-600">{communityCategoryLabel(post.category)}</span>
-        <span className="shrink-0 text-[11.5px] text-slate-500">{formatDateLabel(post.createdAt.slice(0, 10))}</span>
+        <span className="rounded-full bg-[#fde6da] px-2.5 py-0.5 text-[12px] font-semibold text-[#9a3a10]">{communityCategoryLabel(post.category)}</span>
+        <span className="shrink-0 text-[12.5px] text-gh-muted">{formatDateLabel(post.createdAt.slice(0, 10))}</span>
       </div>
 
       <div className="flex gap-3">
@@ -193,20 +182,20 @@ function CommunityPostCard({ post, onOpen, onOpenProfile }: { post: CommunityPos
               e.stopPropagation();
               onOpenProfile();
             }}
-            className="mb-1.5 flex items-center gap-1.5"
+            className="gh-focus mb-2 flex items-center gap-1.5 rounded-full"
           >
             {post.authorImage ? (
               <ReviewThumb src={post.authorImage} size={20} className="h-5 w-5 shrink-0 rounded-full object-cover" />
             ) : (
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-pink-500 text-[10px] font-bold text-white">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[image:var(--sunset-gradient-strong)] text-[10px] font-bold text-white">
                 {(post.authorName ?? "여").trim().charAt(0)}
               </span>
             )}
-            <span className="truncate text-[12px] font-medium text-slate-500 hover:underline">{post.authorName ?? "여행자"}</span>
+            <span className="truncate text-[13px] font-semibold text-gh-ink-2 hover:underline">{post.authorName ?? "여행자"}</span>
           </button>
-          <h3 className="truncate text-[15.5px] font-bold tracking-tight text-slate-900">{post.title}</h3>
-          <p className="mt-1 line-clamp-2 text-[12.5px] leading-relaxed text-slate-500">{post.content}</p>
-          {post.commentCount > 0 && <p className="mt-1.5 text-[11.5px] font-semibold text-slate-500">댓글 {post.commentCount}</p>}
+          <h3 className="truncate text-[17px] font-bold tracking-tight text-gh-ink">{post.title}</h3>
+          <p className="mt-1.5 line-clamp-2 text-[13.5px] leading-relaxed text-gh-ink-2">{post.content}</p>
+          {post.commentCount > 0 && <p className="mt-1.5 text-[12px] font-semibold text-gh-muted">댓글 {post.commentCount}</p>}
         </div>
         {post.images[0] && (
           // eslint-disable-next-line @next/next/no-img-element -- uploaded blob URL

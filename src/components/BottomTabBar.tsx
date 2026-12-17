@@ -73,7 +73,7 @@ export function BottomTabBar() {
       />
       <nav
         aria-label="주요 메뉴"
-        className={`fixed inset-x-0 bottom-0 z-40 grid border-t border-slate-200 bg-white transition-[max-height,opacity] duration-200 ease-out md:hidden dark:border-slate-800 dark:bg-slate-900 ${
+        className={`fixed inset-x-0 bottom-0 z-40 grid border-t border-gh-line bg-gh-cream transition-[max-height,opacity] duration-200 ease-out md:hidden dark:border-slate-800 dark:bg-slate-900 ${
           collapsed ? "overflow-hidden opacity-0" : "opacity-100"
         }`}
         style={{
@@ -89,8 +89,8 @@ export function BottomTabBar() {
               key={tab.key}
               href={tab.href}
               onClick={(e) => navigateByDocumentIfNeeded(e, tab.href)}
-              className={`flex h-14 flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium ${
-                active ? "text-brand-700 dark:text-brand-400" : "text-slate-500 dark:text-slate-500"
+              className={`gh-focus relative flex h-14 flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium ${
+                active ? "font-bold text-gh-plum-deep dark:text-brand-400" : "text-slate-500 dark:text-slate-500"
               }`}
               aria-current={active ? "page" : undefined}
             >
@@ -100,6 +100,12 @@ export function BottomTabBar() {
                 <Home size={20} strokeWidth={active ? 2.3 : 1.8} />
               )}
               <span className="whitespace-nowrap">{tab.label}</span>
+              {active && (
+                <span
+                  aria-hidden
+                  className="absolute inset-x-5 top-0 h-0.5 rounded-b bg-[image:var(--sunset-gradient-strong)]"
+                />
+              )}
             </Link>
           );
         })}
