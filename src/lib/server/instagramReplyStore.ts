@@ -17,6 +17,13 @@ export type ClaimInput = {
   /** IGSID 해시(instagramWebhook.hashRecipient). 원본 ID 는 저장하지 않는다. */
   recipientHash: string;
   now: Date;
+  /**
+   * 수신거부("그만") 요청은 24시간 쿨다운을 건너뛴다. 링크 DM 을 받은 직후
+   * "그만"이라고 답하는 가장 흔한 흐름이 쿨다운에 걸려 수신거부가 기록되지
+   * 않던 문제(Cowork 검토 2026-12-17)를 막는다. 이벤트 1회성·수신거부 기록은
+   * 그대로 적용된다 — 쿨다운만 건너뛴다.
+   */
+  bypassCooldown?: boolean;
 };
 
 export type ClaimResult = "claimed" | "duplicate" | "cooldown" | "opted_out" | "unavailable";
@@ -38,7 +45,7 @@ type Queryable = Pick<typeof pool, "query">;
 
 export function createDbReplyStore(db: Queryable = pool): ReplyStore {
   return {
-    async claim({ eventKey, kind, recipientHash, now }) {
+    async claim({ eventKey, kind, recipientHash, now, bypassCooldown }) {
       try {
         // 1) 이벤트 1회성: 기본 키 충돌이면 Meta 재시도이거나 중복 이벤트다.
         const inserted = await db.query<{ event_key: string }>(
@@ -61,15 +68,19 @@ export function createDbReplyStore(db: Queryable = pool): ReplyStore {
         }
 
         // 3) 같은 사람에게 하루 한 번만. 실패·스킵은 세지 않는다(보내지 못한 건 제한할 이유가 없다).
-        const recent = await db.query(
-          `select 1 from instagram_auto_replies
-            where recipient_hash = $1 and event_key <> $2 and status = 'sent' and created_at > $3
-            limit 1`,
-          [recipientHash, eventKey, new Date(now.getTime() - RECIPIENT_COOLDOWN_MS)],
-        );
-        if (recent.rows.length > 0) {
-          await this.mark(eventKey, "skipped", "cooldown");
-          return "cooldown";
+        //    수신거부 요청(bypassCooldown)은 여기를 건너뛴다 — 쿨다운 때문에 "그만"을
+        //    놓치면 그 사람에게 계속 DM 이 가고, 그게 가장 큰 정책 위반이다.
+        if (!bypassCooldown) {
+          const recent = await db.query(
+            `select 1 from instagram_auto_replies
+              where recipient_hash = $1 and event_key <> $2 and status = 'sent' and created_at > $3
+              limit 1`,
+            [recipientHash, eventKey, new Date(now.getTime() - RECIPIENT_COOLDOWN_MS)],
+          );
+          if (recent.rows.length > 0) {
+            await this.mark(eventKey, "skipped", "cooldown");
+            return "cooldown";
+          }
         }
 
         return "claimed";
@@ -113,16 +124,18 @@ export function createMemoryReplyStore(): ReplyStore {
   const events = new Map<string, { status: ReplyStatus; createdAt: number; recipientHash: string }>();
   const optOuts = new Set<string>();
   return {
-    async claim({ eventKey, recipientHash, now }) {
+    async claim({ eventKey, recipientHash, now, bypassCooldown }) {
       if (events.has(eventKey)) return "duplicate";
       events.set(eventKey, { status: "skipped", createdAt: now.getTime(), recipientHash });
       if (optOuts.has(recipientHash)) {
         events.set(eventKey, { status: "skipped", createdAt: now.getTime(), recipientHash });
         return "opted_out";
       }
-      for (const [key, event] of events) {
-        if (key === eventKey || event.status !== "sent" || event.recipientHash !== recipientHash) continue;
-        if (event.createdAt > now.getTime() - RECIPIENT_COOLDOWN_MS) return "cooldown";
+      if (!bypassCooldown) {
+        for (const [key, event] of events) {
+          if (key === eventKey || event.status !== "sent" || event.recipientHash !== recipientHash) continue;
+          if (event.createdAt > now.getTime() - RECIPIENT_COOLDOWN_MS) return "cooldown";
+        }
       }
       events.set(eventKey, { status: "skipped", createdAt: now.getTime(), recipientHash });
       return "claimed";

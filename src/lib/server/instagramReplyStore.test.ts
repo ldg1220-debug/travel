@@ -74,6 +74,46 @@ describe("claim — 발송 관문", () => {
   });
 });
 
+describe("claim — 수신거부는 쿨다운 검사를 건너뛴다", () => {
+  // Cowork 검토 2026-12-17: 링크 DM 직후 "그만" 이 24시간 쿨다운에 막혀 기록되지 않았다.
+  it("bypassCooldown 이면 쿨다운 쿼리 없이 claimed", async () => {
+    const { db, calls } = fakeDb((sql) => {
+      if (sql.includes("insert into instagram_auto_replies")) return { rows: [{ event_key: "mid-1" }] };
+      if (sql.includes("instagram_opt_outs")) return { rows: [] };
+      if (sql.includes("status = 'sent'")) return { rows: [{ "?column?": 1 }] }; // 쿨다운 중이어도
+      return { rows: [] };
+    });
+    const store = createDbReplyStore(db);
+    await expect(
+      store.claim({ ...claimInput, eventKey: "mid-1", kind: "message", bypassCooldown: true }),
+    ).resolves.toBe("claimed");
+    expect(calls.some((call) => call.sql.includes("status = 'sent'"))).toBe(false);
+  });
+
+  it("bypassCooldown 이어도 중복 이벤트와 수신거부는 그대로 막는다", async () => {
+    const dup = fakeDb(() => ({ rows: [] }));
+    await expect(
+      createDbReplyStore(dup.db).claim({ ...claimInput, kind: "message", bypassCooldown: true }),
+    ).resolves.toBe("duplicate");
+
+    const optedOut = fakeDb((sql) =>
+      sql.includes("insert into instagram_auto_replies")
+        ? { rows: [{ event_key: "mid-2" }] }
+        : sql.includes("instagram_opt_outs")
+          ? { rows: [{ "?column?": 1 }] }
+          : { rows: [] },
+    );
+    await expect(
+      createDbReplyStore(optedOut.db).claim({
+        ...claimInput,
+        eventKey: "mid-2",
+        kind: "message",
+        bypassCooldown: true,
+      }),
+    ).resolves.toBe("opted_out");
+  });
+});
+
 describe("mark / optOut", () => {
   it("발송 결과는 detail 을 300자로 잘라 남긴다", async () => {
     const { db, calls } = fakeDb(() => ({ rows: [] }));

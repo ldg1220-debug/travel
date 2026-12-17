@@ -214,7 +214,9 @@ export function buildCommentReply(username: string | undefined): string {
 
 /** 수신거부 확인 — 한 번만 보내고 이후로는 아무것도 보내지 않는다. */
 export function buildStopConfirmation(): string {
-  return "자동 안내를 멈췄어요. 필요하실 때 다시 댓글이나 DM 주시면 안내드릴게요.";
+  // 예전 문구는 "필요하실 때 다시 댓글이나 DM 주시면 안내드릴게요" 였지만, opt-out 은
+  // 영구라 다시 요청해도 답이 가지 않는다 — 실제 동작과 맞게 고쳤다(Cowork 검토 2026-12-17).
+  return "자동 안내를 멈췄어요. 이후로는 다시 안내드리지 않아요.";
 }
 
 export function readInstagramEnv(env: NodeJS.ProcessEnv = process.env): InstagramEnv {

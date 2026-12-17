@@ -180,6 +180,52 @@ describe("인바운드 DM → 링크 답장", () => {
     expect(after.sent).toBe(0);
     expect(after.skipped).toBe(1);
   });
+
+  it("링크 DM 을 받은 직후 '그만' → 24시간 쿨다운에 막히지 않고 수신거부가 기록된다", async () => {
+    const store = createMemoryReplyStore();
+    const { client, calls } = fakeGraph();
+
+    // 1) 링크 요청 → DM 발송(같은 사람에게 status='sent' 기록이 생긴다).
+    const first = await processInstagramWebhook(dmBody("mid-link", "링크 주세요"), deps(client, { store }));
+    expect(first.sent).toBe(1);
+    expect(calls).toHaveLength(1);
+
+    // 2) 같은 날 바로 "그만" — 쿨다운에 걸려 스킵되면 이 사람은 이후로도 DM 을 계속 받는다.
+    const stop = await processInstagramWebhook(dmBody("mid-stop", "그만"), deps(client, { store }));
+    expect(stop.sent).toBe(1);
+    expect(stop.skipped).toBe(0);
+    expect(calls.map((call) => call.method)).toEqual(["sendDirectMessage", "sendDirectMessage"]);
+    expect(calls[1].input.text).toContain("멈췄");
+
+    // 3) 다음 날 다시 요청해도(쿨다운이 지나도) 아무것도 보내지 않는다.
+    const nextDay = new Date(NOON_KST.getTime() + 25 * 60 * 60 * 1000);
+    const again = await processInstagramWebhook(
+      dmBody("mid-link-2", "링크 주세요"),
+      deps(client, { store, now: () => nextDay }),
+    );
+    expect(again.sent).toBe(0);
+    expect(again.skipped).toBe(1);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("쿨다운 중이어도 수신거부는 기록되고, 같은 사람의 댓글 요청도 이후 전부 스킵된다", async () => {
+    const store = createMemoryReplyStore();
+    const { client, calls } = fakeGraph();
+
+    await processInstagramWebhook(commentBody(), deps(client, { store })); // 댓글 → 쿨다운 시작
+    const stop = await processInstagramWebhook(dmBody("mid-stop", "그만"), deps(client, { store }));
+    expect(stop.sent).toBe(1);
+
+    const later = new Date(NOON_KST.getTime() + 48 * 60 * 60 * 1000);
+    const comment = await processInstagramWebhook(
+      commentBody({ id: "comment-9" }),
+      deps(client, { store, now: () => later }),
+    );
+    expect(comment.sent).toBe(0);
+    expect(comment.skipped).toBe(1);
+    // 댓글 DM + 수신거부 확인, 그뒤로는 아무것도 안 나간다.
+    expect(calls.map((call) => call.method)).toEqual(["sendPrivateReply", "replyToComment", "sendDirectMessage"]);
+  });
 });
 
 describe("환경변수·정책 미충족 시 안전한 스킵", () => {

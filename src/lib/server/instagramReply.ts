@@ -119,9 +119,18 @@ export async function processInstagramWebhook(body: unknown, deps: ProcessDeps):
       continue;
     }
     const recipientHash = hashRecipient(recipientId);
+    // 수신거부는 발송 관문보다 먼저 판정한다 — 링크 DM 을 받은 직후에 오는 "그만"이
+    // 24시간 쿨다운에 막혀 기록되지 않으면 그 사람에게 계속 DM 이 간다.
+    const isStop = task.kind === "message" && isStopRequest(task.text);
 
     // 발송 전 관문 — 같은 이벤트 재처리 / 같은 사람 24시간 내 재발송 / 수신거부를 여기서 막는다.
-    const claim = await deps.store.claim({ eventKey: task.eventKey, kind: task.kind, recipientHash, now: now() });
+    const claim = await deps.store.claim({
+      eventKey: task.eventKey,
+      kind: task.kind,
+      recipientHash,
+      now: now(),
+      bypassCooldown: isStop,
+    });
     if (claim !== "claimed") {
       summary.skipped += 1;
       log(`건너뜀: ${claim}`, { event: task.eventKey });
@@ -135,7 +144,7 @@ export async function processInstagramWebhook(body: unknown, deps: ProcessDeps):
     };
 
     // 수신거부는 토큰·시간대와 무관하게 기록한다(요청 자체는 언제나 존중).
-    if (task.kind === "message" && isStopRequest(task.text)) {
+    if (isStop) {
       await deps.store.optOut(recipientHash);
       if (!deps.graph) {
         await fail("INSTAGRAM_SYSTEM_USER_TOKEN 미설정 — 수신거부만 기록");

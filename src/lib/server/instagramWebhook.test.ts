@@ -217,8 +217,13 @@ describe("발송 문구", () => {
     expect(buildCommentReply(undefined)).toBe("요청하신 링크를 DM으로 보내드렸어요.");
     expect(buildCommentReply("foodlover")).not.toContain("http");
   });
-  it("수신거부 확인 문구", () => {
-    expect(buildStopConfirmation()).toContain("멈췄");
+  it("수신거부 확인 문구는 실제 동작(영구 중단)과 맞는다", () => {
+    const text = buildStopConfirmation();
+    expect(text).toContain("멈췄");
+    // opt-out 은 영구라 다시 요청해도 답이 가지 않는다 — "다시 주시면 안내드릴게요" 같은 약속을 넣지 않는다.
+    expect(text).toContain("다시 안내드리지 않아요");
+    expect(text).not.toContain("주시면");
+    expect(text).not.toContain("안내드릴게요");
   });
 });
 
