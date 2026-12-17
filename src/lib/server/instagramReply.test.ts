@@ -1,37 +1,74 @@
 import { describe, expect, it } from "vitest";
 import { createMemoryReplyStore } from "./instagramReplyStore";
-import { processInstagramWebhook, type GraphClient, type SendResult } from "./instagramReply";
+import { processInstagramWebhook, type GraphClient, type QuickReply, type SendResult } from "./instagramReply";
+import {
+  buildFollowGateCompleteEventKey,
+  buildFollowGatePayload,
+  hashRecipient,
+  type InstagramAccountConfig,
+  type InstagramEnv,
+} from "./instagramWebhook";
 
 // 2026-12-17 피클 지시 "Meta 자동 DM 웹훅" — 발송 흐름 검증.
+// 2026-12-18 확장: 다중 계정 분기 + 2단계 팔로우 유도 DM(댓글 → 버튼 안내 → 클릭 → 링크).
 // 실제 계정에 DM 이 나가는 코드라, "보내야 할 때 한 번만 보내고 / 보내면 안 될 때는
 // 아무것도 보내지 않는다"를 네트워크 없이 확인한다(GraphClient 를 가짜로 갈아끼움).
 
 const IG_ID = "17841400000000000";
+const TRA_IG_ID = "17841400000000001";
 const NOON_KST = new Date("2026-12-17T03:00:00Z"); // 12:00 KST — 발송 시간대 안
 
-type Call = { method: keyof GraphClient; input: Record<string, string> };
+type Call = { method: keyof GraphClient; input: Record<string, unknown> };
 
 function fakeGraph(result: SendResult = { ok: true, id: "m-1" }) {
   const calls: Call[] = [];
   const record =
     (method: keyof GraphClient) =>
-    async (input: Record<string, string>): Promise<SendResult> => {
+    async (input: Record<string, unknown>): Promise<SendResult> => {
       calls.push({ method, input });
       return result;
     };
   const client: GraphClient = {
-    sendPrivateReply: record("sendPrivateReply"),
-    sendDirectMessage: record("sendDirectMessage"),
-    replyToComment: record("replyToComment"),
+    sendPrivateReply: record("sendPrivateReply") as GraphClient["sendPrivateReply"],
+    sendDirectMessage: record("sendDirectMessage") as GraphClient["sendDirectMessage"],
+    replyToComment: record("replyToComment") as GraphClient["replyToComment"],
   };
   return { client, calls };
 }
 
-const commentBody = (over: Record<string, unknown> = {}) => ({
+const INSTANT_ACCOUNT: InstagramAccountConfig = {
+  key: "k_secret_sauce",
+  igUserId: IG_ID,
+  username: "k.secret.sauce",
+  linkHubUrl: "https://k-secret-sauce.pages.dev/",
+  keywords: ["레시피", "정보", "링크"],
+  replyMode: "instant",
+  topic: "레시피·재료",
+  followButtonLabel: "팔로우 완료! 링크 받기",
+  affiliate: true,
+  affiliateDisclosure: "링크에는 쿠팡 파트너스 등 제휴 수수료가 포함될 수 있어요.",
+};
+
+const FOLLOW_GATE_ACCOUNT: InstagramAccountConfig = {
+  ...INSTANT_ACCOUNT,
+  replyMode: "follow_gate",
+};
+
+const TRA_ACCOUNT: InstagramAccountConfig = {
+  key: "tradule_official",
+  igUserId: TRA_IG_ID,
+  username: "tradule.official",
+  linkHubUrl: "https://www.tradule.co.kr/",
+  keywords: ["정보", "링크"],
+  replyMode: "instant",
+  affiliate: false,
+};
+
+const commentBody = (over: Record<string, unknown> = {}, igId = IG_ID) => ({
   object: "instagram",
   entry: [
     {
-      id: IG_ID,
+      id: igId,
       changes: [
         {
           field: "comments",
@@ -48,15 +85,15 @@ const commentBody = (over: Record<string, unknown> = {}) => ({
   ],
 });
 
-const dmBody = (mid: string, text: string, isEcho = false) => ({
+const dmBody = (mid: string, text: string, isEcho = false, igId = IG_ID) => ({
   object: "instagram",
   entry: [
     {
-      id: IG_ID,
+      id: igId,
       messaging: [
         {
           sender: { id: "999" },
-          recipient: { id: IG_ID },
+          recipient: { id: igId },
           timestamp: NOON_KST.getTime(),
           message: { mid, text, ...(isEcho ? { is_echo: true } : {}) },
         },
@@ -65,16 +102,67 @@ const dmBody = (mid: string, text: string, isEcho = false) => ({
   ],
 });
 
-const deps = (graph: GraphClient | null, over: Partial<Parameters<typeof processInstagramWebhook>[1]> = {}) => ({
+const quickReplyBody = (mid: string, payload: string, igId = IG_ID) => ({
+  object: "instagram",
+  entry: [
+    {
+      id: igId,
+      messaging: [
+        {
+          sender: { id: "999" },
+          recipient: { id: igId },
+          timestamp: NOON_KST.getTime(),
+          message: { mid, text: "팔로우 완료! 링크 받기", quick_reply: { payload } },
+        },
+      ],
+    },
+  ],
+});
+
+const postbackBody = (
+  payload: string,
+  opts: { igId?: string; timestamp?: number; mid?: string } = {},
+) => ({
+  object: "instagram",
+  entry: [
+    {
+      id: opts.igId ?? IG_ID,
+      messaging: [
+        {
+          sender: { id: "999" },
+          recipient: { id: opts.igId ?? IG_ID },
+          timestamp: opts.timestamp ?? NOON_KST.getTime(),
+          postback: {
+            title: "팔로우 완료! 링크 받기",
+            payload,
+            ...(opts.mid ? { mid: opts.mid } : {}),
+          },
+        },
+      ],
+    },
+  ],
+});
+
+const baseEnv = (account: InstagramAccountConfig = INSTANT_ACCOUNT): InstagramEnv => ({
+  token: "token",
+  linkHubUrl: account.linkHubUrl,
+  keywords: account.keywords,
+  accounts: [account],
+});
+
+const deps = (
+  graph: GraphClient | null,
+  over: Partial<Parameters<typeof processInstagramWebhook>[1]> = {},
+) => ({
   store: createMemoryReplyStore(),
   graph,
-  env: { token: graph ? "token" : undefined, linkHubUrl: "https://k-secret-sauce.pages.dev/", keywords: ["레시피", "정보", "링크"] },
+  env: baseEnv(),
   now: () => NOON_KST,
   log: () => {},
   ...over,
 });
 
-describe("댓글 → 비공개 답장 + 공개 답글", () => {
+describe("댓글 → 비공개 답장 + 공개 답글 (즉시 모드)", () => {
   it("키워드 댓글이면 DM 으로 링크를 보내고, 공개 답글에는 링크를 넣지 않는다", async () => {
     const { client, calls } = fakeGraph();
     const summary = await processInstagramWebhook(commentBody(), deps(client));
@@ -228,6 +316,303 @@ describe("인바운드 DM → 링크 답장", () => {
   });
 });
 
+describe("2단계 팔로우 유도 DM — 댓글 트리거 → 버튼 클릭 → 링크", () => {
+  const fgDeps = (
+    graph: GraphClient | null,
+    over: Partial<Parameters<typeof processInstagramWebhook>[1]> = {},
+  ) => deps(graph, { env: baseEnv(FOLLOW_GATE_ACCOUNT), ...over });
+
+  it("1단계: 키워드 댓글 → 링크 없이 팔로우 후 버튼 안내 DM + Quick Reply 버튼", async () => {
+    const { client, calls } = fakeGraph();
+    const summary = await processInstagramWebhook(commentBody(), fgDeps(client));
+
+    expect(summary).toMatchObject({ received: 1, sent: 1, failed: 0, skipped: 0 });
+    expect(calls.map((call) => call.method)).toEqual(["sendPrivateReply", "replyToComment"]);
+    expect(calls[0].input).toMatchObject({ igUserId: IG_ID, commentId: "comment-1" });
+    const text = String(calls[0].input.text);
+    expect(text).toContain("팔로우 후 아래 버튼을 누르시면 바로 레시피·재료 링크를 보내드려요!");
+    expect(text).not.toContain("http"); // 1단계에서는 링크를 주지 않는다
+    expect(text).not.toContain("k-secret-sauce.pages.dev");
+    expect(calls[0].input.quickReplies).toEqual<QuickReply[]>([
+      { title: "팔로우 완료! 링크 받기", payload: buildFollowGatePayload("레시피") },
+    ]);
+    expect(calls[1].input.text).toContain("@foodlover");
+    expect(calls[1].input.text).toContain("버튼");
+    expect(calls[1].input.text).not.toContain("http");
+  });
+
+  it("2단계: postback 버튼 클릭 → 실제 링크 + 대가성 안내 DM (24시간 쿨다운에 막히지 않는다)", async () => {
+    const store = createMemoryReplyStore();
+    const { client, calls } = fakeGraph();
+    const payload = buildFollowGatePayload("레시피");
+
+    // 1단계 — 댓글 → 버튼 안내 DM
+    await processInstagramWebhook(commentBody(), fgDeps(client, { store }));
+    expect(calls).toHaveLength(2);
+
+    // 2단계 — 같은 사람이 바로 버튼 클릭(1단계 'sent' 기록이 있어도 통과해야 한다)
+    const summary = await processInstagramWebhook(postbackBody(payload), fgDeps(client, { store }));
+    expect(summary).toMatchObject({ received: 1, sent: 1, failed: 0, skipped: 0 });
+    expect(calls).toHaveLength(3);
+    expect(calls[2].method).toBe("sendDirectMessage");
+    expect(calls[2].input).toMatchObject({ igUserId: IG_ID, recipientId: "999" });
+    const text = String(calls[2].input.text);
+    expect(text).toContain("https://k-secret-sauce.pages.dev/");
+    expect(text).toContain("자동");
+    expect(text).toContain("쿠팡 파트너스"); // 대가성 안내
+    expect(text).toContain("그만");
+  });
+
+  it("2단계: Quick Reply 클릭(message.quick_reply)도 같은 최종 링크 DM 을 보낸다", async () => {
+    const store = createMemoryReplyStore();
+    const { client, calls } = fakeGraph();
+    const payload = buildFollowGatePayload("레시피");
+
+    await processInstagramWebhook(commentBody(), fgDeps(client, { store }));
+    const summary = await processInstagramWebhook(quickReplyBody("mid-qr-1", payload), fgDeps(client, { store }));
+
+    expect(summary.sent).toBe(1);
+    expect(calls).toHaveLength(3);
+    expect(calls[2].method).toBe("sendDirectMessage");
+    expect(String(calls[2].input.text)).toContain("https://k-secret-sauce.pages.dev/");
+    expect(String(calls[2].input.text)).toContain("쿠팡 파트너스");
+  });
+
+  it("버튼을 여러 번 눌러도 같은 날에는 링크 DM 을 한 번만 보낸다", async () => {
+    const store = createMemoryReplyStore();
+    const { client, calls } = fakeGraph();
+    const payload = buildFollowGatePayload("레시피");
+
+    await processInstagramWebhook(commentBody(), fgDeps(client, { store }));
+    const first = await processInstagramWebhook(
+      postbackBody(payload, { timestamp: NOON_KST.getTime(), mid: "pb-1" }),
+      fgDeps(client, { store }),
+    );
+    const second = await processInstagramWebhook(
+      postbackBody(payload, { timestamp: NOON_KST.getTime() + 1000, mid: "pb-2" }),
+      fgDeps(client, { store }),
+    );
+    const third = await processInstagramWebhook(
+      quickReplyBody("mid-qr-2", payload),
+      fgDeps(client, { store }),
+    );
+
+    expect(first.sent).toBe(1);
+    expect(second.sent).toBe(0);
+    expect(second.skipped).toBe(1);
+    expect(third.sent).toBe(0);
+    expect(calls.filter((call) => call.method === "sendDirectMessage")).toHaveLength(1);
+  });
+
+  it("다음 날 다시 댓글 → 버튼을 누르면 다시 한 번 링크를 보낸다(날짜가 바뀌면 새 이벤트)", async () => {
+    const store = createMemoryReplyStore();
+    const { client, calls } = fakeGraph();
+    const payload = buildFollowGatePayload("레시피");
+    const nextDay = new Date(NOON_KST.getTime() + 25 * 60 * 60 * 1000);
+
+    await processInstagramWebhook(commentBody(), fgDeps(client, { store }));
+    await processInstagramWebhook(postbackBody(payload), fgDeps(client, { store }));
+
+    const nextComment = await processInstagramWebhook(
+      commentBody({ id: "comment-next-day" }),
+      fgDeps(client, { store, now: () => nextDay }),
+    );
+    const nextClick = await processInstagramWebhook(
+      postbackBody(payload, { timestamp: nextDay.getTime() }),
+      fgDeps(client, { store, now: () => nextDay }),
+    );
+
+    expect(nextComment.sent).toBe(1);
+    expect(nextClick.sent).toBe(1);
+    expect(calls.filter((call) => call.method === "sendDirectMessage")).toHaveLength(2);
+    expect(buildFollowGateCompleteEventKey("k_secret_sauce", hashRecipient("999"), "레시피", nextDay)).not.toBe(
+      buildFollowGateCompleteEventKey("k_secret_sauce", hashRecipient("999"), "레시피", NOON_KST),
+    );
+  });
+
+  it("수신거부한 사람이 버튼을 눌러도 링크를 보내지 않는다", async () => {
+    const store = createMemoryReplyStore();
+    const { client, calls } = fakeGraph();
+    await processInstagramWebhook(dmBody("mid-stop", "그만"), fgDeps(client, { store }));
+    const before = calls.length;
+
+    const summary = await processInstagramWebhook(
+      postbackBody(buildFollowGatePayload("레시피")),
+      fgDeps(client, { store }),
+    );
+    expect(summary.sent).toBe(0);
+    expect(summary.skipped).toBe(1);
+    expect(calls).toHaveLength(before);
+  });
+
+  it("follow_gate 계정에 키워드 DM 을 보내면 같은 1단계 버튼 안내를 DM 으로 보낸다", async () => {
+    const { client, calls } = fakeGraph();
+    const summary = await processInstagramWebhook(dmBody("mid-dm-keyword", "레시피 주세요"), fgDeps(client));
+    expect(summary.sent).toBe(1);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].method).toBe("sendDirectMessage");
+    expect(String(calls[0].input.text)).toContain("팔로우 후 아래 버튼을 누르시면");
+    expect(calls[0].input.quickReplies).toEqual<QuickReply[]>([
+      { title: "팔로우 완료! 링크 받기", payload: buildFollowGatePayload("레시피") },
+    ]);
+  });
+
+  it("처리할 수 없는 postback payload 는 무시한다", async () => {
+    const { client, calls } = fakeGraph();
+    const summary = await processInstagramWebhook(postbackBody("unknown:payload"), fgDeps(client));
+    expect(summary.sent).toBe(0);
+    expect(summary.skipped).toBe(1);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("다중 계정 분기 (@k.secret.sauce / @tradule.official)", () => {
+  const multiEnv: InstagramEnv = {
+    token: "default-token",
+    linkHubUrl: "https://k-secret-sauce.pages.dev/",
+    keywords: ["레시피", "정보", "링크"],
+    accounts: [
+      { ...FOLLOW_GATE_ACCOUNT, keywordLinks: { 레시피: { url: "https://k-secret-sauce.pages.dev/ep3", affiliate: true } } },
+      TRA_ACCOUNT,
+    ],
+  };
+
+  it("entry.id 로 계정을 갈라 각 계정의 링크·키워드·모드를 쓴다", async () => {
+    const store = createMemoryReplyStore();
+    const { client, calls } = fakeGraph();
+
+    // @k.secret.sauce — follow_gate → 1단계 버튼 안내
+    const k = await processInstagramWebhook(
+      commentBody({ text: "레시피 주세요" }, IG_ID),
+      deps(client, { store, env: multiEnv }),
+    );
+    expect(k.sent).toBe(1);
+    expect(String(calls[0].input.text)).toContain("팔로우 후 아래 버튼을 누르시면");
+    expect(calls[0].input.quickReplies).toBeDefined();
+    expect(String(calls[0].input.text)).not.toContain("ep3");
+
+    // @tradule.official — instant, 다른 사람/댓글 → 바로 tradule 링크 DM
+    const tra = await processInstagramWebhook(
+      {
+        object: "instagram",
+        entry: [
+          {
+            id: TRA_IG_ID,
+            changes: [
+              {
+                field: "comments",
+                value: { id: "tra-comment-1", text: "정보 주세요", from: { id: "888", username: "traveler" } },
+              },
+            ],
+          },
+        ],
+      },
+      deps(client, { store, env: multiEnv }),
+    );
+    expect(tra.sent).toBe(1);
+    expect(calls[2].input).toMatchObject({ igUserId: TRA_IG_ID, commentId: "tra-comment-1" });
+    expect(String(calls[2].input.text)).toContain("https://www.tradule.co.kr/");
+    expect(String(calls[2].input.text)).not.toContain("k-secret-sauce");
+    expect(String(calls[2].input.text)).not.toContain("수수료"); // affiliate=false
+    expect(calls[2].input.quickReplies).toBeUndefined();
+  });
+
+  it("@k.secret.sauce 버튼 클릭은 키워드별 링크(ep3)와 대가성 안내를 보낸다", async () => {
+    const store = createMemoryReplyStore();
+    const { client, calls } = fakeGraph();
+    await processInstagramWebhook(commentBody({ text: "레시피 주세요" }, IG_ID), deps(client, { store, env: multiEnv }));
+    const summary = await processInstagramWebhook(
+      postbackBody(buildFollowGatePayload("레시피")),
+      deps(client, { store, env: multiEnv }),
+    );
+    expect(summary.sent).toBe(1);
+    expect(calls).toHaveLength(3);
+    expect(calls[2].method).toBe("sendDirectMessage");
+    expect(String(calls[2].input.text)).toContain("https://k-secret-sauce.pages.dev/ep3");
+    expect(String(calls[2].input.text)).toContain("쿠팡 파트너스");
+  });
+
+  it("@tradule.official 은 레시피 키워드에 반응하지 않는다(계정별 키워드)", async () => {
+    const { client, calls } = fakeGraph();
+    const summary = await processInstagramWebhook(
+      commentBody({ text: "레시피 알려줘" }, TRA_IG_ID),
+      deps(client, { env: multiEnv }),
+    );
+    expect(summary.sent).toBe(0);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("설정에 없는 IG 계정의 이벤트는 건너뛴다", async () => {
+    const { client, calls } = fakeGraph();
+    const summary = await processInstagramWebhook(
+      commentBody({ text: "레시피" }, "17841499999999999"),
+      deps(client, { env: multiEnv }),
+    );
+    expect(summary.received).toBe(1);
+    expect(summary.skipped).toBe(1);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("계정별 토큰이 다르면 accountGraphs 의 해당 계정 클라이언트로 보낸다", async () => {
+    const store = createMemoryReplyStore();
+    const kGraph = fakeGraph();
+    const traGraph = fakeGraph();
+
+    const multiDeps = deps(kGraph.client, {
+      store,
+      env: multiEnv,
+      accountGraphs: { k_secret_sauce: kGraph.client, tradule_official: traGraph.client },
+    });
+
+    await processInstagramWebhook(commentBody({ text: "레시피" }, IG_ID), multiDeps);
+    expect(kGraph.calls).toHaveLength(2);
+    expect(traGraph.calls).toHaveLength(0);
+
+    await processInstagramWebhook(
+      {
+        object: "instagram",
+        entry: [
+          {
+            id: TRA_IG_ID,
+            changes: [
+              {
+                field: "comments",
+                value: { id: "tra-comment-2", text: "링크 주세요", from: { id: "777", username: "trip" } },
+              },
+            ],
+          },
+        ],
+      },
+      multiDeps,
+    );
+    expect(traGraph.calls).toHaveLength(2);
+    expect(traGraph.calls[0].input.igUserId).toBe(TRA_IG_ID);
+  });
+
+  it("키워드별 모드(keywordModes)로 같은 계정에서도 즉시/2단계를 고를 수 있다", async () => {
+    const account: InstagramAccountConfig = {
+      ...INSTANT_ACCOUNT,
+      keywordModes: { 레시피: "follow_gate" },
+    };
+    const store = createMemoryReplyStore();
+    const { client, calls } = fakeGraph();
+
+    // 레시피 → 2단계 안내
+    await processInstagramWebhook(commentBody({ text: "레시피 주세요" }), deps(client, { store, env: baseEnv(account) }));
+    expect(calls[0].input.quickReplies).toBeDefined();
+    expect(String(calls[0].input.text)).not.toContain("https://");
+
+    // 같은 사람이지만 다른 사람 ID 로 정보 요청 → 즉시 링크
+    const second = await processInstagramWebhook(
+      commentBody({ id: "c-2", text: "정보 주세요", from: { id: "777", username: "other" } }),
+      deps(client, { store, env: baseEnv(account) }),
+    );
+    expect(second.sent).toBe(1);
+    expect(calls[2].input.quickReplies).toBeUndefined();
+    expect(String(calls[2].input.text)).toContain("https://k-secret-sauce.pages.dev/");
+  });
+});
+
 describe("환경변수·정책 미충족 시 안전한 스킵", () => {
   it("토큰이 없으면 크래시 없이 스킵(200 응답은 라우트가 이미 함)", async () => {
     const summary = await processInstagramWebhook(commentBody(), deps(null));
@@ -236,9 +621,10 @@ describe("환경변수·정책 미충족 시 안전한 스킵", () => {
 
   it("LINK_HUB_URL 이 없으면 링크 없는 답장을 보내지 않고 스킵", async () => {
     const { client, calls } = fakeGraph();
+    const noLinkAccount: InstagramAccountConfig = { ...INSTANT_ACCOUNT, linkHubUrl: undefined };
     const summary = await processInstagramWebhook(
       commentBody(),
-      deps(client, { env: { token: "t", linkHubUrl: undefined, keywords: ["레시피"] } }),
+      deps(client, { env: baseEnv(noLinkAccount) }),
     );
     expect(calls).toHaveLength(0);
     expect(summary.skipped).toBe(1);
@@ -250,6 +636,21 @@ describe("환경변수·정책 미충족 시 안전한 스킵", () => {
     const summary = await processInstagramWebhook(commentBody(), deps(client, { now: () => night }));
     expect(calls).toHaveLength(0);
     expect(summary.skipped).toBe(1);
+  });
+
+  it("2단계 버튼 클릭도 21시~08시(KST)에는 링크를 보내지 않는다", async () => {
+    const store = createMemoryReplyStore();
+    const { client, calls } = fakeGraph();
+    const fgAccount = FOLLOW_GATE_ACCOUNT;
+    await processInstagramWebhook(commentBody(), deps(client, { store, env: baseEnv(fgAccount) }));
+    const night = new Date("2026-12-17T13:30:00Z"); // 22:30 KST
+    const summary = await processInstagramWebhook(
+      postbackBody(buildFollowGatePayload("레시피")),
+      deps(client, { store, env: baseEnv(fgAccount), now: () => night }),
+    );
+    expect(summary.sent).toBe(0);
+    expect(summary.skipped).toBe(1);
+    expect(calls.filter((call) => call.method === "sendDirectMessage")).toHaveLength(0);
   });
 
   it("이벤트가 없는 본문(검증용 POST 등)은 아무 일도 하지 않는다", async () => {

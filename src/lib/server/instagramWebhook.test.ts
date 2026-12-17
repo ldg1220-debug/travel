@@ -1,14 +1,23 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCommentReply,
+  buildFollowGateCompleteEventKey,
+  buildFollowGatePayload,
+  buildFollowGatePrompt,
   buildLinkMessage,
+  buildPostbackEventKey,
   buildStopConfirmation,
   collectTasks,
   detectKeyword,
+  findAccountForIgUser,
   hashRecipient,
   isStopRequest,
   isWithinSendWindow,
+  parseFollowGatePayload,
   parseTriggerKeywords,
+  readInstagramEnv,
+  resolveAccountLink,
+  resolveReplyMode,
   signWebhookBody,
   timingSafeEqualString,
   verifyWebhookSignature,
@@ -233,5 +242,266 @@ describe("수신자 해시", () => {
     expect(hashRecipient("17841400000000000")).not.toBe(hashRecipient("17841400000000001"));
     expect(hashRecipient("17841400000000000")).not.toContain("178414");
     expect(hashRecipient("17841400000000000")).toHaveLength(32);
+  });
+});
+
+describe("2단계 버튼 클릭 웹훅 정규화", () => {
+  it("postback 버튼 클릭을 꺼낸다 — mid 가 없으면 결정적 이벤트 키를 만든다", () => {
+    const body = {
+      object: "instagram",
+      entry: [
+        {
+          id: "17841400000000000",
+          messaging: [
+            {
+              sender: { id: "999" },
+              recipient: { id: "17841400000000000" },
+              timestamp: 1766000000000,
+              postback: { title: "팔로우 완료! 링크 받기", payload: buildFollowGatePayload("레시피") },
+            },
+          ],
+        },
+      ],
+    };
+    const [task] = collectTasks(body);
+    expect(task).toMatchObject({
+      kind: "postback",
+      igUserId: "17841400000000000",
+      senderId: "999",
+      payload: buildFollowGatePayload("레시피"),
+      isOwn: false,
+    });
+    expect(task.eventKey).toBe(buildPostbackEventKey("17841400000000000", "999", "1766000000000", buildFollowGatePayload("레시피")));
+    // 같은 본문이 다시 와도(재시도) 같은 이벤트 키 → 중복으로 막힌다.
+    expect(collectTasks(body)[0].eventKey).toBe(task.eventKey);
+  });
+
+  it("postback 에 mid 가 있으면 그 mid 를 이벤트 키로 쓴다", () => {
+    const body = {
+      object: "instagram",
+      entry: [
+        {
+          id: "17841400000000000",
+          messaging: [
+            {
+              sender: { id: "999" },
+              postback: { title: "버튼", payload: buildFollowGatePayload("정보"), mid: "pb-mid-1" },
+            },
+          ],
+        },
+      ],
+    };
+    expect(collectTasks(body)[0]).toMatchObject({ kind: "postback", eventKey: "pb-mid-1" });
+  });
+
+  it("Quick Reply 버튼 클릭(message.quick_reply.payload)을 꺼낸다", () => {
+    const payload = buildFollowGatePayload("레시피");
+    const body = {
+      object: "instagram",
+      entry: [
+        {
+          id: "17841400000000000",
+          messaging: [
+            {
+              sender: { id: "999" },
+              message: { mid: "mid-qr-1", text: "팔로우 완료! 링크 받기", quick_reply: { payload } },
+            },
+          ],
+        },
+      ],
+    };
+    const [task] = collectTasks(body);
+    expect(task).toMatchObject({ kind: "message", eventKey: "mid-qr-1", quickReplyPayload: payload, isOwn: false });
+  });
+});
+
+describe("팔로우 게이트 payload", () => {
+  it("키워드를 실어 보내고(한글 포함) 그대로 복원한다", () => {
+    const payload = buildFollowGatePayload("레시피");
+    expect(payload.startsWith("ig_follow_v1:")).toBe(true);
+    expect(payload).not.toContain("레시피"); // URL 인코딩
+    expect(parseFollowGatePayload(payload)).toBe("레시피");
+    expect(parseFollowGatePayload(buildFollowGatePayload("travel link"))).toBe("travel link");
+  });
+  it("접두어가 다르거나 비어 있으면 undefined", () => {
+    expect(parseFollowGatePayload(undefined)).toBeUndefined();
+    expect(parseFollowGatePayload("")).toBeUndefined();
+    expect(parseFollowGatePayload("other:payload")).toBeUndefined();
+    expect(parseFollowGatePayload("ig_follow_v1:")).toBeUndefined();
+    expect(parseFollowGatePayload("ig_follow_v1:%E0%A4%A")).toBeUndefined();
+  });
+});
+
+describe("1단계 팔로우 안내 문구", () => {
+  it("팔로우 후 버튼을 누르라는 문구와 주제가 들어가고, 링크 주소는 들어가지 않는다", () => {
+    const text = buildFollowGatePrompt("레시피·재료");
+    expect(text).toContain("팔로우 후 아래 버튼을 누르시면 바로 레시피·재료 링크를 보내드려요!");
+    expect(text).toContain("그만");
+    expect(text.split("\n")[0]).toContain("자동");
+    expect(text).not.toContain("http");
+  });
+  it("주제가 없으면 자연스러운 기본 문구로 대체한다", () => {
+    expect(buildFollowGatePrompt()).toContain("바로 링크를 보내드려요!");
+  });
+  it("공개 답글은 모드에 따라 버튼을 안내한다(링크는 여전히 없다)", () => {
+    const reply = buildCommentReply("foodlover", "follow_gate");
+    expect(reply).toContain("@foodlover");
+    expect(reply).toContain("버튼");
+    expect(reply).not.toContain("http");
+  });
+});
+
+describe("대가성 안내(제휴 링크)", () => {
+  it("제휴 링크면 기본 안내 문구가 붙고, 아니면 붙지 않는다", () => {
+    const affiliateText = buildLinkMessage("https://k-secret-sauce.pages.dev/", { affiliate: true });
+    expect(affiliateText).toContain("쿠팡 파트너스");
+    expect(affiliateText).toContain("수수료");
+    const customText = buildLinkMessage("https://k-secret-sauce.pages.dev/", {
+      affiliate: true,
+      affiliateDisclosure: "이 링크는 제휴 링크예요.",
+    });
+    expect(customText).toContain("이 링크는 제휴 링크예요.");
+    const plainText = buildLinkMessage("https://www.tradule.co.kr/", { affiliate: false });
+    expect(plainText).not.toContain("수수료");
+    expect(plainText).toContain("그만");
+  });
+});
+
+describe("계정별 설정(INSTAGRAM_ACCOUNTS_JSON)", () => {
+  const accountsJson = JSON.stringify([
+    {
+      key: "k_secret_sauce",
+      igUserId: "111",
+      username: "k.secret.sauce",
+      tokenEnv: "INSTAGRAM_TOKEN_K_SECRET_SAUCE",
+      linkHubUrl: "https://k-secret-sauce.pages.dev/",
+      keywords: ["레시피", "정보", "링크"],
+      replyMode: "follow_gate",
+      topic: "레시피·재료",
+      affiliate: true,
+      affiliateDisclosure: "쿠팡 파트너스 제휴 수수료가 포함될 수 있어요.",
+      keywordLinks: {
+        레시피: { url: "https://k-secret-sauce.pages.dev/ep3", affiliate: true },
+        정보: "https://k-secret-sauce.pages.dev/info",
+      },
+      keywordModes: { 정보: "instant" },
+    },
+    {
+      key: "tradule_official",
+      igUserId: "222",
+      username: "tradule.official",
+      linkHubUrl: "https://www.tradule.co.kr/",
+      keywords: ["정보", "링크"],
+      replyMode: "instant",
+    },
+  ]);
+
+  it("계정별 igUserId·키워드·링크·모드·토큰을 읽는다", () => {
+    const env = readInstagramEnv({
+      INSTAGRAM_SYSTEM_USER_TOKEN: "default-token",
+      INSTAGRAM_ACCOUNTS_JSON: accountsJson,
+      INSTAGRAM_TOKEN_K_SECRET_SAUCE: "k-token",
+    } );
+    expect(env.accounts).toHaveLength(2);
+    const k = findAccountForIgUser(env, "111");
+    expect(k?.key).toBe("k_secret_sauce");
+    expect(k?.token).toBe("k-token");
+    expect(k?.linkHubUrl).toBe("https://k-secret-sauce.pages.dev/");
+    expect(k?.replyMode).toBe("follow_gate");
+    expect(k?.keywords).toEqual(["레시피", "정보", "링크"]);
+    expect(k?.keywordLinks?.레시피).toEqual({ url: "https://k-secret-sauce.pages.dev/ep3", affiliate: true });
+    expect(k?.keywordLinks?.정보).toEqual({ url: "https://k-secret-sauce.pages.dev/info" });
+
+    const tra = findAccountForIgUser(env, "222");
+    expect(tra?.key).toBe("tradule_official");
+    expect(tra?.token).toBe("default-token"); // 계정 토큰이 없으면 기본 토큰
+    expect(tra?.linkHubUrl).toBe("https://www.tradule.co.kr/");
+    expect(tra?.replyMode).toBe("instant");
+    expect(tra?.keywords).toEqual(["정보", "링크"]);
+  });
+
+  it("tokenEnv 를 지정했는데 그 변수가 비어 있으면 기본 토큰으로 폴백하지 않는다", () => {
+    const env = readInstagramEnv({
+      INSTAGRAM_SYSTEM_USER_TOKEN: "default-token",
+      INSTAGRAM_ACCOUNTS_JSON: accountsJson,
+    } );
+    expect(findAccountForIgUser(env, "111")?.token).toBeUndefined();
+  });
+
+  it("설정에 없는 igUserId 는 undefined — 엉뚱한 계정으로 발송하지 않는다", () => {
+    const env = readInstagramEnv({ INSTAGRAM_ACCOUNTS_JSON: accountsJson } );
+    expect(findAccountForIgUser(env, "999999")).toBeUndefined();
+  });
+
+  it("깨진 JSON 이면 계정 목록이 비어 모든 이벤트를 건너뛴다(legacy 로 폴백하지 않음)", () => {
+    const env = readInstagramEnv({
+      INSTAGRAM_SYSTEM_USER_TOKEN: "default-token",
+      LINK_HUB_URL: "https://k-secret-sauce.pages.dev/",
+      INSTAGRAM_ACCOUNTS_JSON: "{not-json",
+    } );
+    expect(env.accounts).toEqual([]);
+    expect(findAccountForIgUser(env, "111")).toBeUndefined();
+  });
+
+  it("계정 항목에 igUserId 가 없으면 버린다", () => {
+    const env = readInstagramEnv({
+      INSTAGRAM_ACCOUNTS_JSON: JSON.stringify([{ key: "no-id", linkHubUrl: "https://x.test/" }]),
+    } );
+    expect(env.accounts).toEqual([]);
+  });
+
+  it("키워드별 모드·링크를 고른다(없으면 계정 기본값)", () => {
+    const env = readInstagramEnv({ INSTAGRAM_ACCOUNTS_JSON: accountsJson } );
+    const k = findAccountForIgUser(env, "111")!;
+    expect(resolveReplyMode(k, "레시피")).toBe("follow_gate");
+    expect(resolveReplyMode(k, "정보")).toBe("instant"); // keywordModes 덮어쓰기
+    expect(resolveAccountLink(k, "레시피")).toEqual({ url: "https://k-secret-sauce.pages.dev/ep3", affiliate: true });
+    expect(resolveAccountLink(k, "정보")).toEqual({ url: "https://k-secret-sauce.pages.dev/info", affiliate: true }); // 계정 affiliate 상속
+    expect(resolveAccountLink(k, "링크")).toEqual({ url: "https://k-secret-sauce.pages.dev/", affiliate: true });
+    const tra = findAccountForIgUser(env, "222")!;
+    expect(resolveAccountLink(tra, "정보")).toEqual({ url: "https://www.tradule.co.kr/", affiliate: false });
+  });
+
+  it("INSTAGRAM_ACCOUNTS_JSON 이 없으면 기존 환경변수로 단일 계정을 만든다", () => {
+    const env = readInstagramEnv({
+      INSTAGRAM_SYSTEM_USER_TOKEN: "t",
+      LINK_HUB_URL: "https://k-secret-sauce.pages.dev/",
+      INSTAGRAM_TRIGGER_KEYWORDS: "레시피,링크",
+    } );
+    expect(env.accounts).toHaveLength(1);
+    const account = findAccountForIgUser(env, "anything")!;
+    expect(account.replyMode).toBe("instant");
+    expect(account.keywords).toEqual(["레시피", "링크"]);
+    expect(account.linkHubUrl).toBe("https://k-secret-sauce.pages.dev/");
+    expect(resolveAccountLink(account, "레시피")).toEqual({ url: "https://k-secret-sauce.pages.dev/", affiliate: true });
+  });
+
+  it("legacy 단일 설정도 INSTAGRAM_REPLY_MODE=follow_gate 로 2단계 모드를 켤 수 있다", () => {
+    const env = readInstagramEnv({
+      LINK_HUB_URL: "https://k-secret-sauce.pages.dev/",
+      INSTAGRAM_REPLY_MODE: "follow_gate",
+      INSTAGRAM_FOLLOW_TOPIC: "레시피·재료",
+    } );
+    expect(env.accounts[0].replyMode).toBe("follow_gate");
+    expect(env.accounts[0].topic).toBe("레시피·재료");
+  });
+});
+
+describe("2단계 버튼 클릭 이벤트 키", () => {
+  it("같은 사람·같은 키워드·같은 날은 같은 키, 날짜가 바뀌면 다른 키", () => {
+    const hash = hashRecipient("999");
+    const day1 = new Date("2026-12-18T03:00:00Z"); // 12:00 KST
+    const day1Later = new Date("2026-12-18T09:00:00Z"); // 18:00 KST
+    const day2 = new Date("2026-12-19T03:00:00Z");
+    const a = buildFollowGateCompleteEventKey("k_secret_sauce", hash, "레시피", day1);
+    const b = buildFollowGateCompleteEventKey("k_secret_sauce", hash, "레시피", day1Later);
+    const c = buildFollowGateCompleteEventKey("k_secret_sauce", hash, "레시피", day2);
+    const otherKeyword = buildFollowGateCompleteEventKey("k_secret_sauce", hash, "정보", day1);
+    const otherAccount = buildFollowGateCompleteEventKey("tradule_official", hash, "레시피", day1);
+    expect(a).toBe(b);
+    expect(a).not.toBe(c);
+    expect(a).not.toBe(otherKeyword);
+    expect(a).not.toBe(otherAccount);
+    expect(a).not.toContain("999");
   });
 });

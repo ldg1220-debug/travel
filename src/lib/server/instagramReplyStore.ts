@@ -13,7 +13,7 @@ import { pool } from "@/lib/server/db";
 export type ClaimInput = {
   /** 댓글 ID 또는 메시지 mid — 이것으로 1회성을 판정한다. */
   eventKey: string;
-  kind: "comment" | "message";
+  kind: "comment" | "message" | "postback";
   /** IGSID 해시(instagramWebhook.hashRecipient). 원본 ID 는 저장하지 않는다. */
   recipientHash: string;
   now: Date;

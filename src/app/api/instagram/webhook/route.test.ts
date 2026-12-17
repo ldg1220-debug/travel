@@ -126,4 +126,37 @@ describe("POST /api/instagram/webhook — 이벤트 수신", () => {
     expect(response.status).toBe(400);
     expect(pending).toHaveLength(0);
   });
+
+  it("2단계 버튼 클릭(postback) 본문도 서명 검증 후 after 로 처리한다", async () => {
+    const postbackBody = JSON.stringify({
+      object: "instagram",
+      entry: [
+        {
+          id: "17841400000000000",
+          messaging: [
+            {
+              sender: { id: "999" },
+              postback: { title: "팔로우 완료! 링크 받기", payload: "ig_follow_v1:%EB%A0%88%EC%8B%9C%ED%94%BC" },
+            },
+          ],
+        },
+      ],
+    });
+    const response = await POST(postRequest(postbackBody));
+    expect(response.status).toBe(200);
+    expect(processMock).not.toHaveBeenCalled();
+    for (const run of pending) await run();
+    expect(processMock).toHaveBeenCalledTimes(1);
+    expect(receivedBodies[0]).toEqual(JSON.parse(postbackBody));
+  });
+
+  it("2단계 버튼 클릭 본문이라도 서명이 틀리면 403 으로 막는다", async () => {
+    const postbackBody = JSON.stringify({
+      object: "instagram",
+      entry: [{ id: "17841400000000000", messaging: [{ sender: { id: "999" }, postback: { payload: "x" } }] }],
+    });
+    const response = await POST(postRequest(postbackBody, signWebhookBody(BODY, SECRET)));
+    expect(response.status).toBe(403);
+    expect(pending).toHaveLength(0);
+  });
 });
