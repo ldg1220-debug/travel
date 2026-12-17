@@ -21,12 +21,15 @@ import type { CourseBrief, CourseBriefSpot } from "@/lib/server/courseBrief";
 const getCourseBriefMock = vi.fn<(region: string, days: 1 | 2 | 3) => Promise<CourseBrief>>();
 const lastOptions: { value?: { requestSource?: string; humanEntry?: string } } = {};
 const peekBriefMock = vi.fn<() => Promise<CourseBrief | null>>();
+// 2026-12-14 — 워밍 몫 부족으로 오늘 갱신을 못 한 색인 코스의 지난 저장본(TTL 밖) 읽기.
+const peekStaleBriefMock = vi.fn<() => Promise<CourseBrief | null>>().mockResolvedValue(null);
 
 vi.mock("@/lib/server/courseBrief", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/server/courseBrief")>();
   return {
     ...actual,
     peekBrief: () => peekBriefMock(),
+    peekStaleBrief: () => peekStaleBriefMock(),
     getCourseBrief: (region: string, days: 1 | 2 | 3, _budget?: number, options?: { requestSource?: string; humanEntry?: string }) => {
       lastOptions.value = options;
       return getCourseBriefMock(region, days);
@@ -354,7 +357,7 @@ describe("코스 페이지 — 검색 로봇", () => {
 });
 
 // 작업지시서 2026-10-28 "코스 페이지는 사람이 열 때만" — 색인 대상(indexedCourses.json)이 아닌 코스는 noindex · JSON-LD 없음, 사람만 그 자리에서 생성한다.
-describe("코스 페이지 — 색인 대상 12개 외에는 요청 시 생성", () => {
+describe("코스 페이지 — 색인 대상 13개 외에는 요청 시 생성", () => {
   beforeEach(() => {
     getCourseBriefMock.mockReset();
     getCourseBriefMock.mockResolvedValue(thickBrief());
@@ -370,6 +373,11 @@ describe("코스 페이지 — 색인 대상 12개 외에는 요청 시 생성",
     const html = renderToStaticMarkup(await CoursePage({ params }));
     return { metadata, html };
   };
+
+  it("삿포로 3박4일은 색인 대상 — metadata 에 noindex 가 없다", async () => {
+    const { metadata } = await render("삿포로", "3박4일");
+    expect(metadata.robots).toBeUndefined();
+  });
 
   it("색인 대상(경주 2박3일)은 색인 허용 + JSON-LD 2개", async () => {
     const { metadata, html } = await render("경주", "2박3일");
@@ -520,6 +528,23 @@ describe("색인 코스 저장본 없음 + 빌드 실패", () => {
     expect((await generateMetadata({ params })).robots).toBeUndefined();
     await expect(CoursePage({ params })).resolves.toBeTruthy();
     expect(bumpCounterMock).toHaveBeenCalledWith("indexedUnavailable");
+  });
+
+  it("지난 저장본이 있으면 빈 화면 대신 그 코스를 보여주고 색인을 유지한다", async () => {
+    const { SyncBuildSkippedError } = await import("@/lib/server/courseBrief");
+    getCourseBriefMock.mockRejectedValue(new SyncBuildSkippedError("경주", "quota"));
+    peekStaleBriefMock.mockResolvedValue(thickBrief());
+    const { generateMetadata, default: CoursePage } = await import("./page");
+    const params = Promise.resolve({ region: "경주", days: "2박3일" });
+    // 색인 코스인데 오늘 워밍에서 밀린 경우 — noindex 를 붙이지 않고(색인 유지) 실제 코스를 보여준다.
+    expect((await generateMetadata({ params })).robots).toBeUndefined();
+    const el = await CoursePage({ params });
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const html = renderToStaticMarkup(el as React.ReactElement);
+    expect(html).not.toContain("코스를 새로 고치는 중이에요");
+    expect(html).toContain("최근 확인된 코스를 그대로 보여드리고 있어요");
+    expect(bumpCounterMock).not.toHaveBeenCalledWith("indexedUnavailable");
+    peekStaleBriefMock.mockResolvedValue(null);
   });
 
   it("비색인 코스(경주 1박2일)는 예외 그대로 — 안내 화면·카운터 없음", async () => {

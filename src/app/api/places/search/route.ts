@@ -1,5 +1,5 @@
-import { chooseGuardedMask, runWithMapsAudience, runWithMapsRoute, settleGuarded } from "@/lib/server/mapsBudget";
-import { getCachedSearch, isQueryTooShort, searchCacheKey, setCachedSearch } from "@/lib/server/placesSearchCache";
+import { chooseGuardedMask, markSearchLimited, nextQuotaResetAt, runWithLimitTracker, runWithMapsAudience, runWithMapsRoute, settleGuarded, type LimitTracker } from "@/lib/server/mapsBudget";
+import { getCachedSearch, getStoredSearch, isQueryTooShort, searchCacheKey, setCachedSearch, setStoredSearch } from "@/lib/server/placesSearchCache";
 import { isBotUserAgent } from "@/lib/botUserAgent";
 import { NextRequest, NextResponse } from "next/server";
 import { getTrendingPlaces } from "@/lib/server/getTrendingPlaces";
@@ -48,6 +48,16 @@ const CATEGORY_LABEL_KO: Record<string, string> = {
 /** Whether a response actually came from the live Google Places / Kakao Local API, or fell back to cached/mock data — callers that only want to show genuinely-real results (e.g. /discover's live-search section) key off this instead of assuming "200 OK" means real data. */
 export type PlaceSearchSource = "google" | "kakao" | "mock";
 
+/** 응답 본문 — `limited`: 하루 몫이 차서 Google 을 부르지 않은 빈 결과(+`quotaResetAt` 리셋 시각 ISO) · `overseasFallback`: 국내 검색이 0건이라 해외(Google)로 다시 찾은 결과. */
+export interface PlaceSearchBody {
+  places: Place[];
+  source: PlaceSearchSource;
+  nextPageToken?: string;
+  limited?: boolean;
+  quotaResetAt?: string;
+  overseasFallback?: boolean;
+}
+
 /**
  * Proximity filler words ("우메다 근처 맛집" → "우메다 맛집"). Google/Kakao
  * text search doesn't understand "near X" literally — leaving these in
@@ -94,6 +104,19 @@ function nearWantType(want: string): string | undefined {
 
 const NEAR_RADIUS_M = 3000;
 
+/** 현지어 이름 조회용 마스크 — displayName·id 만 필요하므로 Enterprise(평점) 필드를 빼 text-pro 로 센다(작업지시서 2026-12-13 §1-4①). */
+const NATIVE_NAME_MASK = "places.id,places.displayName";
+/** 넓혀 찾기 라벨 — 작업지시서 2026-12-13 §1-4② 5개 → 2개. 검색 1회당 호출 수를 줄인다. */
+export const FANOUT_AUG_LABELS = ["관광명소", "맛집"] as const;
+
+/** 질의(카테고리 단어 제외)가 해외 도시·국가 이름이면 true — 국내 모드 0건일 때 해외 검색으로 다시 찾을지 정한다. 이름이 아닌 질의로는 Google 을 부르지 않는다. */
+export function hasOverseasName(query: string): boolean {
+  const base = toLocalityBase(query);
+  if (!base) return false;
+  if (OVERSEAS_LOCALITY_NAMES.has(base)) return true;
+  return base.split(" ").some((t) => t.length >= 2 && OVERSEAS_LOCALITY_NAMES.has(t));
+}
+
 /** Category spread for a bare "X 근처" (no "Y" named) — one query per label, merged, so the grouped live-results UI has something in each theme bucket instead of whatever one generic query happened to surface. */
 const NEAR_FANOUT_LABELS = ["관광명소", "맛집", "카페", "술집", "숙소"];
 
@@ -101,6 +124,11 @@ const NEAR_FANOUT_LABELS = ["관광명소", "맛집", "카페", "술집", "숙�
 export const GET = withApiErrorHandling((request: NextRequest) => runWithMapsRoute("search", () => runWithMapsAudience(request.headers.get("user-agent"), () => handleSearch(request))));
 
 async function handleSearch(request: NextRequest): Promise<NextResponse> {
+  const tracker: LimitTracker = { limited: false };
+  return runWithLimitTracker(tracker, () => handleSearchInner(request, tracker));
+}
+
+async function handleSearchInner(request: NextRequest, tracker: LimitTracker): Promise<NextResponse> {
   // 지도 POI 클릭 등 이미 Google place_id를 아는 경우의 단건 조회 —
   // 작업지시서 2026-09-09 "계획 탭 지도에서 장소 정보가 좌표만 나옵니다"
   // §3. region/q와 무관하게(place_id 자체가 전역적으로 유일하다) 가장
@@ -127,18 +155,46 @@ async function handleSearch(request: NextRequest): Promise<NextResponse> {
   if (isBotUserAgent(request.headers.get("user-agent"))) return empty();
 
   // 같은 질의 10분 캐시(좌표 요청은 제외) — 실제 Google/Kakao 결과만 담는다.
-  const cacheKey = userLocation ? null : searchCacheKey({ region, category, query: rawQuery, hasToken: Boolean(pageToken) }) + `|${pageToken ?? ""}`;
+  // 국내 모드에서 해외 도시 이름이라 0건일 때 해외로 다시 찾는 건 클라이언트가 `overseasFallback=1` 로 요청한 경우만(지도·region 을 바꿀 수 있는 화면).
+  const allowOverseasFallback = request.nextUrl.searchParams.get("overseasFallback") === "1";
+  const cacheKey = userLocation ? null : searchCacheKey({ region, category, query: rawQuery, hasToken: Boolean(pageToken) }) + `|${pageToken ?? ""}` + (allowOverseasFallback ? "|ofb" : "");
   if (cacheKey) {
-    const hit = getCachedSearch<{ places: Place[]; source: PlaceSearchSource }>(cacheKey);
+    const hit = getCachedSearch<PlaceSearchBody>(cacheKey);
     if (hit) return NextResponse.json(hit);
+    // 인스턴스가 바뀌어 메모리가 비었어도 하루 안의 같은 검색은 DB 에서(작업지시서 2026-12-13 §1-4③).
+    const stored = await getStoredSearch<PlaceSearchBody>(cacheKey);
+    if (stored) {
+      setCachedSearch(cacheKey, stored);
+      return NextResponse.json(stored);
+    }
   }
-  const remember = <T extends { source: PlaceSearchSource }>(result: T): T => {
-    if (cacheKey && (result.source === "google" || result.source === "kakao")) setCachedSearch(cacheKey, result);
-    return result;
+  const finish = (result: PlaceSearchBody): NextResponse => {
+    // 한도로 못 부른 빈 결과는 "결과 없음"과 구분한다 — 보관하지 않는다.
+    if (tracker.limited && result.places.length === 0) {
+      return NextResponse.json({ ...result, limited: true, quotaResetAt: nextQuotaResetAt().toISOString() } satisfies PlaceSearchBody);
+    }
+    // 실제 Google/Kakao 결과만 보관한다(mock 제외). 한도로 일부만 부른 결과도 보관하지 않는다.
+    if (cacheKey && !tracker.limited && (result.source === "google" || result.source === "kakao")) {
+      setCachedSearch(cacheKey, result);
+      if (result.source === "google" && result.places.length > 0) void setStoredSearch(cacheKey, result);
+    }
+    return NextResponse.json(result);
   };
 
   if (region === "domestic") {
-    return NextResponse.json(remember(await searchDomestic(query, near, userLocation, pageToken)));
+    const dom = await searchDomestic(query, near, userLocation, pageToken);
+    // 국내 검색 안의 Google 보충 호출이 한도로 막힌 건 "해외 검색 한도" 안내 대상이 아니다.
+    tracker.limited = false;
+    // 국내(Kakao)가 0건인데 질의가 해외 도시·국가 이름이면 해외(Google)로 다시 찾는다. 해외 이름이 아니면 Google 을 부르지 않는다.
+    if (allowOverseasFallback && dom.places.length === 0 && !userLocation && !pageToken && hasOverseasName(query)) {
+      const googleApiKey = process.env.GOOGLE_PLACES_API_KEY || process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+      if (googleApiKey) {
+        const intl = await searchInternational(query, googleApiKey, CATEGORY_TYPE_MAP[category], category, near, null);
+        if (intl.source === "google" && intl.places.length > 0) return finish({ ...intl, overseasFallback: true });
+        if (tracker.limited) return finish({ places: [], source: "google" });
+      }
+    }
+    return finish(dom);
   }
 
   const googleApiKey = process.env.GOOGLE_PLACES_API_KEY || process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
@@ -147,7 +203,7 @@ async function handleSearch(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "Google API Key is completely missing" }, { status: 500 });
   }
   const includedType = CATEGORY_TYPE_MAP[category];
-  return NextResponse.json(remember(await searchInternational(query, googleApiKey, includedType, category, near, userLocation)));
+  return finish(await searchInternational(query, googleApiKey, includedType, category, near, userLocation));
 }
 
 interface GooglePlaceResult {
@@ -297,10 +353,7 @@ async function searchInternational(
   // matches, so we fan out into category-augmented variants and MERGE them
   // — that's what turns "우메다" into a full spread of spots instead of one
   // building. `aug` variants only matter once the direct ones came back thin.
-  const augLabels =
-    concept || includedType === "tourist_attraction"
-      ? ["관광명소", "명소", "전망대", "가볼만한곳", "맛집"]
-      : ["관광명소", "맛집", "명소", "카페", "가볼만한곳"];
+  const augLabels = FANOUT_AUG_LABELS;
 
   // Direct attempts, most-specific first (query as typed, category-expanded, unfiltered fallback).
   const direct: { q: string; type?: string }[] = [];
@@ -344,8 +397,7 @@ async function searchInternational(
   const FANOUT_MIN = 4;
   const wantFanout = !includedType && (concept || merged.length < FANOUT_MIN);
   if (wantFanout && locality) {
-    // Same parallel-wave approach — up to 5 attempts that used to run one at
-    // a time (each a full round trip) now fire together.
+    // Same parallel-wave approach — the (now 2) attempts fire together.
     await Promise.all(augLabels.map((lbl) => attempt({ q: `${locality} ${lbl}`, type: undefined })));
   }
 
@@ -380,7 +432,7 @@ async function callGoogleSearchText(
 ): Promise<Place[] | null> {
   const [ko, native] = await Promise.all([
     rawGoogleSearch(query, apiKey, includedType, "ko", bias),
-    rawGoogleSearch(query, apiKey, includedType, undefined, bias),
+    rawGoogleSearch(query, apiKey, includedType, undefined, bias, NATIVE_NAME_MASK),
   ]);
   if (ko === null) return null;
   const nativeById = new Map<string, string>();
@@ -395,10 +447,15 @@ async function rawGoogleSearch(
   includedType: string | undefined,
   languageCode: string | undefined,
   bias?: { lat: number; lng: number },
+  /** 지정하면 이 마스크로 부른다(현지어 이름 조회 — Enterprise 를 예약하지 않는다). 없으면 평점 포함 전체 마스크. */
+  maskOverride?: string,
 ): Promise<GooglePlaceResult[] | null> {
   // 작업지시서 2026-10-14 "Places 호출 비용" §2 — Enterprise 필드(평점 · 리뷰 수 · 가격대)는 월 한도 가드를 거친다(강등 시 평점 없이).
-  const guarded = await chooseGuardedMask("text", "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.priceLevel,places.primaryType,places.photos,places.googleMapsUri");
-  if (!guarded) return null;
+  const guarded = await chooseGuardedMask("text", maskOverride ?? "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.priceLevel,places.primaryType,places.photos,places.googleMapsUri");
+  if (!guarded) {
+    if (!maskOverride) markSearchLimited(); // 현지어 보조 호출은 한도 표시에서 뺀다 — 본 호출이 막혔을 때만 안내한다
+    return null;
+  }
   const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
     method: "POST",
     cache: "no-store",
@@ -716,7 +773,10 @@ async function domesticGoogleFallback(query: string, pageToken?: string): Promis
 /** Raw `places:searchText` fetch used for a fresh query or a `pageToken` continuation — returns null on a non-ok response. */
 async function fetchGooglePlacesPage(apiKey: string, body: Record<string, unknown>): Promise<{ places: GooglePlaceResult[]; nextPageToken?: string } | null> {
   const guarded = await chooseGuardedMask("text", "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.priceLevel,places.primaryType,places.photos,places.googleMapsUri,nextPageToken");
-  if (!guarded) return null;
+  if (!guarded) {
+    markSearchLimited();
+    return null;
+  }
   const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
     method: "POST",
     cache: "no-store",

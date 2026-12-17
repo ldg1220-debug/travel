@@ -470,6 +470,48 @@ export async function peekBrief(rawRegion: string, days: CourseDays): Promise<Co
   return previous?.brief ?? null;
 }
 
+/**
+ * 색인 대상 코스가 "오늘 워밍에서 밀렸을 때" 빈 화면 대신 지난 저장본을 내보내기 위한 읽기 —
+ * 2026-12-14 "트레쥴 수익화·SEO 점검" 초안.
+ *
+ * 배경(실측): 워밍 크론은 하루 1회·페이싱 몫(health: 필요 131 / 몫 75) 안에서만 돌아
+ * 2026-12-14 에는 오사카 3일·홍콩 3일이 "워밍 몫 소진(pacing)"으로 빠졌다. 두 코스의 마지막
+ * 저장본은 26시간(BRIEF_CACHE_TTL_MS)을 넘겨 readBriefCache·readPreviousVersionBrief 둘 다
+ * 걸러졌고, 페이지는 200 + "코스를 새로 고치는 중"(내용 0)으로 나갔다 — 색인된 돈 버는
+ * 페이지가 하루씩 비는 셈이다. 사이트맵에는 그대로 남아 있어 구글에겐 soft 404 가 된다.
+ *
+ * 그래서 TTL 을 넘긴 저장본까지 연다(기본 72시간 = 워밍을 이틀 연속 놓쳐도 버팀).
+ * 단, isFreshBriefPayload(현재 알고리즘 버전·필수 필드)를 통과한 것만 쓴다 — 옛 형식
+ * 응답을 되살리지 않는다. Google Places 데이터 보관 상한(30일) 안이고 화면에
+ * GoogleAttribution 이 그대로 남는다.
+ *
+ * ⚠️ 72시간은 "TTL 을 26시간으로 짧게 잡은 원래 정책(작업지시서 2026-10-14)"을 바꾸는
+ * 결정이다 — 운영자가 더 짧게(48시간) 혹은 더 길게 조정하려면 이 상수만 바꾼다.
+ */
+export const STALE_BRIEF_MAX_AGE_MS = 72 * 60 * 60 * 1000;
+
+export async function peekStaleBrief(rawRegion: string, days: CourseDays, maxAgeMs = STALE_BRIEF_MAX_AGE_MS): Promise<CourseBrief | null> {
+  const region = resolveRegionAlias(rawRegion);
+  if (!isSupportedRegion(region)) return null;
+  const scope = resolveScope(region);
+  const current = briefCacheKey(scope, region, days);
+  const prefix = current.slice(0, current.lastIndexOf(":v") + 2);
+  try {
+    const result = await pool.query<{ payload: CourseBrief }>(
+      `select payload from place_candidate_cache
+        where left(cache_key, $1) = $2 and created_at > now() - ($3 || ' milliseconds')::interval
+        order by created_at desc limit 5`,
+      [prefix.length, prefix, String(maxAgeMs)],
+    );
+    for (const row of result.rows) {
+      if (isFreshBriefPayload(row.payload)) return normalizeBriefPayload(row.payload);
+    }
+  } catch (err) {
+    console.error("[courseBrief] stale-brief read failed:", err);
+  }
+  return null;
+}
+
 export async function readBriefCache(key: string): Promise<CourseBrief | null> {
   const result = await pool.query<{ payload: CourseBrief; created_at: string }>(
     `select payload, created_at from place_candidate_cache where cache_key = $1`,

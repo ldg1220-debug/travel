@@ -63,7 +63,8 @@ export const NAV_TABS: NavTab[] = [
     // 보관함 2종(여행/장소)과 메시지는 MY 페이지에서 진입하는 하위 화면이라
     // 그리로 갔을 때도 MY가 활성 상태를 유지해야 "지금 어디 있는지" 감이
     // 안 끊긴다. /terms·/privacy도 MY의 링크에서만 들어오므로 같이 묶는다.
-    isActive: (p) => startsWithAny(p, ["/my", "/scrapbook", "/saved-places", "/messages", "/terms", "/privacy"]),
+    // 2026-12-15 — /data-deletion(데이터 삭제 안내)도 같은 법정 안내 문서라 같이 묶는다.
+    isActive: (p) => startsWithAny(p, ["/my", "/scrapbook", "/saved-places", "/messages", "/terms", "/privacy", "/data-deletion"]),
   },
 ];
 

@@ -343,17 +343,17 @@ describe("warm budget fit", () => {
     expect(appendWarmRun("bad", run(1, [[1, true]]))).toHaveLength(1);
   });
 
-  it("computeWarmBudgetFit: 성공·사용량>0 빌드만 평균 → ×색인 수, 몫 = floor(상한×0.75)", () => {
+  it("computeWarmBudgetFit: 성공·사용량>0 빌드만 평균 → ×색인 수, 몫 = floor(상한×0.5)", () => {
     const fit = computeWarmBudgetFit([run(1, [[10, true], [12, true], [3, false], [0, true]]), run(2, [[11, true]])], 12, 152);
-    expect(fit).toEqual({ warmTextProPerCourse: 11, warmDailyNeed: 132, warmDailyShare: 114, warmSampleRuns: 2, warmSampleBuilds: 3 });
-    expect(warmBudgetWarning(fit)).toBe("워밍 몫 부족: 필요 약 132 / 몫 114");
+    expect(fit).toEqual({ warmTextProPerCourse: 11, warmDailyNeed: 132, warmDailyShare: 76, warmSampleRuns: 2, warmSampleBuilds: 3 });
+    expect(warmBudgetWarning(fit)).toBe("워밍 몫 부족: 필요 약 132 / 몫 76");
   });
 
   it("기록이 없으면 null(경고 없음), 필요량 ≤ 몫이면 경고 없음", () => {
     const none = computeWarmBudgetFit([], 12, 152);
-    expect(none).toMatchObject({ warmTextProPerCourse: null, warmDailyNeed: null, warmDailyShare: 114 });
+    expect(none).toMatchObject({ warmTextProPerCourse: null, warmDailyNeed: null, warmDailyShare: 76 });
     expect(warmBudgetWarning(none)).toBeNull();
-    expect(warmBudgetWarning(computeWarmBudgetFit([run(1, [[9, true]])], 12, 152))).toBeNull(); // 108 ≤ 114
+    expect(warmBudgetWarning(computeWarmBudgetFit([run(1, [[9, true]])], 8, 152))).toBeNull(); // 72 ≤ 76
     expect(computeWarmBudgetFit([run(1, [[9, true]])], 12, null).warmDailyShare).toBeNull();
   });
 

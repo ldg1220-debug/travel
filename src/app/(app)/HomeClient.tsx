@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { useItineraryStore } from "@/store/itineraryStore";
 import { ReviewThumb } from "@/components/ReviewThumb";
 import { HeroCollage } from "./HeroCollage";
-import { HERO_BUTTON_ROW_CLASS, HERO_PRIMARY_BTN_CLASS, HERO_SECONDARY_BTN_CLASS, HeroPlaceholder, HeroText, NewVisitorHeroText, shouldRenderLatestFeed } from "./HeroLayout";
+import { HERO_BUTTON_ROW_CLASS, HERO_PRIMARY_BTN_CLASS, HERO_SECONDARY_BTN_CLASS, HERO_METHOD_POINTS, HeroPlaceholder, HeroText, NewVisitorHeroText, pickLatestFeedPosts, shouldRenderLatestFeed } from "./HeroLayout";
 import { INDEXED_COURSES } from "@/lib/indexedCourses";
 import { COURSE_HUB_PATH, courseCanonicalPath } from "@/lib/coursePages";
 import type { CourseDays } from "@/lib/server/courseBrief";
@@ -37,7 +37,7 @@ import type { SavedPlan } from "@/lib/types";
 // 웰컴→V2 취향퀴즈→V1 코치마크 전체 흐름)은 이번 PR 범위 밖(별도 PR로
 // 진행하기로 합의) — "완전 신규" 히어로는 그 전까지 AI 코스/직접 계획
 // 버튼 2개짜리 축약판으로만 처리한다.
-export function HomePage({ popularSlot }: { popularSlot?: ReactNode } = {}) {
+export function HomePage({ popularSlot, courseCount }: { popularSlot?: ReactNode; /** 서버가 센 지금 열리는 코스 수 — 여권 스탬프와 인기 코스 버튼이 같은 숫자를 쓰게 한다(`publicCourseCounts`). */ courseCount?: number } = {}) {
   const isFirstVisit = useIsFirstVisit();
   const { data: session } = useSession();
   const router = useRouter();
@@ -81,7 +81,7 @@ export function HomePage({ popularSlot }: { popularSlot?: ReactNode } = {}) {
   return (
     <div className="min-h-full bg-gh-cream bg-[radial-gradient(ellipse_70%_45%_at_85%_0%,#fde9ef_0%,transparent_70%),radial-gradient(ellipse_50%_35%_at_0%_0%,#fff3e5_0%,transparent_70%)] bg-no-repeat font-sans text-gh-ink dark:bg-slate-950 dark:bg-none dark:text-slate-100">
       <div className="mx-auto max-w-3xl px-4 pb-24 pt-6 sm:px-6 sm:pt-10 lg:max-w-5xl xl:max-w-6xl">
-        <HomeHero nickname={nickname} search={search} />
+        <HomeHero nickname={nickname} search={search} courseCount={courseCount} />
 
         {/* 처음 온 방문자(저장된 계획 없음)에겐 4단계 안내 위(2026-12-07 popular-courses-design), 기존 사용자는 맨 아래(예전 순서). 한 곳에만 그린다. */}
         {isFirstVisit && popularSlot}
@@ -96,6 +96,7 @@ export function HomePage({ popularSlot }: { popularSlot?: ReactNode } = {}) {
 
 /** 히어로 아래 "빠른 목적지" — 실제 색인 코스 페이지로 바로 가는 링크(검색·지도 호출 없음). */
 const QUICK_COURSES = INDEXED_COURSES.filter((c) => ["도쿄", "오사카", "다낭", "제주", "부산"].includes(c.region));
+/** 여권 스탬프 수의 폴백 — 페이지가 서버에서 센 값(`publicCourseCounts` — 지금 열리는 코스)을 넘기지 않을 때만 쓴다(단독 렌더·테스트). */
 const INDEXED_REGION_COUNT = new Set(INDEXED_COURSES.map((c) => c.region)).size;
 
 function QuickCourseChips() {
@@ -119,15 +120,17 @@ function QuickCourseChips() {
   );
 }
 
-/** 에디토리얼 숫자 띠 — 숫자는 실제 값(색인 도시 수, 온보딩 4단계)만. */
+/** 에디토리얼 띠 — 도시 수 대신 트레쥴 방식 3개(2026-12-14). 숫자는 실제 값(온보딩 4단계)만. */
 function HeroStats() {
   return (
     <dl className="mt-8 flex flex-wrap items-baseline gap-x-8 gap-y-3 border-t border-gh-line pt-5 dark:border-slate-800">
-      <div className="flex items-baseline gap-2">
-        <dt className="sr-only">큐레이션 코스</dt>
-        <dd className="font-editorial text-[40px] leading-none text-gh-ink dark:text-slate-100">{INDEXED_REGION_COUNT}</dd>
-        <dd className="text-[13px] text-gh-muted dark:text-slate-400">개 도시 큐레이션 코스</dd>
-      </div>
+      <dt className="sr-only">트레쥴 방식</dt>
+      {HERO_METHOD_POINTS.map((point) => (
+        <dd key={point} className="flex items-center gap-1.5 text-[14px] font-semibold text-gh-ink dark:text-slate-100">
+          <Check size={14} aria-hidden="true" className="text-gh-coral" />
+          {point}
+        </dd>
+      ))}
       <div className="flex items-baseline gap-2">
         <dt className="sr-only">일정 완성 단계</dt>
         <dd className="font-editorial text-[40px] leading-none text-gh-ink dark:text-slate-100">4</dd>
@@ -197,7 +200,7 @@ function useHeroState(): HeroState | null {
  * 텍스트·CTA만 사용자 상태에 따라 바뀐다. 각 CTA 클릭은 `home_hero_cta`로
  * 계측한다(#169 인프라 재사용) — 개편 전후 전환율을 비교하기 위함.
  */
-function HomeHero({ nickname, search }: { nickname?: string | null; search: ReactNode }) {
+function HomeHero({ nickname, search, courseCount }: { nickname?: string | null; search: ReactNode; courseCount?: number }) {
   const router = useRouter();
   const state = useHeroState();
   const setActiveDate = useItineraryStore((s) => s.setActiveDate);
@@ -317,7 +320,7 @@ function HomeHero({ nickname, search }: { nickname?: string | null; search: Reac
         <HeroStats />
       </div>
 
-      <HeroCollage courseCount={INDEXED_REGION_COUNT} />
+      <HeroCollage courseCount={courseCount ?? INDEXED_REGION_COUNT} />
     </section>
   );
 }
@@ -656,11 +659,13 @@ function LatestFeedSection() {
   const [posts, setPosts] = useState<FeedPost[] | null>(null);
 
   useEffect(() => {
-    fetchFeed(1, 4).then((data) => setPosts(data.posts));
+    fetchFeed(1, 12).then((data) => setPosts(data.posts));
   }, []);
 
   // 불러오는 중(null)·0건 모두 자리를 차지하지 않는다(CLS 방지) — 결과가 있을 때만 그린다.
   if (posts === null || !shouldRenderLatestFeed(posts)) return null;
+  // 같은 작성자 글은 1건까지만. 작성자가 1명뿐이면 "최신"이라 부르지 않는다(2026-12-14).
+  const { picked, authorCount } = pickLatestFeedPosts(posts, 4);
 
   return (
     <section className="mt-10">
@@ -669,7 +674,7 @@ function LatestFeedSection() {
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-brand-600 dark:bg-slate-800">
             <CordixIcon name="feed-announce" size={17} />
           </span>
-          <h2 className="text-xl font-bold tracking-tight">최신 여행 후기</h2>
+          <h2 className="text-xl font-bold tracking-tight">{authorCount > 1 ? "최신 여행 후기" : "여행 후기"}</h2>
         </div>
         <Link href="/feed" className="flex min-h-11 shrink-0 items-center gap-0.5 text-[12.5px] font-semibold text-brand-600 hover:text-brand-800">
           더 보기 <ChevronRight size={14} />
@@ -678,7 +683,7 @@ function LatestFeedSection() {
 
       {(
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {posts.map((post) => (
+          {picked.map((post) => (
             <Link
               key={post.id}
               href={`/trip/${post.id}`}

@@ -24,9 +24,10 @@ describe("fetchConfirmedCoursePages", () => {
         { region: "세부", days: "7", created_at: created, spots: spots(16) }, // 해변 없음
         { region: "세부", days: "7", created_at: created, spots: spots(16, { beach: true }) },
         { region: null, days: "3", created_at: created, spots: spots(12) },
+        { region: "삿포로", days: "4", created_at: created, spots: spots(14) }, // 2026-12-14 sapporo-course — 사이트맵·허브가 같은 색인 목록을 쓴다
       ] }));
     const result = await fetchConfirmedCoursePages();
-    expect(result.map((p) => `${p.region}/${p.days}`)).toEqual(["오사카/3"]); // 세부 7일은 색인 대상(indexedCourses.json)이 아니라 제외(2026-10-28)
+    expect(result.map((p) => `${p.region}/${p.days}`)).toEqual(["오사카/3", "삿포로/4"]); // 세부 7일은 색인 대상(indexedCourses.json)이 아니라 제외(2026-10-28)
     expect(result[0].lastModified).toEqual(created);
     expect(queryMock.mock.calls[0][1][0]).toBe(`content-brief:%:v${COURSE_ALGO_VERSION}`);
   });

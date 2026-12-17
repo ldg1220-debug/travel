@@ -65,6 +65,7 @@ import { RangeSelectPlaceModal } from "./RangeSelectPlaceModal";
 import { TrendSheet } from "./TrendSheet";
 import { PlaceDetailOverlay } from "./PlaceDetailOverlay";
 import { ScheduleModal } from "@/components/ScheduleModal";
+import { pickOpeningDate, pickScheduleDefaultDate } from "@/lib/plannerDefaultDate";
 import { SavePlanModal } from "@/components/SavePlanModal";
 import { SchedulePlanPickerModal, type SchedulePlanTarget } from "@/components/SchedulePlanPickerModal";
 import {
@@ -442,7 +443,10 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
   useEffect(() => {
     if (!hasStaleActiveDateCorrectionRun()) {
       suppressStaleActiveDateCorrection();
-      if (activeDate < todayISODate()) setActiveDate(todayISODate());
+      // 오늘 일정이 없고 오늘 이후 장소가 있으면 오늘 대신 가장 이른 장소 날짜로 연다(2026-12-13 지시서 §1-2).
+      // 일정 칸 창 시작은 위 "adjusting state during render" 보정이 activeDate 를 따라 맞춘다.
+      const opening = pickOpeningDate({ items, activeDate, today: todayISODate() });
+      if (opening) setActiveDate(opening);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount only
   }, []);
@@ -807,6 +811,9 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
   const budgetBreakdownByCurrency = groupBudgetByCurrency(budgetBreakdownItems);
 
   const [scheduleTarget, setScheduleTarget] = useState<ScheduleTarget | null>(null);
+  // 계획별로 사용자가 마지막으로 장소를 넣은 날짜 — 일정 넣기 창 기본 날짜(저장 데이터 아님, 화면 상태).
+  const [lastAddedByPlan, setLastAddedByPlan] = useState<Record<string, string>>({});
+  const lastAddedKey = activePlanId ?? "draft";
   // Place waiting on "어떤 계획에 추가할까요?" before its ScheduleModal opens —
   // only shown when there's an actual choice to make (see handleScheduleFromDetail).
   const [schedulePickerPlace, setSchedulePickerPlace] = useState<Place | null>(null);
@@ -2341,7 +2348,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
           {tab === "schedule" && (
             <div className="absolute inset-x-3 top-3 z-20 flex items-center gap-2">
               <div className="min-w-0 flex-1">
-                <PlacesSearchInput region={region} onSelect={handlePlaceDiscovered} />
+                <PlacesSearchInput region={region} onSelect={handlePlaceDiscovered} onRegionChange={setRegion} />
               </div>
               <button
                 onClick={toggleMapCollapsed}
@@ -3061,7 +3068,11 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
         {scheduleTarget && (
           <ScheduleModal
             place={scheduleTarget.place}
-            initialDate={scheduleTarget.mode === "edit" ? scheduleTarget.item.date : activeDate}
+            initialDate={
+              scheduleTarget.mode === "edit"
+                ? scheduleTarget.item.date
+                : pickScheduleDefaultDate({ items, activeDate, today: todayISODate(), lastAddedDate: lastAddedByPlan[lastAddedKey] })
+            }
             initialHour={scheduleTarget.mode === "edit" ? hourFromTime(scheduleTarget.item.time) : undefined}
             initialMinute={scheduleTarget.mode === "edit" ? Number(scheduleTarget.item.time.split(":")[1]) : 0}
             mode={scheduleTarget.mode}
@@ -3084,6 +3095,12 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
               if (scheduleTarget.mode === "create") {
                 addPlaces([scheduleTarget.place]);
                 registerAt(scheduleTarget.place, date, hour, minute, budget, duration, currency);
+                setLastAddedByPlan((m) => ({ ...m, [lastAddedKey]: date }));
+                // 넣은 날짜가 보이는 일정 칸 밖이면 그 날짜로 이동해 방금 넣은 장소가 보이게 한다.
+                if (!visibleDates.includes(date)) {
+                  setActiveDate(date);
+                  setWindowStart(date);
+                }
                 if (scheduleTarget.place.id === pendingSearchPlace?.id) setPendingSearchPlace(null);
               } else {
                 moveItem(scheduleTarget.item.id, date, hour, minute, budget, currency);

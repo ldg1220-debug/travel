@@ -301,6 +301,7 @@ export default function MyClient() {
         )}
 
         <Section>
+          <MenuRow icon="folder" label="트레쥴 소개" href="/about" />
           <MenuRow icon="folder" label="이용약관" href="/terms" />
           <MenuRow icon="folder" label="개인정보처리방침" href="/privacy" />
         </Section>

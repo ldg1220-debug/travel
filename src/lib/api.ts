@@ -10,11 +10,15 @@ export async function fetchTrendingPlaces(region: Region): Promise<Place[]> {
 }
 
 export async function searchPlaces(region: Region, query: string): Promise<Place[]> {
-  if (!query.trim()) return [];
+  return (await searchPlacesWithNotice(region, query)).places;
+}
+
+/** searchPlaces + 한도 소진 표시(`limited`) — 하루 몫이 차서 빈 결과일 때 "결과 없음" 대신 안내 문구를 보이게 한다. */
+export async function searchPlacesWithNotice(region: Region, query: string): Promise<{ places: Place[]; limited?: boolean; quotaResetAt?: string }> {
+  if (!query.trim()) return { places: [] };
   const res = await fetch(`/api/places/search?region=${region}&q=${encodeURIComponent(query)}`);
   if (!res.ok) throw new Error("Search failed");
-  const data = (await res.json()) as { places: Place[] };
-  return data.places;
+  return (await res.json()) as { places: Place[]; limited?: boolean; quotaResetAt?: string };
 }
 
 /** Loose category hint for /api/places/search's query-expansion — best-effort, not an exact match to /discover's own tag set. */
@@ -39,6 +43,9 @@ export interface LivePlaceSearchResult {
   places: Place[];
   /** Present only when the server found a genuine Google `nextPageToken` — pass it back in to fetch the next batch ("더 보기"). Undefined means there's nothing more to fetch. */
   nextPageToken?: string;
+  /** 하루 몫이 차서 Google 을 부르지 않은 빈 결과 — "결과 없음" 대신 안내 문구를 보여 준다(`quotaResetAt` = 리셋 시각 ISO). */
+  limited?: boolean;
+  quotaResetAt?: string;
 }
 
 export async function fetchLivePlaceSearch(
@@ -63,11 +70,12 @@ export async function fetchLivePlaceSearch(
     if (pageToken) params.set("pageToken", pageToken);
     const res = await fetch(`/api/places/search?${params.toString()}`);
     if (!res.ok) return { places: [] };
-    const data = (await res.json()) as { places?: Place[]; source?: "google" | "kakao" | "mock"; nextPageToken?: string };
+    const data = (await res.json()) as { places?: Place[]; source?: "google" | "kakao" | "mock"; nextPageToken?: string; limited?: boolean; quotaResetAt?: string };
     // "mock" means the route had no real API key (or the live call itself
     // failed) and quietly fell back to a cached/offline place list — showing
     // that under a "실시간 검색 결과 · 실제 장소" heading would be misleading,
     // so only a genuine google/kakao hit counts as a live result here.
+    if (data.limited && (data.places ?? []).length === 0) return { places: [], limited: true, quotaResetAt: data.quotaResetAt };
     if (data.source !== "google" && data.source !== "kakao") return { places: [] };
     return { places: data.places ?? [], nextPageToken: data.nextPageToken };
   } catch {

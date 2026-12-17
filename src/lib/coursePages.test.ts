@@ -24,7 +24,9 @@ import {
   isCoursePageEnabled,
   labelToDays,
   matchEnabledCourseRegion,
+  publicCourseCounts,
 } from "./coursePages";
+import { INDEXED_COURSES } from "./indexedCourses";
 import type { CourseBriefSpot } from "./server/courseBrief";
 import type { TravelMode } from "./server/courseRecommend";
 
@@ -601,5 +603,25 @@ describe("hasFinalConsonant — 끝 괄호 병기 제외 (작업지시서 2026-1
     expect(hasFinalConsonant("향미사")).toBe(false);
     expect(hasFinalConsonant("황리단길")).toBe(true);
     expect(hasFinalConsonant("Con Market")).toBe(false);
+  });
+});
+
+// 2026-12-15 — 홈 한 화면에 여권 스탬프 `TRADULE 13 개 도시 코스` 와 버튼 `전체 12개 코스 보기` 가 같이 떴다.
+// 스탬프는 색인 목록(indexedCourses.json) 13개 도시, 버튼은 DB 가 확인한 코스 페이지 12개를 세고 있었다.
+describe("publicCourseCounts — 스탬프·버튼·허브가 같은 분모를 쓴다 (2026-12-15)", () => {
+  it("확인된 코스 페이지에서 센다 — 같은 도시의 다른 일수는 도시 1 · 코스 2", () => {
+    expect(publicCourseCounts([{ region: "오사카", days: 3 }, { region: "오사카", days: 4 }, { region: "도쿄", days: 3 }])).toEqual({ cities: 2, courses: 3 });
+  });
+
+  it("색인 목록에만 있고 코스가 아직 없는 도시(2026-12-15 삿포로)는 숫자에 끼지 않는다", () => {
+    // 삿포로는 indexedCourses.json 에는 있지만 확인된 코스가 아니다 — 정답은 색인 목록 수가 아니라 확인된 코스 수.
+    const live = INDEXED_COURSES.filter((c) => c.region !== "삿포로");
+    const counts = publicCourseCounts(live);
+    expect(counts).toEqual({ cities: new Set(live.map((c) => c.region)).size, courses: live.length });
+    expect(counts.courses).toBeLessThan(INDEXED_COURSES.length);
+  });
+
+  it("확인된 조합이 하나도 없으면(DB 장애) 색인 목록 수로 대신한다", () => {
+    expect(publicCourseCounts([])).toEqual({ cities: new Set(INDEXED_COURSES.map((c) => c.region)).size, courses: INDEXED_COURSES.length });
   });
 });

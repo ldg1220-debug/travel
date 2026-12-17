@@ -12,7 +12,7 @@ import { courseCoverPhoto } from "@/lib/courseCoverPhotos";
 import CourseCover from "@/components/CourseCover";
 import { GoogleAttribution } from "@/components/GoogleAttribution";
 import { applyDisplayNames } from "@/lib/server/placeDisplayNames";
-import { getCourseBrief, peekBrief, resolveScope, SyncBuildSkippedError, UnsupportedRegionError, type CourseBrief, type CourseDays } from "@/lib/server/courseBrief";
+import { getCourseBrief, peekBrief, peekStaleBrief, resolveScope, SyncBuildSkippedError, UnsupportedRegionError, type CourseBrief, type CourseDays } from "@/lib/server/courseBrief";
 import { fetchRelatedTripPosts } from "@/lib/server/coursePageLinks";
 import { CoursePageUnavailableError, judgeCourseBrief, resolveCoursePageRoute } from "@/lib/server/coursePageGate";
 import { fetchConfirmedCoursePages, parentOfRegion, pickRelatedCourseLinks } from "@/lib/server/coursePageIndex";
@@ -39,12 +39,14 @@ import { CourseWebVitals } from "@/components/CourseWebVitals";
 import { CourseCtaLink } from "@/components/CourseCtaLink";
 import { TravelpayoutsDriveScript } from "@/components/TravelpayoutsDriveScript";
 import { LodgingAffiliateLinks } from "@/components/LodgingAffiliateLinks";
+import { AdSlot } from "@/components/AdSlot";
 import { CourseSpotDetail } from "@/components/CourseSpotDetail";
 import { TransitLink } from "@/components/TransitLink";
 import { TicketLink } from "@/components/TicketLink";
 import { hasTicketLink, ticketLinkUrl } from "@/lib/ticketAffiliate";
 import { FlightPriceCard } from "@/components/FlightPriceCard";
 import { getFlightCard } from "@/lib/server/flightPrices";
+import { TravelGearLinks } from "@/components/TravelGearLinks";
 import { EsimAffiliateLinks } from "@/components/EsimAffiliateLinks";
 import { courseEsimSubId, esimAffiliateLinks } from "@/lib/travelpayoutsEsim";
 import { lodgingAffiliateProviders } from "@/lib/lodgingAffiliate";
@@ -137,7 +139,16 @@ function normalizeParam(value: string): string {
  *    notFound()로 내려가게 한다 — 로그로 원인은 남긴다.
  */
 type LoadedCoursePage =
-  | { kind: "ok"; brief: CourseBrief; region: string; days: CourseDays; /** 색인 대상(indexedCourses.json) 여부 — 아니면 noindex·JSON-LD 없음. */ indexed: boolean }
+  | {
+      kind: "ok";
+      brief: CourseBrief;
+      region: string;
+      days: CourseDays;
+      /** 색인 대상(indexedCourses.json) 여부 — 아니면 noindex·JSON-LD 없음. */
+      indexed: boolean;
+      /** 2026-12-14 — 오늘 워밍에서 밀려(몫 소진) 지난 저장본을 그대로 내보내는 중. 내용은 실제 코스라 색인은 유지한다. */
+      stale?: boolean;
+    }
   /** 색인 대상이 아닌 코스를 봇·직접 호출이 열었는데 캐시가 없다 — Google 을 부르지 않고 가벼운 200(noindex)으로 답한다. */
   | { kind: "preparing"; region: string; days: CourseDays }
   /** 색인 대상 코스인데 저장본이 없고 그 자리 빌드도 못 했다 — 500 대신 "새로 고치는 중" 안내(200, noindex 없음). */
@@ -192,7 +203,15 @@ const loadCoursePage = cache(async (region: string, daysSegment: string, fromBlo
   } catch (err) {
     // 작업지시서 2026-12-06 #611 — 동기 빌드 쿨다운·하루 몫 상한으로 건너뛴 것: Google 호출 없이 준비 중 화면(200, noindex).
     if (err instanceof SyncBuildSkippedError) {
-      if (indexed) return { kind: "refreshing", region: route.region, days: route.days, reason: `sync-skipped(${err.skipReason})` };
+      if (indexed) {
+        // 2026-12-14 — 빈 "새로 고치는 중" 화면(200, 내용 0)은 색인된 돈 버는 페이지를 soft 404 로 만든다.
+        // TTL 을 넘긴 저장본이라도 있으면 그 코스를 그대로 보여주고, 갱신은 내일 워밍이 맡는다.
+        const stale = await peekStaleBrief(route.region, route.days).catch(() => null);
+        if (stale && judgeCourseBrief(stale, route.region, route.days) == null) {
+          return { kind: "ok", brief: stale, region: route.region, days: route.days, indexed, stale: true };
+        }
+        return { kind: "refreshing", region: route.region, days: route.days, reason: `sync-skipped(${err.skipReason})` };
+      }
       console.log(`[course-page] path=preparing region=${route.region} days=${route.days} source=${visit} (동기 빌드 건너뜀: ${err.skipReason})`);
       return { kind: "preparing", region: route.region, days: route.days };
     }
@@ -200,7 +219,13 @@ const loadCoursePage = cache(async (region: string, daysSegment: string, fromBlo
     // 지원하지 않는 지역은 존재하지 않는 페이지(영구 404), 그 밖의 예외는 일시적 실패다.
     const permanent = err instanceof UnsupportedRegionError;
     // 작업지시서 2026-12-08 — 색인 코스는 5xx 를 내지 않는다(5xx 가 이어지면 Google 이 색인에서 뺀다).
-    if (indexed && !permanent) return { kind: "refreshing", region: route.region, days: route.days, reason: "brief-threw" };
+    if (indexed && !permanent) {
+      const stale = await peekStaleBrief(route.region, route.days).catch(() => null);
+      if (stale && judgeCourseBrief(stale, route.region, route.days) == null) {
+        return { kind: "ok", brief: stale, region: route.region, days: route.days, indexed, stale: true };
+      }
+      return { kind: "refreshing", region: route.region, days: route.days, reason: "brief-threw" };
+    }
     return { kind: "missing", reason: "brief-threw", permanent };
   }
   // 작업지시서 2026-09-28 §2-② · 2026-09-29 "#277 검증" §2 — API(course-brief route.ts)·사이트맵과 같은
@@ -400,6 +425,12 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
         {region} {daysLabel} 코스
       </h1>
       <p className="mt-2 text-[13.5px] text-slate-600 dark:text-slate-300">{intro}</p>
+      {loaded.stale && (
+        // 2026-12-14 — 지난 저장본을 그대로 보여주는 중이라는 사실을 숨기지 않는다(새 가격·영업시간이 아닐 수 있음).
+        <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-[12px] text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          최근 확인된 코스를 그대로 보여드리고 있어요. 오늘 안에 최신 정보로 갱신될 예정이에요.
+        </p>
+      )}
 
       {map828 && mapSrcSet && (
         // 첫 화면 LCP 지도 — /_next/image 를 거치지 않고 원본 라우트가 직접 내리는 WebP(640w·828w)를 쓴다.
@@ -426,6 +457,12 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       >
         이 코스로 내 일정 만들기
       </CourseCtaLink>
+
+      {/* 숙소 제휴(작업지시서 2026-12-14 "워밍 몫 절감·전환" §2) — 같은 페이지의 "이 코스로 내 일정 만들기" 클릭이 위 11 : 아래 1(7일)이라
+          제휴 블록도 본문(일자별 카드) 뒤에서 지도·CTA 바로 아래로 올린다. 링크·문구·고지는 그대로이고 위치만 바뀐다. */}
+      <LodgingAffiliateLinks region={region} providers={lodgingLinks} className="mt-4 rounded-2xl border border-slate-100 px-3 py-2 dark:border-slate-800" />
+      {/* 여행 준비물 제휴(쿠팡 파트너스) — env 가 비면 렌더 0. */}
+      <TravelGearLinks region={region} surface="course" />
 
       {/* 일자별 카드 — 장소 · 종류 · 다음 이동을 텍스트로 렌더한다(이미지만 X, 블로그 일자 카드와 같은 데이터). */}
       <div className="mt-6 space-y-5">
@@ -469,6 +506,8 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
           </section>
         ))}
       </div>
+      {/* 광고 — 일자별 카드(본문)를 다 읽은 지점. 2026-12-14 수익화 초안: env 없으면 아무것도 안 나온다. */}
+      <AdSlot kind="inline" className="mt-6" />
       {transitNotes.map((note) => (
         <p key={note} className="mt-3 text-[12px] text-slate-500 dark:text-slate-400">
           {note}
@@ -486,11 +525,13 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       {/* 평점은 코스에 없다 — 이름·위치가 Google 콘텐츠라 출처만 밝힌다(작업지시서 2026-10-20). */}
       <GoogleAttribution variant="place" className="mt-3" />
 
-      <LodgingAffiliateLinks region={region} providers={lodgingLinks} />
       {/* 항공권 — 날짜 고르기 + 검색. 가격은 "최근 검색된 최저가"(예시)이고 없으면 가격 줄만 안내로 바뀐다. */}
       <FlightPriceCard card={flightCard} region={region} days={brief.days} surface="course" />
       {/* 해외 코스만 — 각 사 홈페이지로 가는 제휴 링크(특정 상품 추천 아님). */}
       {resolveScope(region) !== "domestic" && <EsimAffiliateLinks region={region} links={esimAffiliateLinks(courseEsimSubId(region), region)} />}
+
+      {/* 광고 — 본문 끝(관련 코스로 넘어가기 전). */}
+      <AdSlot kind="bottom" className="mt-8 border-t border-slate-100 pt-4 dark:border-slate-800" />
 
       {(related.sameRegion.length > 0 || related.sameCountry.length > 0 || related.otherDestinations.length > 0) && (
         <nav aria-label="관련 코스" className="mt-8 border-t border-slate-100 pt-4 dark:border-slate-800">

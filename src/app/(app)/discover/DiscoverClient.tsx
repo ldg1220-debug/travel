@@ -50,6 +50,7 @@ import { FolderChips } from "@/components/FolderChips";
 import { SchedulePlanPickerModal, type SchedulePlanTarget } from "@/components/SchedulePlanPickerModal";
 import { useItineraryStore, MAX_SAVED_PLANS } from "@/store/itineraryStore";
 import { isDomesticCoordinate } from "@/lib/maps/regionForCoords";
+import { limitedSearchMessage } from "@/lib/placeSearchNotice";
 import { fetchDiscoverBundle, fetchDiscoverSearch, fetchLivePlaceSearch, logLodgingCtaEvent } from "@/lib/api";
 import { useUserLocation } from "@/lib/useUserLocation";
 import { LIVE_SORTS, sortPlaces, type LiveSortKey } from "@/lib/placeSort";
@@ -1568,8 +1569,14 @@ function SearchResults({
   if (routes.length === 0 && total === 0 && !isRefetching && !hasLiveResults && !isLiveInitialLoading) {
     return (
       <div className="rounded-2xl border border-dashed border-slate-200 bg-white py-20 text-center">
-        <p className="text-sm text-slate-500">&ldquo;{query}&rdquo;에 대한 결과가 없어요.</p>
-        <p className="mt-1 text-[12px] text-slate-500">다른 지역이나 명소 이름으로 검색해보세요.</p>
+        {liveData?.limited ? (
+          <p className="text-sm text-slate-500">{limitedSearchMessage(liveData.quotaResetAt)}</p>
+        ) : (
+          <>
+            <p className="text-sm text-slate-500">&ldquo;{query}&rdquo;에 대한 결과가 없어요.</p>
+            <p className="mt-1 text-[12px] text-slate-500">다른 지역이나 명소 이름으로 검색해보세요.</p>
+          </>
+        )}
       </div>
     );
   }

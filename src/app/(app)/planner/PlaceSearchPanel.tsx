@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Search, Loader2 } from "lucide-react";
 import { PlaceGlyph } from "./icons";
+import { limitedSearchMessage, OVERSEAS_FOUND_NOTICE } from "@/lib/placeSearchNotice";
 import type { Place, Region } from "@/lib/types";
 
 const CATEGORIES: { value: string; label: string }[] = [
@@ -33,6 +34,8 @@ export function PlaceSearchPanel({ region, onRegionChange, onSelect }: PlaceSear
   const [places, setPlaces] = useState<Place[] | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState("");
+  const [overseasFound, setOverseasFound] = useState(false);
+  const [limitedMessage, setLimitedMessage] = useState<string | null>(null);
 
   const handleSearch = async () => {
     const q = query.trim();
@@ -40,11 +43,13 @@ export function PlaceSearchPanel({ region, onRegionChange, onSelect }: PlaceSear
     setStatus("loading");
     setErrorMessage("");
     try {
-      const url = `/api/places/search?region=${region}&category=${category}&q=${encodeURIComponent(q)}`;
+      const url = `/api/places/search?region=${region}&category=${category}&q=${encodeURIComponent(q)}${region === "domestic" ? "&overseasFallback=1" : ""}`;
       const res = await fetch(url);
       if (!res.ok) throw new Error(`API responded with ${res.status}`);
-      const data = (await res.json()) as { places: Place[] };
+      const data = (await res.json()) as { places: Place[]; limited?: boolean; quotaResetAt?: string; overseasFallback?: boolean };
       setPlaces(data.places);
+      setOverseasFound(Boolean(data.overseasFallback) && data.places.length > 0);
+      setLimitedMessage(data.limited && data.places.length === 0 ? limitedSearchMessage(data.quotaResetAt) : null);
       setStatus("idle");
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "검색에 실패했어요");
@@ -107,12 +112,17 @@ export function PlaceSearchPanel({ region, onRegionChange, onSelect }: PlaceSear
       {places !== null && status !== "loading" && (
         <div className="space-y-2">
           {places.length === 0 ? (
-            <p className="text-center text-[12px] text-slate-500">검색 결과가 없어요.</p>
+            <p className="text-center text-[12px] text-slate-500">{limitedMessage ?? "검색 결과가 없어요."}</p>
           ) : (
-            places.map((p) => (
+            <>
+            {overseasFound && <p className="text-[11px] font-semibold text-slate-600">{OVERSEAS_FOUND_NOTICE}</p>}
+            {places.map((p) => (
               <button
                 key={p.id}
-                onClick={() => onSelect(p)}
+                onClick={() => {
+                  if (overseasFound && region !== "international") onRegionChange("international");
+                  onSelect(p);
+                }}
                 className="flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left shadow-sm"
               >
                 <span
@@ -126,7 +136,8 @@ export function PlaceSearchPanel({ region, onRegionChange, onSelect }: PlaceSear
                   <p className="truncate text-[10.5px] text-slate-500">{p.address ?? p.category}</p>
                 </div>
               </button>
-            ))
+            ))}
+            </>
           )}
         </div>
       )}

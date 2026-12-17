@@ -85,7 +85,8 @@ export const PACED_SKUS: ReadonlySet<MapsSku> = new Set<MapsSku>(["text-enterpri
 export const DAILY_PACING_MIN = 10;
 /** 워밍 크론이 쓸 수 있는 오늘 상한의 비율 — 나머지는 사용자 요청용으로 남긴다. */
 // 2026-12-02 0.5 → 0.75: 색인 코스 12개 워밍이 약 96~100회(9개에 72회 실측)라 72회 상한에서 도쿄·다낭·홍콩이 pacing 으로 건너뛰어졌다. 사용자 몫(오늘 상한 전체)·월 한도는 그대로다.
-export const WARM_SHARE_OF_DAILY = 0.75;
+// 2026-12-13 0.75 → 0.5(동근님 직접 요청 · 지시서 warm-diet-user-search): 하루 2~3명이 보는 코스 때문에 몫을 거의 다 쓰던 것을 줄여 나머지 50% 를 이용자 장소 검색에 남긴다.
+export const WARM_SHARE_OF_DAILY = 0.5;
 /** 워밍·재생성이 오늘 쓸 수 있는 최대 호출 수 — 오늘 상한(limit)의 WARM_SHARE_OF_DAILY. */
 export function warmCap(limit: number): number {
   return Math.floor(limit * WARM_SHARE_OF_DAILY);
@@ -127,9 +128,34 @@ const fullShareContext = new AsyncLocalStorage<boolean>();
 export function runWithFullWarmShare<T>(fn: () => Promise<T>): Promise<T> {
   return fullShareContext.run(true, fn);
 }
-/** 백그라운드 출처가 쓸 수 있는 하루 몫 — 기본은 상한의 WARM_SHARE_OF_DAILY, runWithFullWarmShare 안에서는 상한 전부. */
+/** 백그라운드 출처가 쓸 수 있는 하루 몫 — runWithFullWarmShare 안에서도 상한의 WARM_SHARE_OF_DAILY(50%)다(fullWarmCap). */
 function backgroundCap(limit: number): number {
-  return fullShareContext.getStore() ? limit : warmCap(limit);
+  return fullShareContext.getStore() ? fullWarmCap(limit) : warmCap(limit);
+}
+/** 작업지시서 2026-12-13 "계획 화면 해외 검색" §1-4④ — 전부 워밍이 써서 이용자 검색이 막히던 것을 막는다: full share 안에서도 하루 이만큼은 이용자용으로 남긴다. */
+export const USER_MIN_RESERVE = 25;
+/**
+ * full share 의 워밍 상한 — 2026-12-13 지시서 warm-diet-user-search §1-2: 워밍은 full share 안에서도 오늘 상한의 50%(warmCap)까지만 쓴다.
+ * 나머지 50% 는 이용자 몫이다(이전의 "상한 − USER_MIN_RESERVE" 는 이보다 커서 더 이상 쓰지 않는다).
+ */
+export function fullWarmCap(limit: number): number {
+  return warmCap(limit);
+}
+
+/**
+ * 작업지시서 2026-12-13 "계획 화면 해외 검색" §1-3 — 하루 몫이 차서 Google 을 부르지 않은 요청을 "결과 없음"과 구분한다.
+ * runWithLimitTracker 안에서 markSearchLimited() 가 불리면 tracker.limited 가 true. 새 DB 쓰기 없이 메모리 값만 올린다.
+ */
+export interface LimitTracker {
+  limited: boolean;
+}
+const limitContext = new AsyncLocalStorage<LimitTracker>();
+export function runWithLimitTracker<T>(tracker: LimitTracker, fn: () => Promise<T>): Promise<T> {
+  return limitContext.run(tracker, fn);
+}
+export function markSearchLimited(): void {
+  const t = limitContext.getStore();
+  if (t) t.limited = true;
 }
 
 /**
@@ -305,6 +331,12 @@ export async function todayLimitFor(sku: MapsSku, now = new Date()): Promise<num
   return dailyPacingLimit(monthLimit, month - (today ?? 0), daysRemainingInMonth(now));
 }
 
+/** 이용자 보장 몫 — 오늘 사용자 사용분(총 − 백그라운드)이 상한−워밍 몫 안인가. 읽기 실패(null)면 보장 몫 없음으로 본다. */
+async function userShareOpen(sku: MapsSku, today: number, todayLimit: number, now: Date): Promise<boolean> {
+  const bgUsed = (await readBackgroundToday(sku, now)) ?? 0;
+  return today - bgUsed < todayLimit - warmCap(todayLimit);
+}
+
 /**
  * 예약 없이 "지금 이 SKU 를 더 쓸 여유가 있는가"만 본다(작업지시서 2026-11-24 #388).
  * 월 한도·오늘 페이싱 상한에 이미 닿았을 때만 false. 숫자를 못 읽으면(DB 장애) 기존 동작 유지를 위해 true.
@@ -317,7 +349,9 @@ export async function hasMapsHeadroom(sku: MapsSku, now = new Date()): Promise<b
   if (month == null) return true;
   if (month >= limit) return false;
   if (PACED_SKUS.has(sku) && today != null) {
-    return today < dailyPacingLimit(limit, month - today, daysRemainingInMonth(now));
+    const todayLimit = dailyPacingLimit(limit, month - today, daysRemainingInMonth(now));
+    if (today < todayLimit) return true;
+    return isBackgroundSource(currentMapsSource()) ? false : userShareOpen(sku, today, todayLimit, now);
   }
   return true;
 }
@@ -334,7 +368,7 @@ async function bump(key: string, delta: 1 | -1): Promise<void> {
 /**
  * 호출 직전에 부른다. 거절 사유 세 가지:
  *  ① quota429 — 오늘 Google 이 이 SKU 를 429(RESOURCE_EXHAUSTED, 콘솔 하루 상한 도달)로 거절했다 → 그날 남은 호출 skip
- *  ② pacing — (Enterprise) 오늘 상한을 넘었다. 사용자 요청은 오늘 상한까지, 워밍 크론은 오늘 상한의 75%까지(WARM_SHARE_OF_DAILY)
+ *  ② pacing — (Enterprise) 오늘 상한을 넘었다. 사용자 요청은 오늘 상한까지, 워밍 크론은 오늘 상한의 50%까지(WARM_SHARE_OF_DAILY)
  *  ③ 월 한도(무료 한도의 90%)
  * 허용이면 월·일 카운터를 +1 한다 — Google 이 실제로 처리하지 못한 호출(429/5xx/타임아웃)은 settleGuarded 가 되돌린다.
  * 거절하면 로그 `[mapsBudget] sku= count= limit= action=skip|pacing|quota429`.
@@ -362,7 +396,10 @@ export async function reserveMapsOp(sku: MapsSku, now = new Date()): Promise<{ a
         const bg = isBackgroundSource(sourceContext.getStore());
         const bgUsed = bg ? ((await readBackgroundToday(sku, now)) ?? 0) : 0;
         const cap = bg ? backgroundCap(todayLimit) : todayLimit;
-        if ((bg ? bgUsed : today) >= cap || today >= todayLimit) {
+        // 사용자: 총 사용이 오늘 상한 안이거나, 워밍이 먼저 몫을 다 써도 이용자 사용분이 보장 몫(상한−워밍 몫) 안이면 허용한다(2026-12-13 user-share-now).
+        // 그날 총 사용량이 todayLimit 을 넘을 수 있지만 다음 날 페이싱이 남은 월 예산으로 자동 조정되고, 월 한도(④)·콘솔 하루 상한(③)·429(①)가 무료 한도를 지킨다.
+        const userAllowed = bg ? false : today < todayLimit || (await userShareOpen(sku, today, todayLimit, now));
+        if (bg ? (bgUsed >= cap || today >= todayLimit) : !userAllowed) {
           console.warn(`[mapsBudget] sku=${sku} today=${today} bgUsed=${bgUsed} todayLimit=${todayLimit} cap=${cap} source=${sourceContext.getStore() ?? "user"} action=pacing`);
           return { allowed: false, count: month, limit };
         }
@@ -532,7 +569,7 @@ export async function isMapsThrottled(sku: MapsSku, now = new Date()): Promise<b
       const today = await readMapsOpsToday(sku, now);
       if (month != null && today != null) {
         const todayLimit = dailyPacingLimit(limit, month - today, daysRemainingInMonth(now));
-        if (today >= todayLimit) return true;
+        if (today >= todayLimit && (isBackgroundSource(currentMapsSource()) || !(await userShareOpen(sku, today, todayLimit, now)))) return true;
         if (isBackgroundSource(currentMapsSource())) {
           const bgUsed = await readBackgroundToday(sku, now);
           return bgUsed != null && bgUsed >= backgroundCap(todayLimit);

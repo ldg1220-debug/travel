@@ -107,6 +107,17 @@ describe("인기 여행 코스 섹션 (홈·/discover·/course)", () => {
     expect(html).toContain("국내 3");
   });
 
+  it("머리말·버튼 숫자는 확인된 코스에서 한 번에 센다 — 홈 여권 스탬프와 어긋나지 않는다(2026-12-15)", async () => {
+    // 11개 도시 × 일수 3종 = 코스 33개 / 도시 11개. 색인 목록에는 있어도 확인된 코스가 없는 도시(삿포로)는 안 센다.
+    const names = ["도쿄", "오사카", "후쿠오카", "방콕", "다낭", "하노이", "타이베이", "부산", "제주", "홍콩", "경주"];
+    confirmedMock.mockResolvedValue(names.flatMap((n) => ([1, 2, 3] as const).map((d) => ({ region: n, days: d, lastModified: new Date("2026-12-01T00:00:00Z") }))));
+    const plain = renderToStaticMarkup(await PopularCoursesSection({}));
+    const embedded = renderToStaticMarkup(await PopularCoursesSection({ embedded: true }));
+    expect(plain).toContain("11개 지역 · 일자별 동선"); // 카드에 보이는 지역 수(limit 12)가 아니라 확인된 코스 전체
+    expect(plain).toContain("전체 33개 코스 보기");
+    expect(embedded).toContain("전체 33개 코스 보기");
+  });
+
   it("homeFeature 기본(enabled:false)이면 시안 B 문구가 나오지 않는다", async () => {
     confirmedMock.mockResolvedValue(SAMPLE);
     expect(renderToStaticMarkup(await PopularCoursesSection({ embedded: true }))).not.toContain("이 코스로 일정 만들기");

@@ -215,6 +215,8 @@ export interface MealsSummary {
   nonHangulMealNames?: string[];
   /** 위 이름 중 한글 후보가 없어서 어쩔 수 없이 쓴 수(2026-12-11). */
   nonHangulMealNoAlt?: number;
+  /** 식사 0 인 날의 원인 진단(후보 수·가장 가까운 식당·donor 날) — 지역별로 남겨 다낭·제주 같은 반복 0끼 원인을 health 에서 볼 수 있게 한다. */
+  mealGapReasons?: NonNullable<AnchorReportRecord["mealGapReasons"]>;
 }
 /** 한글이 없는 식사 장소 이름 목록 — 중복 제거. */
 export function nonHangulMealNames(places: MealPlaceRecord[]): string[] {
@@ -226,7 +228,7 @@ export async function recordAnchorReport(report: AnchorReportRecord): Promise<vo
     await mergeStatus({ lastAnchorReport: report });
     return;
   }
-  const summary: MealsSummary = { days: report.days, mealsPerDay: report.mealsPerDay, facilityDays: report.facilityDays, zeroMealDays: report.zeroMealDays ?? [], ...(report.mealPlaces ? { mealPlaces: report.mealPlaces, nonHangulMealNames: nonHangulMealNames(report.mealPlaces), nonHangulMealNoAlt: report.mealPlaces.filter((m) => !hasHangul(m.name) && m.noAlt).length } : {}) };
+  const summary: MealsSummary = { days: report.days, mealsPerDay: report.mealsPerDay, facilityDays: report.facilityDays, zeroMealDays: report.zeroMealDays ?? [], ...(report.mealGapReasons?.length ? { mealGapReasons: report.mealGapReasons } : {}), ...(report.mealPlaces ? { mealPlaces: report.mealPlaces, nonHangulMealNames: nonHangulMealNames(report.mealPlaces), nonHangulMealNoAlt: report.mealPlaces.filter((m) => !hasHangul(m.name) && m.noAlt).length } : {}) };
   try {
     await pool.query(
       `insert into place_candidate_cache (cache_key, payload) values ($1, jsonb_build_object('lastAnchorReport', $2::jsonb, 'mealsByRegion', $3::jsonb))
@@ -277,7 +279,11 @@ export async function recordWarmUsage(courses: WarmCourseUsage[], now = new Date
 export interface WarmBudgetFit {
   /** 최근 워밍 색인 코스 1건당 평균 text-pro(성공한 빌드만). 기록 없으면 null. */
   warmTextProPerCourse: number | null;
-  /** 평균 × 색인 코스 수 = 12개를 매일 새로 만들 때 필요한 text-pro. */
+  /**
+   * 평균 × 색인 코스 수(INDEXED_COURSES.length — 지금 13개) = 매일 전부 새로 만들 때 필요한 text-pro.
+   * 13번째(삿포로)를 넣은 뒤 `워밍 몫 부족` 경고가 뜨는 것은 정상이다 — 경고를 없애려고 MAPS_FREE_LIMITS·WARM_SHARE_OF_DAILY 를 올리지 않는다.
+   * 몫이 모자라면 계절 코스가 먼저 돌고(warmPlan orderWarmTasks) 밀린 코스는 stale 서빙(#680)으로 200 을 유지한다.
+   */
   warmDailyNeed: number | null;
   /** 오늘 text-pro 상한 × WARM_SHARE_OF_DAILY. */
   warmDailyShare: number | null;

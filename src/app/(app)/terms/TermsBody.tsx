@@ -9,7 +9,17 @@ export function TermsBody() {
   return (
     <>
       <h1 className="text-2xl font-bold tracking-tight">이용약관</h1>
-      <p className="mt-1 text-[12.5px] text-slate-500">시행일자: 2026년 7월 28일</p>
+      <p className="mt-1 text-[12.5px] text-slate-500">시행일자: 2026년 12월 22일 (이전 약관: 2026년 7월 28일 시행)</p>
+
+      {/* 2026-12-15 — 인스타그램 자동 안내(제2조의2) 신설. 제9조가 시행일 7일 전 공지를 정하고 있어
+          오늘(12-15) 공지하고 시행일을 12-22로 둔다. */}
+      <section className="mt-3 rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-[12.5px] leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+        <p className="font-semibold text-slate-900 dark:text-slate-100">개정 안내 — 2026년 12월 15일 공지, 2026년 12월 22일 시행</p>
+        <p className="mt-1">
+          운영자가 운영하는 인스타그램 계정의 댓글·다이렉트 메시지로 요청받은 정보를 자동으로 안내하는 기능의 기준을 정하는
+          제2조의2를 신설했습니다. 함께 바뀐 개인정보 처리 내용은 개인정보처리방침 제11항부터 제13항까지에서 안내합니다.
+        </p>
+      </section>
 
       <div className="mt-6 space-y-7 text-[13.5px] leading-relaxed text-slate-700 dark:text-slate-300 [&_h2]:text-[15px] [&_h2]:font-bold [&_h2]:text-slate-900 dark:[&_h2]:text-slate-100 [&_ul]:mt-1.5 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5">
           <section>
@@ -30,6 +40,25 @@ export function TermsBody() {
             </ul>
             <p className="mt-1.5">
               운영자는 서비스의 전부 또는 일부를 변경·중단할 수 있으며, 중요한 변경은 서비스 내 공지로 알립니다.
+            </p>
+          </section>
+
+          <section>
+            <h2>제2조의2 (인스타그램 자동 안내)</h2>
+            <p className="mt-1.5">
+              ① 운영자는 자기가 운영하는 인스타그램 계정(@tradule.official, @k.secret.sauce)에서 이용자가 댓글이나 다이렉트
+              메시지로 특정 정보(여행 코스, 레시피, 링크 등)를 요청한 경우, 요청한 정보를 자동으로 1회 발송할 수 있습니다.
+            </p>
+            <p className="mt-2">
+              ② 자동 발송되는 메시지에는 자동 안내임을 알리는 표시와, 제휴 링크가 포함된 경우 광고성 정보임을 알리는 표시를
+              포함합니다.
+            </p>
+            <p className="mt-2">
+              ③ 운영자는 이용자가 먼저 요청하지 않은 경우 메시지를 발송하지 않으며, 이용자가 수신 중단을 요청하면 즉시
+              중단합니다.
+            </p>
+            <p className="mt-2">
+              ④ 인스타그램 자체의 이용약관·정책은 Meta가 정하며, 이용자는 인스타그램 이용 시 해당 약관도 함께 적용받습니다.
             </p>
           </section>
 
@@ -139,6 +168,16 @@ export function TermsBody() {
           <section>
             <h2>문의처</h2>
             <p className="mt-1.5">이메일: ldg1220@naver.com</p>
+            <p className="mt-1.5">
+              개인정보·데이터 삭제 요청:{" "}
+              <a href="/data-deletion" className="font-semibold text-slate-900 underline dark:text-slate-100">
+                데이터 삭제 안내
+              </a>
+              , 개인정보 처리에 관한 사항은{" "}
+              <a href="/privacy" className="font-semibold text-slate-900 underline dark:text-slate-100">
+                개인정보처리방침
+              </a>
+            </p>
           </section>
       </div>
     </>
