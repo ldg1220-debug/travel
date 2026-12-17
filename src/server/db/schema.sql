@@ -835,3 +835,30 @@ CREATE TABLE IF NOT EXISTS place_display_names (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE place_display_names ENABLE ROW LEVEL SECURITY;
+
+-- 2026-12-17 피클 지시 "Meta 자동 DM 웹훅"(/api/instagram/webhook) — Instagram
+-- 댓글·DM 에 자동으로 링크를 한 번만 보내기 위한 기록. 같은 댓글에 두 번 답하거나
+-- 같은 사람에게 하루에 여러 번 DM 이 가면 스팸으로 신고돼 계정이 제재받는다
+-- (Meta private reply 는 댓글 1개당 1회·7일 이내). 그래서 발송 전에 event_key 를
+-- 기본 키로 먼저 넣어 보고, 들어간 쪽만 발송한다(중복이면 insert 가 0행).
+-- recipient_hash 는 Instagram 스코프 사용자 ID(IGSID)의 SHA-256 앞 32자만 남긴
+-- 해시다 — 원본 ID 는 저장하지 않는다. 30일 지난 행은 매일 크론이 지운다.
+CREATE TABLE IF NOT EXISTS instagram_auto_replies (
+  event_key TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  recipient_hash TEXT,
+  status TEXT NOT NULL DEFAULT 'claimed',
+  detail TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS instagram_auto_replies_recipient_idx
+  ON instagram_auto_replies (recipient_hash, created_at DESC);
+ALTER TABLE instagram_auto_replies ENABLE ROW LEVEL SECURITY;
+
+-- 수신거부("그만"/"수신거부"/"stop")는 영구다. 여기 들어간 사람에게는 자동 안내를
+-- 다시 보내지 않는다 — Meta 정책과 국내 광고성 정보 규제(정보통신망법 §50)가 함께 요구한다.
+CREATE TABLE IF NOT EXISTS instagram_opt_outs (
+  recipient_hash TEXT PRIMARY KEY,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE instagram_opt_outs ENABLE ROW LEVEL SECURITY;
