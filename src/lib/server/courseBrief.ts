@@ -3,7 +3,7 @@ import { PLACES_CONTENT_TTL_MS, PLACES_LATLNG_TTL_MS } from "@/lib/server/places
 import { currentMapsSource, isBackgroundSource, isMapsBudgetExhausted, isMapsThrottled, reserveMapsOp, runWithMapsRoute, runWithMapsSource } from "@/lib/server/mapsBudget";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
-import { bumpCourseCounter, bumpHumanEntry, checkSyncBuildSkip, recordSyncBuildResult, type HumanEntry, recordAnchorReport, recordRebuildEvent, recordUserAgent } from "@/lib/server/courseBuildStatus";
+import { acquireSyncBuildLock, bumpCourseCounter, bumpHumanEntry, checkSyncBuildSkip, isSyncBuiltToday, releaseSyncBuildLock, recordSyncBuildResult, type HumanEntry, recordAnchorReport, recordRebuildEvent, recordUserAgent } from "@/lib/server/courseBuildStatus";
 import { recordDeferredRebuild } from "@/lib/server/courseVisits";
 import { isIndexedCourse } from "@/lib/indexedCourses";
 import type { Place } from "@/lib/types";
@@ -268,7 +268,7 @@ export class TransientApiFailureError extends Error {
  * API 라우트들은 기존처럼 503/리다이렉트로 답하고, 코스 페이지만 이 타입을 잡아 "preparing"(200, noindex)으로 답한다.
  */
 export class SyncBuildSkippedError extends TransientApiFailureError {
-  constructor(region: string, public readonly skipReason: "cooldown" | "quota") {
+  constructor(region: string, public readonly skipReason: "cooldown" | "quota" | "repeat" | "locked") {
     super(region, 0);
     this.name = "SyncBuildSkippedError";
   }
@@ -5571,12 +5571,15 @@ export async function getCourseBrief(
     const skip = await checkSyncBuildSkip(cacheKey);
     if (skip) {
       console.log(`[courseBrief] path=sync-build-skipped key=${cacheKey} reason=${skip}`);
-      await bumpCourseCounter("syncSkipped"); // health courseBuild.syncBuildSkippedToday
+      // health courseBuild.syncBuildSkippedToday(쿨다운·몫) · syncBuildRepeatBlockedToday(오늘 이미 만듦)
+      await bumpCourseCounter(skip === "repeat" ? "syncRepeatBlocked" : "syncSkipped");
       throw new SyncBuildSkippedError(region, skip);
     }
   }
-  if (!isBackgroundSource(currentMapsSource())) await bumpCourseCounter("sync"); // 직전 버전이 없어 사용자 요청이 동기로 새 버전을 만든다 — health courseBuild.syncBuildsToday
-  if (options.fromBlog && requestSource === "user" && !isBackgroundSource(currentMapsSource())) await bumpCourseCounter("blogLandingSync"); // health courseBuild.blogLandingSyncBuildToday
+  const countSyncBuild = async () => {
+    if (!isBackgroundSource(currentMapsSource())) await bumpCourseCounter("sync"); // 직전 버전이 없어 사용자 요청이 동기로 새 버전을 만든다 — health courseBuild.syncBuildsToday
+    if (options.fromBlog && requestSource === "user" && !isBackgroundSource(currentMapsSource())) await bumpCourseCounter("blogLandingSync"); // health courseBuild.blogLandingSyncBuildToday
+  };
   // 작업지시서 2026-09-27 "Places API 비용 절감" A-6 — 실패 추적(tracker)과
   // 판단을 dedupeInFlight의 run() 클로저 안에서 전부 끝낸다. run()은
   // 같은 cacheKey로 동시에 들어온 요청 중 "처음 한 번"만 실행되고,
@@ -5586,13 +5589,33 @@ export async function getCourseBrief(
   // 이 Promise 하나로 모든 동시 대기자에게 동일하게 전달된다.
   // 작업지시서 2026-11-03 "text-pro user 일일 상한 소진" §1① — 사용자 요청이 동기로 만드는 후보 검색은 health todayBySource["user:course-sync"] 로 센다.
   return runWithMapsRoute("course-sync", () => dedupeInFlight(inFlightBriefBuilds, cacheKey, async () => {
+    // 작업지시서 2026-12-18 — 서버 인스턴스 사이의 중복 빌드를 DB 잠금으로 막는다(dedupeInFlight 는 한 인스턴스 안에서만 묶는다). 못 잡으면 Google 을 부르지 않고 preparing.
+    let locked = false;
+    if (isSyncBuild) {
+      if (!(await acquireSyncBuildLock(cacheKey))) {
+        console.log(`[courseBrief] path=sync-build-skipped key=${cacheKey} reason=locked`);
+        await bumpCourseCounter("syncLocked"); // health courseBuild.syncBuildLockedToday
+        throw new SyncBuildSkippedError(region, "locked");
+      }
+      locked = true;
+      // 사전 검사 뒤 잠금을 잡기 전에 다른 서버가 끝냈을 수 있다 — 잠금을 잡은 뒤 한 번 더 확인한다.
+      if (await isSyncBuiltToday(cacheKey)) {
+        await releaseSyncBuildLock(cacheKey);
+        console.log(`[courseBrief] path=sync-build-skipped key=${cacheKey} reason=repeat`);
+        await bumpCourseCounter("syncRepeatBlocked");
+        throw new SyncBuildSkippedError(region, "repeat");
+      }
+    }
     try {
+      await countSyncBuild();
       const built = await buildSyncBrief();
       if (isSyncBuild) await recordSyncBuildResult({ course: syncCourseLabel, cacheKey, visit: syncVisit, ok: true });
       return built;
     } catch (err) {
       if (isSyncBuild) await recordSyncBuildResult({ course: syncCourseLabel, cacheKey, visit: syncVisit, ok: false, reason: err instanceof Error ? err.message : String(err) });
       throw err;
+    } finally {
+      if (locked) await releaseSyncBuildLock(cacheKey);
     }
   }));
 
