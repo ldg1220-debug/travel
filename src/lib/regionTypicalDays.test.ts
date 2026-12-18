@@ -155,4 +155,14 @@ describe("pickPopularCourses 다양성", () => {
     expect(new Set(picked.slice(0, 3).map((p) => country(p.region))).size).toBe(3);
     expect(new Set(picked.map((p) => p.region)).size).toBe(picked.length);
   });
+  // P1-2 — 전체 공개 코스(13개)를 limit 으로 넘기면 나라 상한 밖 후보까지 채워 필터 칩 합계가 버튼 숫자와 같아진다.
+  it("limit 이 상한(12)을 넘으면 나라 상한 밖 후보까지 라운드로빈 순서로 채운다", () => {
+    expect(pickPopularCourses(confirmed, 13)).toHaveLength(13);
+    // 상한(나라당 3) 순서열은 14개 — 15개를 요청하면 나라 상한 밖 후보 1개가 더 채워진다.
+    const wider = pickPopularCourses(confirmed, 15);
+    expect(wider).toHaveLength(15);
+    const byCountry = new Map<string, number>();
+    for (const p of wider) byCountry.set(country(p.region)!, (byCountry.get(country(p.region)!) ?? 0) + 1);
+    expect(Math.max(...byCountry.values())).toBe(4);
+  });
 });

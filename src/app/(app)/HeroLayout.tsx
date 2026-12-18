@@ -14,11 +14,11 @@ export const HERO_BUTTON_ROW_CLASS = "mt-5 flex flex-wrap gap-2.5";
 // 버튼 한 줄 = min-h-12(48px).
 export const HERO_BUTTON_PLACEHOLDER_CLASS = "mt-5 min-h-12";
 
-/** 주 버튼(노을 그라데이션, 흰 글자 대비 4.7:1+) · 보조 버튼(흰 바탕 테두리). */
+/** 주 버튼(노을 그라데이션, 흰 글자 대비 4.7:1+) · 보조 행동은 ghost/텍스트 링크(P1-3). */
 export const HERO_PRIMARY_BTN_CLASS =
   "inline-flex min-h-12 items-center gap-1.5 rounded-full bg-[image:var(--sunset-gradient-strong)] px-5 text-[15px] font-bold text-white shadow-[0_16px_36px_-14px_rgba(240,80,110,0.55)] transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gh-plum motion-reduce:transition-none motion-reduce:hover:translate-y-0";
-export const HERO_SECONDARY_BTN_CLASS =
-  "inline-flex min-h-12 items-center gap-1.5 rounded-full border border-gh-line bg-white px-5 text-[15px] font-bold text-gh-ink transition-colors hover:border-gh-ink/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gh-plum dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
+export const HERO_TEXT_LINK_CLASS =
+  "inline-flex min-h-12 items-center gap-1.5 rounded-full px-4 text-[15px] font-semibold text-gh-ink-2 underline-offset-4 transition-colors hover:bg-white/70 hover:text-gh-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gh-plum dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100";
 
 export function HeroText({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
@@ -71,9 +71,6 @@ export function NewVisitorHeroText({ nickname }: { nickname?: string | null }) {
     </HeroText>
   );
 }
-
-/** 히어로 통계 띠의 "트레쥴 방식" 3개 — 숫자 대신 방식으로. */
-export const HERO_METHOD_POINTS = ["지도+타임라인 한 화면", "이동 시간·거리 계산", "항공·숙소·eSIM 연계"] as const;
 
 /** 홈 후기: 같은 작성자 글은 1건까지만(작성자별 1건, 남는 자리는 다른 작성자 글). 최신순 입력을 그대로 유지한다. */
 export function pickLatestFeedPosts<T extends { authorId: number }>(posts: readonly T[], max: number): { picked: T[]; authorCount: number } {

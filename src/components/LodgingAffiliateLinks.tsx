@@ -14,7 +14,7 @@ export function LodgingAffiliateLinks({
   surface = "course",
   title,
   theme,
-  className = "mt-8 border-t border-slate-100 pt-4 dark:border-slate-800",
+  className = "mt-8 border-t border-gh-line pt-4 dark:border-slate-800",
 }: {
   region: string;
   providers: BookingProvider[];
@@ -28,8 +28,8 @@ export function LodgingAffiliateLinks({
   if (!providers.some((p) => p.isAffiliate)) return null;
   return (
     <section aria-label={`${region} 숙소 보기`} className={className}>
-      <p className="mb-1 text-[13px] font-semibold text-slate-700 dark:text-slate-200">{title ?? `${region} 숙소 보기`}</p>
-      <AffiliateDisclosureNote className="mb-2 text-[11px] text-slate-500" />
+      <p className="mb-1 text-[13px] font-semibold text-gh-ink-2 dark:text-slate-200">{title ?? `${region} 숙소 보기`}</p>
+      <AffiliateDisclosureNote className="mb-2 text-[11px] text-gh-muted" />
       <ul className="flex flex-wrap gap-2">
         {providers.map((p) => (
           <li key={p.key}>
@@ -39,7 +39,7 @@ export function LodgingAffiliateLinks({
               rel={p.isAffiliate ? "sponsored nofollow noreferrer" : "nofollow noreferrer"} // 네이버는 제휴가 아니므로 sponsored 를 달지 않는다
               onClick={() => trackFeatureEvent("lodging_click", surface, { provider: p.key, region, day: null, hasDates: false, ...(theme ? { theme } : {}) })}
               style={{ borderColor: `${p.brand}55` }}
-              className="inline-flex min-h-11 items-center rounded-full border bg-white px-3.5 text-[12.5px] font-semibold text-[#c2410c] hover:bg-slate-50 dark:bg-slate-900 dark:text-orange-300"
+              className="inline-flex min-h-11 items-center rounded-full border bg-white px-3.5 text-[12.5px] font-semibold text-gh-plum hover:bg-gh-cream-deep dark:bg-slate-900 dark:text-brand-300"
             >
               {p.label}
             </a>

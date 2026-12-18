@@ -39,9 +39,9 @@ export function HeroCollage({ courseCount }: { courseCount: number }) {
   const sub = courseCoverPhoto(COLLAGE_CITIES.sub);
   if (!main || !sub) return null;
   return (
-    <div className="relative hidden h-[460px] lg:block">
-      <Photo photo={main} eager className="right-0 top-0 h-[340px] w-[86%] rotate-[2deg]" />
-      <Photo photo={sub} className="bottom-0 left-0 h-[200px] w-[52%] -rotate-[4deg]" />
+    <div className="relative hidden h-[420px] lg:block">
+      <Photo photo={main} eager className="right-0 top-0 h-[310px] w-[86%] rotate-[2deg]" />
+      <Photo photo={sub} className="bottom-0 left-0 h-[185px] w-[52%] -rotate-[4deg]" />
       {/* 여권 스탬프 모티프 — 숫자는 실제 색인 도시 수. 사진 출처 표기를 가리지 않게 왼쪽 위 빈 자리에 둔다. */}
       <div className="absolute left-0 top-6 flex h-28 w-28 -rotate-[8deg] flex-col items-center justify-center rounded-full border-2 border-dashed border-gh-coral/70 bg-gh-cream/90 text-center text-gh-plum">
         <span className="text-[10px] font-bold tracking-[0.18em]">TRADULE</span>

@@ -7,7 +7,6 @@ import {
   HeroPlaceholder,
   HERO_COPY,
   HERO_COPY_VARIANT,
-  HERO_METHOD_POINTS,
   HeroText,
   NewVisitorHeroText,
   pickLatestFeedPosts,
@@ -46,7 +45,6 @@ describe("홈 히어로 CLS 방지", () => {
       expect(c.body).toMatch(/동선|일자별/);
       expect(c.body).not.toMatch(/\d+개 (도시|지역)/);
     }
-    expect(HERO_METHOD_POINTS).toHaveLength(3);
   });
 
   it("후기: 같은 작성자는 1건까지만, 남는 자리는 다른 작성자로 채운다", () => {
