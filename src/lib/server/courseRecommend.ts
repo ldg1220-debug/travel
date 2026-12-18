@@ -1529,7 +1529,7 @@ export async function fetchLandmarkCandidates(
   scope: "overseas" | "domestic",
   city: string,
   onFailure?: (status: number) => void,
-  options: { includeIslands?: boolean } = {},
+  options: { includeIslands?: boolean; onNamedReport?: (r: { namedFound: number; namedFailed: Array<{ name: string; reason: string }> }) => void } = {},
 ): Promise<Place[]> {
   const cityKey = city.trim().toLowerCase();
   const base = await fetchLandmarkPool(`landmark:${scope}:${cityKey}`, `${city} ${CATEGORY_LABEL.attraction}`, CATEGORY_TYPE.attraction, onFailure);
@@ -1578,6 +1578,8 @@ export async function fetchLandmarkCandidates(
   const gated = applyQualityGate(merged.filter(isValidPlace), "overseas", "attraction").filter(
     (p) => !isTravelAgency(p) && !isTransitFacility(p) && !isNonAttractionVenue(p) && !isRegionItself(p, city),
   );
+  const namedFailed: Array<{ name: string; reason: string }> = [];
+  let namedFound = 0;
   for (const name of requiredNames) {
     const entry = namedLog.get(name);
     if (!entry) continue;
@@ -1591,7 +1593,10 @@ export async function fetchLandmarkCandidates(
       }
     }
     console.log(`[anchor-dict] region=${city} name=${name} hit=${entry.hit} accepted=${accepted} reason=${reason}`);
+    if (accepted) namedFound += 1;
+    else namedFailed.push({ name, reason });
   }
+  options.onNamedReport?.({ namedFound, namedFailed });
   const gatedIslands = gated.filter(isIsland);
   if (options.includeIslands) {
     // 작업지시서 2026-09-30 "#287 검증" §3 — 섬 후보가 "검색에서 0건"인지

@@ -242,6 +242,53 @@ export async function recordAnchorReport(report: AnchorReportRecord): Promise<vo
   }
 }
 
+/** 지역·일수별 마지막 빌드의 명소 풀 기록(작업지시서 2026-12-19) — health courseBuild.landmarksByRegion. 지역별 최신 1건만 남는다. */
+export interface LandmarkRegionRecord {
+  at: string;
+  /** 앵커 후보 풀(fetchLandmarkCandidates 결과) 크기. */
+  poolSize: number;
+  /** 이름 사전 중 풀에 들어온(검색·게이트 통과) 수. */
+  namedFound: number;
+  namedFailed: Array<{ name: string; reason: string }>;
+  /** 최종 코스에 있는 사전 대표 명소. */
+  placedDict: string[];
+  /** 사전 이름 수 — 0 이면 사전 없는 지역(경고 대상 아님). */
+  dictSize: number;
+  /** 풀 조회가 예외로 끝났거나 Places 호출 실패(한도·페이싱 포함)가 있었는지. */
+  fetchFailed: boolean;
+  /** 분류 문자열만("paced"·"status-500"·"exception") — 응답 본문·키는 싣지 않는다. */
+  failStatus?: string;
+}
+
+/** 실패 사유를 분류 문자열로만 줄인다(503 = 한도·페이싱으로 건너뜀). */
+export function classifyLandmarkFailure(status: number | null | undefined): string {
+  if (status == null) return "exception";
+  return status === 503 ? "paced" : `status-${status}`;
+}
+
+/** 명소 풀 기록을 `${지역}/${일수}` 키로 합쳐 저장한다(다른 지역 값은 지우지 않고, 같은 키는 덮어쓴다). 기록 실패는 빌드를 막지 않는다. */
+export async function recordLandmarkRegion(course: string, rec: LandmarkRegionRecord): Promise<void> {
+  try {
+    await pool.query(
+      `insert into place_candidate_cache (cache_key, payload) values ($1, jsonb_build_object('landmarksByRegion', $2::jsonb))
+       on conflict (cache_key) do update set payload = place_candidate_cache.payload
+         || jsonb_build_object('landmarksByRegion', coalesce(place_candidate_cache.payload->'landmarksByRegion', '{}'::jsonb) || $2::jsonb),
+         created_at = now()`,
+      [STATUS_KEY, JSON.stringify({ [course]: rec })],
+    );
+  } catch (err) {
+    console.error("[courseBuildStatus] landmark record write failed:", err);
+  }
+}
+
+/** `대표 명소 0곳 코스: 경주/2박3일, 제주/2박3일` — 최신 기록의 placedDict 가 0개이고 사전이 있는 코스만. 없으면 null. */
+export function zeroLandmarkWarning(byRegion: Record<string, LandmarkRegionRecord> | null | undefined): string | null {
+  const zero = Object.entries(byRegion ?? {})
+    .filter(([, r]) => r && r.dictSize > 0 && (r.placedDict?.length ?? 0) === 0)
+    .map(([k]) => k);
+  return zero.length > 0 ? `대표 명소 0곳 코스: ${zero.join(", ")}` : null;
+}
+
 export async function recordWarmRun(summary: string, now = new Date(), source: WarmSource = "manual"): Promise<void> {
   await mergeStatus({ lastWarmAt: now.toISOString(), lastWarmResult: summary.slice(0, 200), lastWarmSource: source });
 }
@@ -429,6 +476,8 @@ export interface CourseBuildHealth {
   warmSampleBuilds: number;
   /** 색인 코스별(`지역:일수`) 마지막 빌드의 날별 식사 수·시설 날·식사 0 날(1-기반). */
   mealsByRegion: Record<string, MealsSummary> | null;
+  /** 지역·일수별 명소 풀 기록(작업지시서 2026-12-19) — 풀 크기·사전 명소 실패 사유·조용한 조회 실패. */
+  landmarksByRegion: Record<string, LandmarkRegionRecord> | null;
   /** 오늘(태평양 시간) 직전 버전을 내보낸 요청 수. */
   staleServedToday: number | null;
   /** 오늘 사람 방문(검색 로봇 제외)과 로봇 요청 수 — course-brief · 코스 페이지 · 지도 · 열기 요청의 getCourseBrief 호출 기준. */
@@ -632,6 +681,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     lastWarmAt: str(status?.lastWarmAt),
     lastWarmResult: str(status?.lastWarmResult),
     mealsByRegion: ((v) => (v && typeof v === "object" ? (v as Record<string, MealsSummary>) : null))(status?.mealsByRegion),
+    landmarksByRegion: ((v) => (v && typeof v === "object" ? (v as Record<string, LandmarkRegionRecord>) : null))(status?.landmarksByRegion),
     lastAnchorReport: ((v) => (v && typeof v === "object" ? (v as AnchorReportRecord) : null))(status?.lastAnchorReport),
     lastWarmSource: ((v) => (v === "vercel-cron" || v === "gh-actions" || v === "manual" ? v : null))(status?.lastWarmSource),
     staleServedToday: count(stale),

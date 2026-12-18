@@ -3,7 +3,7 @@ import { PLACES_CONTENT_TTL_MS, PLACES_LATLNG_TTL_MS } from "@/lib/server/places
 import { currentMapsSource, isBackgroundSource, isMapsBudgetExhausted, isMapsThrottled, reserveMapsOp, runWithMapsRoute, runWithMapsSource } from "@/lib/server/mapsBudget";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
-import { acquireSyncBuildLock, bumpCourseCounter, bumpHumanEntry, checkSyncBuildSkip, isSyncBuiltToday, releaseSyncBuildLock, recordSyncBuildResult, type HumanEntry, recordAnchorReport, recordLandmarkGuardSkip, recordRebuildEvent, recordUserAgent } from "@/lib/server/courseBuildStatus";
+import { acquireSyncBuildLock, bumpCourseCounter, bumpHumanEntry, checkSyncBuildSkip, isSyncBuiltToday, releaseSyncBuildLock, recordSyncBuildResult, type HumanEntry, recordAnchorReport, recordLandmarkGuardSkip, recordLandmarkRegion, recordRebuildEvent, recordUserAgent } from "@/lib/server/courseBuildStatus";
 import { recordDeferredRebuild } from "@/lib/server/courseVisits";
 import { isIndexedCourse } from "@/lib/indexedCourses";
 import type { Place } from "@/lib/types";
@@ -4161,6 +4161,40 @@ export function makeLandmarkTrace(region: string, days: number = 0) {
   };
 }
 
+/** 명소 풀 조회 결과 + 계측(작업지시서 2026-12-19). 예외·Places 호출 실패(503 한도·페이싱 포함)를 삼키되 사유를 분류 문자열로 남긴다 — 동작(빈 풀로 계속)은 그대로. */
+export interface LandmarkPoolFetch {
+  pool: Place[];
+  namedFound: number;
+  namedFailed: Array<{ name: string; reason: string }>;
+  fetchFailed: boolean;
+  failStatus?: string;
+}
+export async function fetchLandmarkPoolTraced(
+  fetcher: (onFailure: (status: number) => void, onNamedReport: (r: { namedFound: number; namedFailed: Array<{ name: string; reason: string }> }) => void) => Promise<Place[]>,
+  label: string,
+  onCandidateFetchFailure?: (status: number) => void,
+): Promise<LandmarkPoolFetch> {
+  let status: number | null = null;
+  let named = { namedFound: 0, namedFailed: [] as Array<{ name: string; reason: string }> };
+  let threw = false;
+  const pool = await fetcher(
+    (s) => {
+      status ??= s;
+      onCandidateFetchFailure?.(s);
+    },
+    (r) => {
+      named = r;
+    },
+  ).catch(() => {
+    threw = true;
+    return [] as Place[];
+  });
+  const fetchFailed = threw || status != null;
+  const failStatus = fetchFailed ? (threw ? "exception" : status === 503 ? "paced" : `status-${status}`) : undefined;
+  if (fetchFailed) console.warn(`[courseBrief] landmark-pool fetchFailed ${label} reason=${failStatus} poolSize=${pool.length}`);
+  return { pool, ...named, fetchFailed, ...(failStatus ? { failStatus } : {}) };
+}
+
 /**
  * 추적 대표 명소가 코스에 최소 minCount 곳(전부 넣을 수 있으면 전부) 있도록 마지막으로 확인해 빠진 것을 넣는다 — 작업지시서 2026-10-30 §3①②. 라우팅 전 마지막 단계에서 부른다.
  * 빠진 명소는 후보 풀에서 좌표를 찾아, 하루 한도(maxKm) 안에서 가장 가까운 날(종일시설·배 섬 날 제외)에 넣고, 그날이 가득(5곳)이면 앵커·사전·식사가 아닌 가장 인기 낮은 스팟을 뺀다.
@@ -5167,11 +5201,13 @@ export async function buildBrief(
   // 작업지시서 2026-12-05 — 앵커 보강 뒤 부분 지점(왓아룬 조망 골목)·단지 경내 건물(보롬피만 궁전)을 먼저 걸러, 아래 채우기 단계(최소 랜드마크·식사)가 빈 자리를 메우게 한다.
   let capped = dedupeFinalDayGroupsByDictionary(capDayRules(markNightViewStops(anchoredDayGroups, region), minViable), region);
   landmarkTrace.stage("day-rules(dedupe·compactness·composition)", capped.flat().map((x) => x.name ?? ""), "dedupe|compactness|composition");
+  let lmFetch: LandmarkPoolFetch | null = null; // 작업지시서 2026-12-19 — health landmarksByRegion 용
   const mealPool = new Map<string, Place>(); // 식당 후보 공유 풀 — 식사 보강 단계들이 같은 후보를 다시 쓴다(새 유료 호출 없음)
   if (indexedCourse) {
     // 색인 코스 마무리 — 대표 명소 최소 보장(도시형) → 하루 식사 최소 1. 라우팅 전 마지막 단계다.
     if (style !== "resort") {
-      const lmPool = await fetchLandmarkCandidates(scope, region, onCandidateFetchFailure).catch(() => []);
+      lmFetch = await fetchLandmarkPoolTraced((onFail, onNamedReport) => fetchLandmarkCandidates(scope, region, onFail, { onNamedReport }), `${scope}/${region}`, onCandidateFetchFailure);
+      const lmPool = lmFetch.pool;
       const tracked = landmarkTrace.tracked();
       capped = markNightViewStops(
         ensureMinLandmarks(capped, tracked, lmPool, REQUIRED_LANDMARK_NAMES[region] ? Math.min(tracked.length, days * 2) : days, scope === "domestic" ? spreadKm : 8, region, (name, reason, nearPool) =>
@@ -5332,7 +5368,21 @@ export async function buildBrief(
     if (zeroMealDays.length > 0) console.warn(`[day-meals] WARN region=${region} 종일시설 아닌 날 식사 0: day=[${zeroMealDays.join(",")}] mealsPerDay=[${mealsPerDay.join(",")}]`);
     const mealGapReasons = mealDiag.gaps.filter((g, i, arr) => mealsPerDay[g.day - 1] === 0 && arr.findLastIndex((x) => x.day === g.day) === i);
     const mealPlaces = scope === "overseas" ? routedDays.flatMap((d, i) => d.stops.filter(isRestaurantStop).map((x) => ({ day: i + 1, name: String(x.name ?? "").slice(0, 40), category: String(x.category ?? ""), ...(isLatinOnlyName(x.name) && !findHangulMealAlternative(x, [...mealPool.values()], routedDays.flatMap((r) => r.stops), region) ? { noAlt: true } : {}) }))) : [];
-    void recordAnchorReport({ ...landmarkTrace.finish(allSpots.map((x) => x.name)), mealsPerDay, facilityDays, ...(mealPlaces.length > 0 ? { mealPlaces } : {}), ...(zeroMealDays.length > 0 ? { zeroMealDays } : {}), ...(mealGapReasons.length > 0 ? { mealGapReasons } : {}) }); // health courseBuild.lastAnchorReport
+    const anchorReport = landmarkTrace.finish(allSpots.map((x) => x.name));
+    if (lmFetch) {
+      const dict = REQUIRED_LANDMARK_NAMES[region] ?? [];
+      void recordLandmarkRegion(`${region}/${daysToLabel(days)}`, {
+        at: new Date().toISOString(),
+        poolSize: lmFetch.pool.length,
+        namedFound: lmFetch.namedFound,
+        namedFailed: lmFetch.namedFailed,
+        placedDict: dict.filter((d) => allSpots.some((s) => matchesLandmarkName(s.name ?? "", d))),
+        dictSize: dict.length,
+        fetchFailed: lmFetch.fetchFailed,
+        ...(lmFetch.failStatus ? { failStatus: lmFetch.failStatus } : {}),
+      });
+    }
+    void recordAnchorReport({ ...anchorReport, mealsPerDay, facilityDays, ...(mealPlaces.length > 0 ? { mealPlaces } : {}), ...(zeroMealDays.length > 0 ? { zeroMealDays } : {}), ...(mealGapReasons.length > 0 ? { mealGapReasons } : {}) }); // health courseBuild.lastAnchorReport
   }
   console.log(`[courseBrief] path=assembled ${scope}/${region} dayCounts=[${dayTotals.map((d) => d.spotCount).join(",")}] spots=${allSpots.length} km=${round1(totalDistanceKm)} cacheable=${isCacheableBrief(allSpots, style, days, region)}`);
   // 작업지시서 2026-12-18 — 스팟 수는 충분한데 사전 대표 명소가 0곳이라 저장만 거르는 경우: 이전 저장본은 그대로 두고, 사유를 로그·health(landmarkGuardSkippedToday)에 남긴다.
