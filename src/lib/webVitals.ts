@@ -22,7 +22,7 @@ export function isWebVitalMetric(v: unknown): v is WebVitalMetric {
 /** 서버가 저장할 props 만 남긴다 — 알 수 없는 지표·비정상 값(음수·NaN·터무니없이 큼)이면 null(버린다). 자유 입력은 저장하지 않는다. */
 export function sanitizeWebVitalProps(
   props: Record<string, unknown> | null | undefined,
-): { metric: WebVitalMetric; value: number } | { metric: typeof WEB_VITAL_LOAD; value: 0; entry: WebVitalEntry; hiddenAtLoad?: true } | null {
+): ({ metric: WebVitalMetric; value: number } & TtfbParts) | { metric: typeof WEB_VITAL_LOAD; value: 0; entry: WebVitalEntry; hiddenAtLoad?: true } | null {
   const metric = props?.metric;
   const value = props?.value;
   if (metric === WEB_VITAL_LOAD) {
@@ -33,7 +33,34 @@ export function sanitizeWebVitalProps(
   if (!isWebVitalMetric(metric) || typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
   const max = metric === "CLS" ? 10 : 60_000;
   if (value > max) return null;
-  return { metric, value: metric === "CLS" ? Math.round(value * 1000) / 1000 : Math.round(value) };
+  const base = { metric, value: metric === "CLS" ? Math.round(value * 1000) / 1000 : Math.round(value) };
+  if (metric !== "TTFB") return base;
+  // TTFB 일 때만 구간 3칸 통과 — 0 이상 60,000 이하 정수만(그 외 값은 그 칸만 버림).
+  const parts: TtfbParts = {};
+  for (const k of TTFB_PART_KEYS) {
+    const v = props?.[k];
+    if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 60_000) parts[k] = v;
+  }
+  return { ...base, ...parts };
+}
+
+/** TTFB 구간(ms 정수) — 리다이렉트·연결(DNS+TLS)·서버 대기. 작업지시서 2026-12-19 ttfb-breakdown. */
+export const TTFB_PART_KEYS = ["redirectMs", "connectMs", "serverMs"] as const;
+export type TtfbParts = { redirectMs?: number; connectMs?: number; serverMs?: number };
+
+/** navigation 항목에서 TTFB 세 구간을 계산한다. 항목이 없거나 값이 음수·NaN 이면 그 칸을 뺀다. */
+export function computeTtfbParts(
+  nav: { redirectStart: number; redirectEnd: number; domainLookupStart: number; connectEnd: number; requestStart: number; responseStart: number } | null | undefined,
+): TtfbParts {
+  if (!nav) return {};
+  const parts: TtfbParts = {};
+  const put = (k: (typeof TTFB_PART_KEYS)[number], v: number) => {
+    if (Number.isFinite(v) && v >= 0) parts[k] = Math.round(v);
+  };
+  put("redirectMs", nav.redirectEnd - nav.redirectStart);
+  put("connectMs", nav.connectEnd - nav.domainLookupStart);
+  put("serverMs", nav.responseStart - nav.requestStart);
+  return parts;
 }
 
 /**
@@ -61,9 +88,10 @@ export function p75(values: readonly number[]): number | null {
 
 export type WebVitalStat = { samples: number } | { samples: number; p75: number; p50: number };
 export type WebVitalsBucket = Record<WebVitalMetric, WebVitalStat> & { pageLoads: { direct: number; soft: number; hiddenAtLoad: number } };
+export type WebVitalsBucketWithParts = WebVitalsBucket & { TTFBParts: { redirect: WebVitalStat; connect: WebVitalStat; server: WebVitalStat } };
 export interface WebVitalsHealth {
-  today: WebVitalsBucket;
-  last7d: WebVitalsBucket;
+  today: WebVitalsBucketWithParts;
+  last7d: WebVitalsBucketWithParts;
 }
 
 /** 표본이 WEB_VITALS_MIN_SAMPLES 개 미만이면 {samples} 만, 아니면 p75(LCP·INP=ms 정수, CLS=소수 3자리) 를 더한다. */
@@ -76,8 +104,18 @@ export function summarizeWebVital(metric: WebVitalMetric, values: readonly numbe
   return { samples, p75: round(v), p50: round(m) };
 }
 
-export function summarizeWebVitals(rows: ReadonlyArray<{ metric: string; value: number; entry?: string | null; hiddenAtLoad?: boolean | null }>): WebVitalsBucket {
-  const out = { pageLoads: { direct: 0, soft: 0, hiddenAtLoad: 0 } } as WebVitalsBucket;
+type WebVitalRow = { metric: string; value: number; entry?: string | null; hiddenAtLoad?: boolean | null } & TtfbParts;
+
+/** TTFB 구간별 집계 — 해당 칸이 없는(옛) 행은 세지 않는다. */
+export function summarizeTtfbParts(rows: ReadonlyArray<WebVitalRow>): WebVitalsBucketWithParts["TTFBParts"] {
+  const pick = (k: (typeof TTFB_PART_KEYS)[number]) =>
+    summarizeWebVital("TTFB", rows.filter((r) => r.metric === "TTFB" && typeof r[k] === "number" && Number.isFinite(r[k])).map((r) => r[k] as number));
+  return { redirect: pick("redirectMs"), connect: pick("connectMs"), server: pick("serverMs") };
+}
+
+export function summarizeWebVitals(rows: ReadonlyArray<WebVitalRow>): WebVitalsBucketWithParts {
+  const out = { pageLoads: { direct: 0, soft: 0, hiddenAtLoad: 0 } } as WebVitalsBucketWithParts;
+  out.TTFBParts = summarizeTtfbParts(rows);
   for (const m of WEB_VITAL_METRICS) out[m] = summarizeWebVital(m, rows.filter((r) => r.metric === m).map((r) => r.value));
   for (const r of rows) {
     if (r.metric === WEB_VITAL_LOAD && isWebVitalEntry(r.entry)) {

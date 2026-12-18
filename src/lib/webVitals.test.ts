@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { p50, p75, shouldSendWebVital, sanitizeWebVitalProps, summarizeWebVital, summarizeWebVitals } from "./webVitals";
+import { computeTtfbParts, summarizeTtfbParts, p50, p75, shouldSendWebVital, sanitizeWebVitalProps, summarizeWebVital, summarizeWebVitals } from "./webVitals";
 
 describe("p75", () => {
   it("nearest-rank 75번째 백분위수", () => {
@@ -143,5 +143,35 @@ describe("web_vital 이벤트 라우트", () => {
     await post(HUMAN_UA, { ...BODY, surface: "home" });
     await post(HUMAN_UA, { ...BODY, props: { metric: "LCP", value: -5 } });
     expect(logMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("TTFB 구간(작업지시서 2026-12-19 ttfb-breakdown)", () => {
+  const nav = { redirectStart: 0, redirectEnd: 0, domainLookupStart: 5, connectEnd: 5, requestStart: 20, responseStart: 220.4 };
+  it("리다이렉트 없음·재사용 연결이면 0, 서버 구간은 반올림", () => {
+    expect(computeTtfbParts(nav)).toEqual({ redirectMs: 0, connectMs: 0, serverMs: 200 });
+  });
+  it("리다이렉트·연결 있음", () => {
+    expect(computeTtfbParts({ ...nav, redirectStart: 10, redirectEnd: 310.6, connectEnd: 105 })).toEqual({ redirectMs: 301, connectMs: 100, serverMs: 200 });
+  });
+  it("navigation 없음·음수·NaN 이면 해당 칸 제외", () => {
+    expect(computeTtfbParts(undefined)).toEqual({});
+    expect(computeTtfbParts({ ...nav, requestStart: NaN, connectEnd: 1 })).toEqual({ redirectMs: 0 });
+  });
+  it("서버 정제: TTFB 만 0~60000 정수 통과, 그 외 버림", () => {
+    expect(sanitizeWebVitalProps({ metric: "TTFB", value: 300, redirectMs: 0, connectMs: 60000, serverMs: 200 })).toEqual({ metric: "TTFB", value: 300, redirectMs: 0, connectMs: 60000, serverMs: 200 });
+    expect(sanitizeWebVitalProps({ metric: "TTFB", value: 300, redirectMs: -1, connectMs: 60001, serverMs: 1.5 })).toEqual({ metric: "TTFB", value: 300 });
+    expect(sanitizeWebVitalProps({ metric: "TTFB", value: 300, redirectMs: "5" })).toEqual({ metric: "TTFB", value: 300 });
+    expect(sanitizeWebVitalProps({ metric: "FCP", value: 300, serverMs: 200 })).toEqual({ metric: "FCP", value: 300 });
+  });
+  it("health 집계: 옛 행 제외, 표본 5 미만이면 samples 만", () => {
+    const old = { metric: "TTFB", value: 1000 };
+    const rows = [old, old, ...[1, 2, 3, 4, 5].map((i) => ({ metric: "TTFB", value: 1000, redirectMs: 0, connectMs: i * 10, serverMs: i * 100 })), { metric: "FCP", value: 1, serverMs: 9 }];
+    const b = summarizeWebVitals(rows);
+    expect(b.TTFB.samples).toBe(7);
+    expect(b.TTFBParts.redirect).toEqual({ samples: 5, p75: 0, p50: 0 });
+    expect(b.TTFBParts.connect).toEqual({ samples: 5, p75: 40, p50: 30 });
+    expect(b.TTFBParts.server).toEqual({ samples: 5, p75: 400, p50: 300 });
+    expect(summarizeTtfbParts([old, rows[2]]).server).toEqual({ samples: 1 });
   });
 });
