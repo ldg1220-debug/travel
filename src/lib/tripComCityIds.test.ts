@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { INDEXED_COURSES } from "./indexedCourses";
 import { resolveTripComCity, TRIP_COM_CITY_IDS } from "./tripComCityIds";
 
 describe("resolveTripComCity", () => {
@@ -68,5 +69,15 @@ describe("2026-12-01 추가 도시 (홍콩·타이베이·하노이·경주·세
   });
   it("기존 도시 결과 불변", () => {
     expect(resolveTripComCity("방콕")?.id).toBe(359);
+  });
+});
+
+describe("2026-12-18 삿포로 + 색인 코스 누락 방지", () => {
+  it("삿포로 → 641", () => {
+    expect(resolveTripComCity("삿포로")).toEqual({ id: 641, slug: "sapporo", label: "삿포로" });
+  });
+  it("색인 코스 지역은 전부 트립닷컴 cityId 매핑이 있다 — 새 지역을 색인에 추가하면 여기서 걸린다", () => {
+    const missing = [...new Set(INDEXED_COURSES.map((c) => c.region))].filter((r) => !resolveTripComCity(r, r));
+    expect(missing).toEqual([]);
   });
 });

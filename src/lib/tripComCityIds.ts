@@ -69,6 +69,9 @@ export const TRIP_COM_CITY_IDS: Record<string, TripComCity> = {
   // 세부: https://kr.trip.com/hotels/cebu-hotels-list-1239/ — 직접 열어 "필리핀 세부" 페이지(세부시티·막탄·모알보알 포함) 확인(2026-12-01).
   // ⚠️ "세부"는 일반 단어("세부 일정")와 겹쳐 부분 문자열 매칭에서 제외 — EXACT_ONLY_NAMES 참고.
   세부: { id: 1239, slug: "cebu", label: "세부" },
+  // 2026-12-18 추가(작업지시서 sapporo-tripcom-city-id) — 13번째 색인 코스(#686) 추가 때 빠졌던 매핑. 공개 도시 목록 페이지 URL 의 `-hotels-list-641` 로 확인(us/sg/ph 모두 같은 ID).
+  // 삿포로: https://us.trip.com/hotels/sapporo-hotels-list-641/ · https://sg.trip.com/hotels/sapporo-hotels-list-641/ · https://ph.trip.com/hotels/sapporo-hotels-list-641/
+  삿포로: { id: 641, slug: "sapporo", label: "삿포로" },
 };
 
 /** 부분 문자열 매칭을 쓰면 일반 단어와 오탐할 수 있는 이름 — 힌트 조각이 이 이름과 정확히 같을 때만 매칭한다. */
