@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { courseSpanLabel, formatDateLabelShort, nextSaturday, shiftISODate, todayISODate } from "@/lib/timeline";
 
@@ -13,6 +13,8 @@ interface TripStartDateSheetProps {
   /** copy 모드에서만 — 날짜 없이 1일차·2일차…로 담는다. */
   onUndated?: () => void;
   onClose: () => void;
+  /** 시트가 실제로 화면에 그려진 뒤 열 때마다 1번(계측용). */
+  onShown?: () => void;
   busy?: boolean;
 }
 
@@ -20,7 +22,21 @@ interface TripStartDateSheetProps {
  * "언제 떠나세요?" — 작업지시서 2026-10-19 "내 계획으로 담아가기 때 여행 시작일 고르기" §1①. 기본 선택은 다음 토요일(오늘이 금·토면 그다음 주 토요일),
  * 과거 날짜는 고를 수 없다(달력 min + 확인 시 재검사).
  */
-export function TripStartDateSheet({ days, mode, onConfirm, onUndated, onClose, busy = false }: TripStartDateSheetProps) {
+export function TripStartDateSheet({ days, mode, onConfirm, onUndated, onClose, onShown, busy = false }: TripStartDateSheetProps) {
+  const shownRef = useRef(false);
+  const onShownRef = useRef(onShown);
+  useEffect(() => {
+    onShownRef.current = onShown;
+  });
+  useEffect(() => {
+    // 첫 프레임이 그려진 뒤에 1번 — 마운트만 되고 그려지지 않은 경우와 구분한다.
+    const id = requestAnimationFrame(() => {
+      if (shownRef.current) return;
+      shownRef.current = true;
+      onShownRef.current?.();
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
   const today = todayISODate();
   const [startDate, setStartDate] = useState(() => nextSaturday(today));
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(startDate) && startDate >= today;

@@ -42,6 +42,8 @@ export const FEATURE_EVENT_NAMES = [
   // 작업지시서 2026-12-14 쿠팡 파트너스 여행 준비물 링크 클릭 { provider: "coupang", kind, region }.
   "gear_click",
   // 작업지시서 2026-11-27 "담아가기 클릭 6 → 완료 0" — 담아가기 중간 단계 계측(측정만).
+  // plan_copy_sheet_shown { source }: 날짜 시트가 실제로 화면에 그려짐(열 때마다 최대 1건, 2026-12-18).
+  "plan_copy_sheet_shown",
   // plan_copy_choice { source, undated }: 날짜 시트에서 고름.
   "plan_copy_choice",
   // plan_copy_sheet_dismiss { source }: 날짜 시트를 고르지 않고 닫음(2026-11-28).
@@ -52,7 +54,7 @@ export const FEATURE_EVENT_NAMES = [
   "plan_copy_login_dismiss",
   // plan_copy_resume { source, ok }: 로그인 후 돌아와 PENDING 담기를 이어가 결과가 나옴(ok=false: 담기 호출 실패).
   "plan_copy_resume",
-  // plan_copy_sheet_abandon { source, via }: 담아가기 시트가 열린 채 화면이 사라짐(via=pagehide|unmount, 시트 열 때마다 최대 1건, 2026-12-02·12-11).
+  // plan_copy_sheet_abandon { source, via }: 담아가기 시트가 열린 채 화면이 사라짐(via=pagehide|hidden|unmount, 시트 열 때마다 최대 1건, 2026-12-02·12-11).
   "plan_copy_sheet_abandon",
   // plan_copy_login_return { pendingFound, tokenMatch, path, source }: 담아가기 로그인 후 처음 돌아온 화면(세션 있음) 1건.
   "plan_copy_login_return",

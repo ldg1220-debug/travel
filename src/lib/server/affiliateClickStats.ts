@@ -157,6 +157,7 @@ export const SAVE_FUNNEL_EVENTS = [
   "course_page_cta_click",
   "course_plan_view",
   "plan_copy_click",
+  "plan_copy_sheet_shown",
   "plan_copy_choice",
   "plan_copy_sheet_dismiss",
   "plan_copy_login_shown",

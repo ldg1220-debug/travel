@@ -19,6 +19,7 @@ export const FEATURE_EVENT_LABELS: Record<FeatureEventName, string> = {
   ticket_click: "입장권 링크 클릭",
   flight_click: "항공권 링크 클릭",
   gear_click: "준비물 링크 클릭",
+  plan_copy_sheet_shown: "담아가기 — 날짜 창 표시",
   plan_copy_choice: "담아가기 — 날짜 선택",
   plan_copy_sheet_dismiss: "담아가기 — 날짜 창 닫음",
   plan_copy_login_shown: "담아가기 — 로그인 창 표시",
