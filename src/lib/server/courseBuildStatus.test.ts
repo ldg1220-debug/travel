@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const queryMock = vi.fn();
 vi.mock("./db", () => ({ pool: { query: (...a: unknown[]) => queryMock(...a) } }));
 
-import { recordHumanOutcome, courseMissingKey, missingReasonCode, humanOutcomeKey, bumpHumanEntry, humanEntryKey, blogLandingCourseKey, recordBlogLandingCourse, bumpCourseCounter, coursePageVisitKey, courseCounterKey, getCourseBuildStatus, getVersionProgress, recordUserAgent, userAgentKey, warmSourceFrom, recordAnchorReport, recordRebuildEvent, recordWarmRun, warmErrorLabel, WARM_PACING_LABEL, SYNC_BUILD_SHARE_OF_DAILY, SYNC_BUILD_FAIL_COOLDOWN_MS, decideSyncBuildSkip, checkSyncBuildSkip, recordSyncBuildResult, aggregateSyncBuilds, syncFailKey } from "./courseBuildStatus";
+import { recordHumanOutcome, courseMissingKey, missingReasonCode, humanOutcomeKey, bumpHumanEntry, humanEntryKey, blogLandingCourseKey, recordBlogLandingCourse, bumpCourseCounter, coursePageVisitKey, courseCounterKey, getCourseBuildStatus, getVersionProgress, recordUserAgent, userAgentKey, warmSourceFrom, recordAnchorReport, recordRebuildEvent, recordWarmRun, warmErrorLabel, WARM_PACING_LABEL, SYNC_BUILD_SHARE_OF_DAILY, SEARCH_MIN_RESERVE, SYNC_BUILD_LOCK_MS, syncBuildDailyCap, acquireSyncBuildLock, releaseSyncBuildLock, syncDoneKey, syncLockKey, SYNC_BUILD_FAIL_COOLDOWN_MS, decideSyncBuildSkip, checkSyncBuildSkip, recordSyncBuildResult, aggregateSyncBuilds, syncFailKey } from "./courseBuildStatus";
 
 const NOW = new Date("2026-10-21T12:00:00Z"); // 태평양 10/21
 
@@ -277,10 +277,20 @@ describe("sync build guard", () => {
     expect(decideSyncBuildSkip({ cooldownActive: true, syncUsedToday: 0, textProLimit: 147 })).toBe("cooldown");
   });
 
-  it("몫 상한(147×0.4=58) 이상이면 quota, 미만이면 기존 동작(null)", () => {
-    expect(decideSyncBuildSkip({ cooldownActive: false, syncUsedToday: 58, textProLimit: 147 })).toBe("quota");
+  it("몫 계산: 상한 152 · 워밍 몫 76 → course-sync 최대 46(검색 30 보장), 상한 147 → 44", () => {
+    expect(SEARCH_MIN_RESERVE).toBe(30);
+    expect(syncBuildDailyCap(152)).toBe(46);
+    expect(syncBuildDailyCap(147)).toBe(44);
+    expect(syncBuildDailyCap(100)).toBe(20);
+    expect(syncBuildDailyCap(40)).toBe(0);
+    expect(syncBuildDailyCap(300)).toBe(120); // 0.4 × 300 = 120, 사용자 몫 150 − 30 = 120
+    expect(syncBuildDailyCap(400)).toBe(160); // 0.4 × 400 = 160 < 170
+  });
+
+  it("몫 상한(147 → 44) 이상이면 quota, 미만이면 기존 동작(null)", () => {
+    expect(decideSyncBuildSkip({ cooldownActive: false, syncUsedToday: 44, textProLimit: 147 })).toBe("quota");
     expect(decideSyncBuildSkip({ cooldownActive: false, syncUsedToday: 101, textProLimit: 147 })).toBe("quota");
-    expect(decideSyncBuildSkip({ cooldownActive: false, syncUsedToday: 57, textProLimit: 147 })).toBeNull();
+    expect(decideSyncBuildSkip({ cooldownActive: false, syncUsedToday: 43, textProLimit: 147 })).toBeNull();
     expect(decideSyncBuildSkip({ cooldownActive: false, syncUsedToday: 0, textProLimit: 147 })).toBeNull();
   });
 
@@ -301,10 +311,43 @@ describe("sync build guard", () => {
     expect(queryMock).toHaveBeenCalledTimes(1); // 쿨다운이면 카운터·상한 조회도 하지 않는다
   });
 
-  it("성공은 쿨다운 행을 쓰지 않는다", async () => {
+  it("성공은 쿨다운 행 대신 오늘 완료 행(PT 날짜)을 쓴다", async () => {
     queryMock.mockResolvedValue({ rows: [] });
     await recordSyncBuildResult({ course: "도쿄/2박3일", cacheKey: "k", visit: "human", ok: true }, NOW);
-    expect(queryMock.mock.calls.map((c) => c[1][0])).toEqual(["course-sync-by:2026-10-21:도쿄/2박3일|human|ok"]);
+    expect(queryMock.mock.calls.map((c) => c[1][0])).toEqual(["course-sync-by:2026-10-21:도쿄/2박3일|human|ok", syncDoneKey("k")]);
+    expect(JSON.parse(queryMock.mock.calls[1][1][1])).toEqual({ day: "2026-10-21" });
+  });
+
+  it("같은 날 성공 뒤엔 repeat, 다음 PT 날짜엔 허용", async () => {
+    const done = { rows: [{ payload: { day: "2026-10-21" } }] };
+    queryMock.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce(done);
+    expect(await checkSyncBuildSkip("k", NOW)).toBe("repeat");
+    queryMock.mockReset();
+    queryMock.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce(done).mockResolvedValue({ rows: [] });
+    expect(await checkSyncBuildSkip("k", new Date("2026-10-22T12:00:00Z"))).toBeNull(); // 태평양 10/22
+  });
+
+  it("빌드 잠금: 3분 지난 행만 덮어쓰며 원자적으로 잡고, 못 잡으면 false, 해제는 행 삭제", async () => {
+    expect(SYNC_BUILD_LOCK_MS).toBe(3 * 60 * 1000);
+    queryMock.mockResolvedValueOnce({ rowCount: 1, rows: [{ cache_key: "x" }] });
+    expect(await acquireSyncBuildLock("k")).toBe(true);
+    const [sql, params] = queryMock.mock.calls[0];
+    expect(sql).toContain("on conflict (cache_key) do update");
+    expect(sql).toContain("created_at < now() -");
+    expect(params).toEqual([syncLockKey("k"), "180000"]);
+    expect(syncLockKey("k")).toBe("course-build-lock:k");
+    queryMock.mockResolvedValueOnce({ rowCount: 0, rows: [] }); // 3분 안의 잠금이 있어 갱신 안 됨
+    expect(await acquireSyncBuildLock("k")).toBe(false);
+    queryMock.mockResolvedValueOnce({ rows: [] });
+    await releaseSyncBuildLock("k");
+    expect(queryMock.mock.calls[2][0]).toContain("delete from place_candidate_cache");
+    expect(queryMock.mock.calls[2][1]).toEqual(["course-build-lock:k"]);
+  });
+
+  it("잠금 조회가 실패하면 기존 동작(빌드)을 유지한다", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    queryMock.mockRejectedValueOnce(new Error("db down"));
+    expect(await acquireSyncBuildLock("k")).toBe(true);
   });
 
   it("aggregateSyncBuilds: 조합별 ok/failed 합산, 총 횟수 순 최대 10개", () => {
@@ -325,6 +368,8 @@ describe("sync build guard", () => {
     const s = await getCourseBuildStatus(45, NOW);
     expect(s.syncBuildsTodayBy).toEqual([]);
     expect(s.syncBuildSkippedToday).toBe(0);
+    expect(s.syncBuildLockedToday).toBe(0);
+    expect(s.syncBuildRepeatBlockedToday).toBe(0);
   });
 });
 

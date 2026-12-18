@@ -14,7 +14,7 @@ import { summarizeWebVitals, type WebVitalsHealth } from "@/lib/webVitals";
 const STATUS_KEY = "course-build:status";
 
 /** human/bot=방문, stale=직전 버전 서빙, sync=직전 버전이 없어 사용자 요청이 동기로 새 버전을 만든 횟수, botRebuild=검색 로봇 요청이 재생성을 일으킨 횟수(설계상 항상 0). */
-export type CourseCounterKind = "human" | "bot" | "internal" | "api" | "stale" | "sync" | "botRebuild" | "blogLanding" | "blogLandingSync" | "syncSkipped" | "indexedUnavailable";
+export type CourseCounterKind = "human" | "bot" | "internal" | "api" | "stale" | "sync" | "botRebuild" | "blogLanding" | "blogLandingSync" | "syncSkipped" | "syncLocked" | "syncRepeatBlocked" | "indexedUnavailable";
 export function courseCounterKey(kind: CourseCounterKind, now = new Date()): string {
   return `course-build-day:${kind}:${ptDateString(now)}`;
 }
@@ -463,6 +463,10 @@ export interface CourseBuildHealth {
   syncBuildsTodayBy: Array<{ course: string; visit: string; ok: number; failed: number }> | null;
   /** 오늘 쿨다운·몫 상한으로 동기 빌드를 건너뛴(preparing 으로 답한) 횟수. */
   syncBuildSkippedToday: number | null;
+  /** 오늘 다른 서버가 같은 코스를 이미 만드는 중이라(빌드 잠금) 동기 빌드를 건너뛴 횟수(작업지시서 2026-12-18). */
+  syncBuildLockedToday: number | null;
+  /** 오늘 같은 코스를 이미 동기 빌드로 한 번 만들어(성공) 다시 만들지 않고 preparing 으로 답한 횟수(작업지시서 2026-12-18). */
+  syncBuildRepeatBlockedToday: number | null;
   /** 오늘 색인 코스 페이지를 저장본·동기 빌드 없이 "새로 고치는 중" 화면으로 낸 횟수(500 대신 — 작업지시서 2026-12-08). 봇 포함. 읽기 실패 시 null. */
   indexedUnavailableToday: number | null;
   /** 오늘 User-Agent(앞 120자) 상위 10. */
@@ -571,7 +575,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     if (rows.some((p) => p == null)) return null;
     return rows.reduce((sum, p) => sum + (typeof p?.count === "number" ? p.count : 0), 0);
   };
-  const [status, stale, human, bot, sync, botRebuild, versionProgress, internal, api, blogLanding, topUserAgents, topCoursePagesToday, blogLanding7d, blogLandingByCourseToday, blogLandingSync, humanByEntryToday, humanByOutcomeToday, missingCoursePagesToday, syncBuildsTodayBy, syncSkipped, indexedUnavailable, webVitals] = await Promise.all([
+  const [status, stale, human, bot, sync, botRebuild, versionProgress, internal, api, blogLanding, topUserAgents, topCoursePagesToday, blogLanding7d, blogLandingByCourseToday, blogLandingSync, humanByEntryToday, humanByOutcomeToday, missingCoursePagesToday, syncBuildsTodayBy, syncSkipped, syncLocked, syncRepeatBlocked, indexedUnavailable, webVitals] = await Promise.all([
     read(STATUS_KEY),
     read(courseCounterKey("stale", now)),
     read(courseCounterKey("human", now)),
@@ -592,6 +596,8 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     missingPages(),
     syncBuildsBy(),
     read(courseCounterKey("syncSkipped", now)),
+    read(courseCounterKey("syncLocked", now)),
+    read(courseCounterKey("syncRepeatBlocked", now)),
     read(courseCounterKey("indexedUnavailable", now)),
     getWebVitals(),
   ]);
@@ -632,6 +638,8 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     missingCoursePagesToday,
     syncBuildsTodayBy,
     syncBuildSkippedToday: count(syncSkipped),
+    syncBuildLockedToday: count(syncLocked),
+    syncBuildRepeatBlockedToday: count(syncRepeatBlocked),
     indexedUnavailableToday: count(indexedUnavailable),
     topUserAgents,
     webVitals,
@@ -657,14 +665,25 @@ export function warmErrorLabel(message: string, opts: { transient: boolean; spot
 export const SYNC_BUILD_FAIL_COOLDOWN_MS = 60 * 60 * 1000;
 /** `user:course-sync`(text-pro)가 오늘 상한에서 차지할 수 있는 최대 비율 — 넘으면 그날은 동기 빌드 대신 preparing(워밍 몫을 남긴다). */
 export const SYNC_BUILD_SHARE_OF_DAILY = 0.4;
+/** 사용자 몫(오늘 상한 − 워밍 몫) 안에서 사람의 직접 장소 검색(user:search 등)에 항상 남겨 두는 하루 최소 호출 수 — 작업지시서 2026-12-18. */
+export const SEARCH_MIN_RESERVE = 30;
+/** 동기 빌드 잠금이 유효한 시간 — 이 시간이 지난 잠금은 자동으로 무효(빌드가 중간에 죽어도 풀린다). */
+export const SYNC_BUILD_LOCK_MS = 3 * 60 * 1000;
 
-export type SyncSkipReason = "cooldown" | "quota";
+/** `user:course-sync` 가 오늘 쓸 수 있는 최대 호출 수 = min(상한 × 0.4, 사용자 몫 − SEARCH_MIN_RESERVE). 예: 상한 152 → 사용자 몫 76 → min(60, 46) = 46. */
+export function syncBuildDailyCap(textProLimit: number): number {
+  const userShare = textProLimit - Math.floor(textProLimit * WARM_SHARE_OF_DAILY);
+  return Math.max(0, Math.min(Math.floor(textProLimit * SYNC_BUILD_SHARE_OF_DAILY), userShare - SEARCH_MIN_RESERVE));
+}
 
-/** 동기 빌드를 건너뛸지 — 쿨다운 중이면 cooldown, 오늘 course-sync 사용이 몫 상한 이상이면 quota, 아니면 null. 값을 못 읽으면(null) 기존 동작(빌드) 유지. */
-export function decideSyncBuildSkip(input: { cooldownActive: boolean; syncUsedToday: number | null; textProLimit: number | null }): SyncSkipReason | null {
+export type SyncSkipReason = "cooldown" | "quota" | "repeat" | "locked";
+
+/** 동기 빌드를 건너뛸지 — 쿨다운 중이면 cooldown, 오늘 이미 성공했으면 repeat, 오늘 course-sync 사용이 몫 상한 이상이면 quota, 아니면 null. 값을 못 읽으면(null) 기존 동작(빌드) 유지. */
+export function decideSyncBuildSkip(input: { cooldownActive: boolean; builtToday?: boolean; syncUsedToday: number | null; textProLimit: number | null }): SyncSkipReason | null {
   if (input.cooldownActive) return "cooldown";
+  if (input.builtToday) return "repeat";
   const { syncUsedToday, textProLimit } = input;
-  if (syncUsedToday != null && textProLimit != null && syncUsedToday >= Math.floor(textProLimit * SYNC_BUILD_SHARE_OF_DAILY)) return "quota";
+  if (syncUsedToday != null && textProLimit != null && syncUsedToday >= syncBuildDailyCap(textProLimit)) return "quota";
   return null;
 }
 
@@ -686,10 +705,58 @@ export async function isSyncBuildCoolingDown(cacheKey: string): Promise<boolean>
   }
 }
 
+export function syncDoneKey(cacheKey: string): string {
+  return `course-sync-done:${cacheKey}`;
+}
+export function syncLockKey(cacheKey: string): string {
+  return `course-build-lock:${cacheKey}`;
+}
+
+/** 이 조합을 오늘(PT 날짜) 이미 동기 빌드로 한 번 성공시켰는가. 조회 실패면 false(기존 동작). */
+export async function isSyncBuiltToday(cacheKey: string, now = new Date()): Promise<boolean> {
+  try {
+    const r = await pool.query<{ payload: { day?: string } }>(`select payload from place_candidate_cache where cache_key = $1`, [syncDoneKey(cacheKey)]);
+    return r.rows[0]?.payload?.day === ptDateString(now);
+  } catch (err) {
+    console.error("[courseBuildStatus] sync done read failed:", err);
+    return false;
+  }
+}
+
+/**
+ * 인스턴스 간 동기 빌드 잠금 — `course-build-lock:{cacheKey}` 행을 원자적으로 잡는다(없으면 insert, 3분 지난 행만 덮어쓴다). 잡으면 true.
+ * 잠금 조회가 실패하면 기존 동작(빌드)을 유지하려고 true.
+ */
+export async function acquireSyncBuildLock(cacheKey: string): Promise<boolean> {
+  try {
+    const r = await pool.query(
+      `insert into place_candidate_cache (cache_key, payload) values ($1, '{}'::jsonb)
+       on conflict (cache_key) do update set payload = '{}'::jsonb, created_at = now()
+         where place_candidate_cache.created_at < now() - ($2 || ' milliseconds')::interval
+       returning cache_key`,
+      [syncLockKey(cacheKey), String(SYNC_BUILD_LOCK_MS)],
+    );
+    return (r.rowCount ?? 0) > 0;
+  } catch (err) {
+    console.error("[courseBuildStatus] sync lock failed:", err);
+    return true;
+  }
+}
+
+/** 동기 빌드 잠금을 푼다(성공·실패 모두). 실패해도 3분 뒤 자동 무효. */
+export async function releaseSyncBuildLock(cacheKey: string): Promise<void> {
+  try {
+    await pool.query(`delete from place_candidate_cache where cache_key = $1`, [syncLockKey(cacheKey)]);
+  } catch (err) {
+    console.error("[courseBuildStatus] sync unlock failed:", err);
+  }
+}
+
 /** 지금 이 동기 빌드를 건너뛸지 DB 값으로 판단한다. */
 export async function checkSyncBuildSkip(cacheKey: string, now = new Date()): Promise<SyncSkipReason | null> {
   const cooldownActive = await isSyncBuildCoolingDown(cacheKey);
   if (cooldownActive) return "cooldown";
+  if (await isSyncBuiltToday(cacheKey, now)) return "repeat";
   const [syncUsedToday, textProLimit] = await Promise.all([readCounter(mapsRouteDayKey("text-pro", "course-sync", now)), todayLimitFor("text-pro", now).catch(() => null)]);
   return decideSyncBuildSkip({ cooldownActive, syncUsedToday, textProLimit });
 }
@@ -697,7 +764,19 @@ export async function checkSyncBuildSkip(cacheKey: string, now = new Date()): Pr
 /** 동기 빌드 결과를 남긴다(조합·방문 분류별 성공/실패). 실패면 쿨다운 행도 갱신한다. 기록 실패는 빌드를 막지 않는다. */
 export async function recordSyncBuildResult(input: { course: string; cacheKey: string; visit: string; ok: boolean; reason?: string }, now = new Date()): Promise<void> {
   await bumpKey(syncByKey(input.course, input.visit, input.ok ? "ok" : "failed", now), "sync build");
-  if (input.ok) return;
+  if (input.ok) {
+    // 작업지시서 2026-12-18 — 성공해도 같은 조합은 오늘(PT) 다시 동기 빌드하지 않는다.
+    try {
+      await pool.query(
+        `insert into place_candidate_cache (cache_key, payload) values ($1, $2::jsonb)
+         on conflict (cache_key) do update set payload = excluded.payload, created_at = now()`,
+        [syncDoneKey(input.cacheKey), JSON.stringify({ day: ptDateString(now) })],
+      );
+    } catch (err) {
+      console.error("[courseBuildStatus] sync done record failed:", err);
+    }
+    return;
+  }
   try {
     await pool.query(
       `insert into place_candidate_cache (cache_key, payload) values ($1, $2::jsonb)
