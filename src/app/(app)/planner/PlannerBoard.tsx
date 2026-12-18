@@ -98,7 +98,8 @@ import { useBackButtonClose } from "@/lib/useBackButtonClose";
 import { syncPlanToServer } from "@/lib/planSync";
 import { shareToKakao } from "@/lib/kakaoShare";
 import { trackFeatureEvent } from "@/lib/trackFeatureEvent";
-import { resolvePlanCopySource, planCopyProps, courseMeta, createSheetAbandonReporter, viewerBannerKind, viewerSaveButtonAction, COURSE_VIEWER_BANNER_TEXT, type PlanCopySource } from "@/lib/planCopySource";
+import { currentBrowserKind } from "@/lib/browserKind";
+import { resolvePlanCopySource, planCopyProps, courseMeta, createSheetAbandonReporter, bindSheetAbandon, viewerBannerKind, viewerSaveButtonAction, COURSE_VIEWER_BANNER_TEXT, type PlanCopySource } from "@/lib/planCopySource";
 import { EmptyStateCard } from "@/components/EmptyStateCard";
 import { ShareImageSheet } from "@/components/ShareImageSheet";
 import type { ShareImageData, ShareImageDaySection } from "@/components/ShareImageCapture";
@@ -1122,7 +1123,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
   };
   const handleCopySharedItinerary = (extra: Record<string, unknown> = {}) => {
     if (!shareToken) return;
-    trackFeatureEvent("plan_copy_click", "planner", copyProps(extra));
+    trackFeatureEvent("plan_copy_click", "planner", copyProps({ ...extra, browser: currentBrowserKind() }));
     setDateSheet("copy");
   };
   // 시트에서 날짜(또는 미정)를 고른 뒤 — 비로그인이면 선택값을 함께 남기고 로그인시킨다(날짜 선택 → 로그인 → 담기 순서에서 선택값 유지, §1④).
@@ -1152,15 +1153,9 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
     if (dateSheet !== "copy") return;
     const reporter = createSheetAbandonReporter((via) => trackFeatureEvent("plan_copy_sheet_abandon", "planner", copyProps({ via })));
     abandonRef.current = reporter;
-    const send = () => reporter.fire("pagehide");
-    const onHide = () => {
-      if (document.visibilityState === "hidden") send();
-    };
-    window.addEventListener("pagehide", send);
-    document.addEventListener("visibilitychange", onHide);
+    const unbind = bindSheetAbandon(reporter, window, document);
     return () => {
-      window.removeEventListener("pagehide", send);
-      document.removeEventListener("visibilitychange", onHide);
+      unbind();
       // 선택·닫기는 settle 로 이미 끝났으므로, 여기까지 살아 있으면 화면이 사라진 것(언마운트).
       reporter.fire("unmount");
       if (abandonRef.current === reporter) abandonRef.current = null;
@@ -3332,6 +3327,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
             mode={dateSheet}
             days={dateSheet === "copy" ? sharedSpanDays : Math.max(1, new Set(items.map((i) => i.date)).size)}
             busy={copyingShared}
+            onShown={dateSheet === "copy" ? () => trackFeatureEvent("plan_copy_sheet_shown", "planner", copyProps()) : undefined}
             onClose={() => {
               // 고르지 않고 닫음(닫기·바깥 탭) — 담아가기 날짜 시트에서만 남긴다(측정만).
               if (dateSheet === "copy") trackFeatureEvent("plan_copy_sheet_dismiss", "planner", copyProps());

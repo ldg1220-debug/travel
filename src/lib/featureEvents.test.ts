@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FEATURE_EVENT_NAMES } from "./featureEvents";
-import { resolvePlanCopySource, planCopyProps, courseMeta, createSheetAbandonReporter } from "./planCopySource";
+import { resolvePlanCopySource, planCopyProps, courseMeta, createSheetAbandonReporter, bindSheetAbandon } from "./planCopySource";
+import { classifyBrowser } from "./browserKind";
 import { shouldTrackLoginDismiss, loginProviderClickProps } from "../components/LoginModal";
 import { courseCtaProps } from "../components/CourseCtaLink";
 import { SAVE_FUNNEL_EVENTS, buildAffiliateByRegion, buildAffiliateClickRows, buildSaveFunnelBySource, buildLoginByReason, toSessionCount } from "./server/affiliateClickStats";
@@ -17,6 +18,7 @@ describe("담아가기 중간 단계 이벤트 (2026-11-27)", () => {
       "course_page_cta_click",
       "course_plan_view",
       "plan_copy_click",
+      "plan_copy_sheet_shown",
       "plan_copy_choice",
       "plan_copy_sheet_dismiss",
       "plan_copy_login_shown",
@@ -265,5 +267,38 @@ describe("담아가기 시트 abandon · 코스 도시/일수 (2026-12-11)", () 
     });
     expect(planCopyProps("itinerary", "international", {}, { courseRegion: "도쿄", courseDays: 3 })).toEqual({ source: "itinerary" });
     expect(planCopyProps("course", "domestic")).toEqual({ source: "course", region: "domestic" });
+  });
+});
+
+describe("담아가기 날짜 창 계측 (2026-12-18)", () => {
+  it("plan_copy_sheet_shown 이 허용 목록·저장 퍼널(plan_copy_click 바로 다음)에 있다", () => {
+    expect(FEATURE_EVENT_NAMES).toContain("plan_copy_sheet_shown");
+    const i = SAVE_FUNNEL_EVENTS.indexOf("plan_copy_click");
+    expect(SAVE_FUNNEL_EVENTS[i + 1]).toBe("plan_copy_sheet_shown");
+  });
+  it("classifyBrowser: 대표 UA", () => {
+    expect(classifyBrowser("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1")).toBe("ios_safari");
+    expect(classifyBrowser("Mozilla/5.0 (Linux; Android 14; SM-S911N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")).toBe("android_chrome");
+    expect(classifyBrowser("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Instagram 300.0.0.0")).toBe("instagram_inapp");
+    expect(classifyBrowser("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36 KAKAOTALK 10.4.0")).toBe("kakao_inapp");
+    expect(classifyBrowser("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1 NAVER(inapp; search; 1000; 12.0)")).toBe("naver_inapp");
+    expect(classifyBrowser("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36")).toBe("desktop");
+    expect(classifyBrowser("")).toBe("other");
+  });
+  it("pagehide + visibilitychange(hidden) 가 겹쳐도 abandon 1건, visible 은 무시", () => {
+    const handlers: Record<string, () => void> = {};
+    const mk = () => ({ addEventListener: (n: string, f: () => void) => { handlers[n] = f; }, removeEventListener: (n: string) => { delete handlers[n]; } });
+    const doc = { ...mk(), visibilityState: "visible" };
+    const sent: string[] = [];
+    const unbind = bindSheetAbandon(createSheetAbandonReporter((v) => sent.push(v)), mk(), doc);
+    handlers.visibilitychange();
+    expect(sent).toEqual([]);
+    doc.visibilityState = "hidden";
+    handlers.visibilitychange();
+    handlers.pagehide();
+    handlers.visibilitychange();
+    expect(sent).toEqual(["hidden"]);
+    unbind();
+    expect(Object.keys(handlers)).toEqual([]);
   });
 });

@@ -29,11 +29,13 @@ export function planCopyProps(
   return { source, ...(region ? { region } : {}), ...course, ...extra };
 }
 
+export type SheetAbandonVia = "pagehide" | "hidden" | "unmount";
+
 /** 담아가기 시트 abandon 1건 보장 — pagehide/unmount 가 겹쳐도, 선택·닫기로 끝난 뒤에도 최대 1건. */
-export function createSheetAbandonReporter(send: (via: "pagehide" | "unmount") => void) {
+export function createSheetAbandonReporter(send: (via: SheetAbandonVia) => void) {
   let done = false;
   return {
-    fire(via: "pagehide" | "unmount") {
+    fire(via: SheetAbandonVia) {
       if (done) return;
       done = true;
       send(via);
@@ -42,6 +44,24 @@ export function createSheetAbandonReporter(send: (via: "pagehide" | "unmount") =
     settle() {
       done = true;
     },
+  };
+}
+
+/** pagehide·visibilitychange(hidden) 를 한 reporter 에 묶는다(iOS 는 pagehide 가 안 오는 경우가 있다). 해제 함수를 돌려준다. */
+export function bindSheetAbandon(
+  reporter: ReturnType<typeof createSheetAbandonReporter>,
+  win: Pick<EventTarget, "addEventListener" | "removeEventListener">,
+  doc: Pick<EventTarget, "addEventListener" | "removeEventListener"> & { visibilityState: string },
+): () => void {
+  const onPageHide = () => reporter.fire("pagehide");
+  const onVisibility = () => {
+    if (doc.visibilityState === "hidden") reporter.fire("hidden");
+  };
+  win.addEventListener("pagehide", onPageHide);
+  doc.addEventListener("visibilitychange", onVisibility);
+  return () => {
+    win.removeEventListener("pagehide", onPageHide);
+    doc.removeEventListener("visibilitychange", onVisibility);
   };
 }
 
