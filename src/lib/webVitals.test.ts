@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { p75, sanitizeWebVitalProps, summarizeWebVital, summarizeWebVitals } from "./webVitals";
+import { p50, p75, shouldSendWebVital, sanitizeWebVitalProps, summarizeWebVital, summarizeWebVitals } from "./webVitals";
 
 describe("p75", () => {
   it("nearest-rank 75번째 백분위수", () => {
@@ -13,7 +13,7 @@ describe("p75", () => {
 describe("표본 5개 미만 처리", () => {
   it("4개면 표본 수만, 5개면 p75", () => {
     expect(summarizeWebVital("LCP", [1000, 2000, 3000, 4000])).toEqual({ samples: 4 });
-    expect(summarizeWebVital("LCP", [1000, 2000, 3000, 4000, 5000])).toEqual({ samples: 5, p75: 4000 });
+    expect(summarizeWebVital("LCP", [1000, 2000, 3000, 4000, 5000])).toEqual({ samples: 5, p75: 4000, p50: 3000 });
     expect(summarizeWebVital("LCP", [])).toEqual({ samples: 0 });
   });
   it("CLS 는 소수 3자리, 지표별로 따로 센다", () => {
@@ -22,7 +22,7 @@ describe("표본 5개 미만 처리", () => {
       { metric: "LCP", value: 2500 },
       { metric: "FID", value: 9 },
     ]);
-    expect(b.CLS).toEqual({ samples: 5, p75: 0.04 });
+    expect(b.CLS).toEqual({ samples: 5, p75: 0.04, p50: 0.03 });
     expect(b.LCP).toEqual({ samples: 1 });
     expect(b.INP).toEqual({ samples: 0 });
   });
@@ -59,9 +59,41 @@ describe("진입 방식·보조 지표", () => {
       { metric: "LOAD", value: 0, entry: "bogus" },
       { metric: "FCP", value: 900 },
     ]);
-    expect(b.pageLoads).toEqual({ direct: 2, soft: 1 });
+    expect(b.pageLoads).toEqual({ direct: 2, soft: 1, hiddenAtLoad: 0 });
     expect(b.FCP).toEqual({ samples: 1 });
     expect(b.TTFB).toEqual({ samples: 0 });
+  });
+});
+
+describe("hiddenAtLoad·p50·숨김 표본 제외", () => {
+  it("숨김 상태 로드면 LCP·FCP 를 보내지 않는다(다른 지표는 보냄)", () => {
+    const hidden = { hiddenBeforePaint: true, prerendered: false };
+    expect(shouldSendWebVital("LCP", hidden)).toBe(false);
+    expect(shouldSendWebVital("FCP", hidden)).toBe(false);
+    expect(shouldSendWebVital("TTFB", hidden)).toBe(true);
+    expect(shouldSendWebVital("CLS", hidden)).toBe(true);
+    expect(shouldSendWebVital("LCP", { hiddenBeforePaint: false, prerendered: true })).toBe(false);
+  });
+  it("보이는 상태 로드는 지금처럼 보낸다", () => {
+    const visible = { hiddenBeforePaint: false, prerendered: false };
+    for (const m of ["LCP", "FCP", "TTFB", "INP", "CLS"]) expect(shouldSendWebVital(m, visible)).toBe(true);
+  });
+  it("sanitize 는 hiddenAtLoad 가 boolean true 일 때만 통과", () => {
+    expect(sanitizeWebVitalProps({ metric: "LOAD", entry: "direct", hiddenAtLoad: true })).toEqual({ metric: "LOAD", value: 0, entry: "direct", hiddenAtLoad: true });
+    expect(sanitizeWebVitalProps({ metric: "LOAD", entry: "direct", hiddenAtLoad: "true" })).toEqual({ metric: "LOAD", value: 0, entry: "direct" });
+    expect(sanitizeWebVitalProps({ metric: "LOAD", entry: "direct", hiddenAtLoad: false })).toEqual({ metric: "LOAD", value: 0, entry: "direct" });
+  });
+  it("p50 계산과 pageLoads.hiddenAtLoad 집계", () => {
+    expect(p50([])).toBeNull();
+    expect(p50([400, 100, 300, 200])).toBe(200);
+    expect(p50([1, 2, 3, 4, 5])).toBe(3);
+    const b = summarizeWebVitals([
+      { metric: "LOAD", value: 0, entry: "direct", hiddenAtLoad: true },
+      { metric: "LOAD", value: 0, entry: "direct" },
+      ...[1, 2, 3, 4, 5].map((v) => ({ metric: "LCP", value: v * 1000 })),
+    ]);
+    expect(b.pageLoads).toEqual({ direct: 2, soft: 0, hiddenAtLoad: 1 });
+    expect(b.LCP).toEqual({ samples: 5, p75: 4000, p50: 3000 });
   });
 });
 
