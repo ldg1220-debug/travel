@@ -4,7 +4,7 @@ import { pool } from "@/lib/server/db";
 import { getMapsUsage, PACED_SKUS } from "@/lib/server/mapsBudget";
 import { briefCacheKey, COURSE_ALGO_VERSION, resolveScope } from "@/lib/server/courseBrief";
 import { INDEXED_COURSES } from "@/lib/indexedCourses";
-import { getCourseBuildStatus, computeWarmBudgetFit, expiringBeforeNextWarmWarning, indexedMissingWarning, warmBudgetWarning } from "@/lib/server/courseBuildStatus";
+import { getCourseBuildStatus, computeWarmBudgetFit, expiringBeforeNextWarmWarning, indexedMissingWarning, warmBudgetWarning, zeroLandmarkWarning } from "@/lib/server/courseBuildStatus";
 import { getFlightsHealth } from "@/lib/server/flightPrices";
 import { getAffiliateClickStats } from "@/lib/server/affiliateClickStats";
 import { BLOB_ADVANCED_MONTHLY_LIMIT, getBlobAdvancedOps, isBlobLimitError } from "@/lib/server/blobBudget";
@@ -67,6 +67,9 @@ export async function GET() {
   if (expiringWarning) warnings.push(expiringWarning);
   const warmWarning = warmBudgetWarning(courseBuild);
   if (warmWarning) warnings.push(warmWarning);
+  // 작업지시서 2026-12-19 — 색인 코스 최신 기록에 사전 대표 명소가 0곳인 코스가 있으면 한 줄로 알린다(ok 는 그대로).
+  const zeroLandmarks = zeroLandmarkWarning(courseBuild.landmarksByRegion);
+  if (zeroLandmarks) warnings.push(zeroLandmarks);
   return NextResponse.json(
     {
       ok,
