@@ -3,7 +3,7 @@ import { PLACES_CONTENT_TTL_MS, PLACES_LATLNG_TTL_MS } from "@/lib/server/places
 import { currentMapsSource, isBackgroundSource, isMapsBudgetExhausted, isMapsThrottled, reserveMapsOp, runWithMapsRoute, runWithMapsSource } from "@/lib/server/mapsBudget";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
-import { acquireSyncBuildLock, bumpCourseCounter, bumpHumanEntry, checkSyncBuildSkip, isSyncBuiltToday, releaseSyncBuildLock, recordSyncBuildResult, type HumanEntry, recordAnchorReport, recordRebuildEvent, recordUserAgent } from "@/lib/server/courseBuildStatus";
+import { acquireSyncBuildLock, bumpCourseCounter, bumpHumanEntry, checkSyncBuildSkip, isSyncBuiltToday, releaseSyncBuildLock, recordSyncBuildResult, type HumanEntry, recordAnchorReport, recordLandmarkGuardSkip, recordRebuildEvent, recordUserAgent } from "@/lib/server/courseBuildStatus";
 import { recordDeferredRebuild } from "@/lib/server/courseVisits";
 import { isIndexedCourse } from "@/lib/indexedCourses";
 import type { Place } from "@/lib/types";
@@ -3066,8 +3066,24 @@ export const MIN_VIABLE_SPOTS = 3;
  * 쓴다 — 휴양형은 하루 스팟이 적은 게 정상이라 고정 기준을 그대로 쓰면
  * 정상 결과까지 "캐시할 가치 없음"으로 오판한다.
  */
-export function isCacheableBrief(spots: CourseBriefSpot[], style: RegionStyle, days: CourseDays): boolean {
-  return spots.length >= minViableSpots(style, days) && meetsResortBeachRequirement(spots, style);
+export function isCacheableBrief(spots: CourseBriefSpot[], style: RegionStyle, days: CourseDays, region?: string): boolean {
+  return spots.length >= minViableSpots(style, days) && meetsResortBeachRequirement(spots, style) && (region === undefined || meetsLandmarkRequirement(spots, region));
+}
+
+/** 이 개수 이상의 사전 대표 명소가 정의된 지역만 "명소 0곳" 가드를 건다. */
+export const LANDMARK_GUARD_MIN_DICT = 3;
+
+/**
+ * 작업지시서 2026-12-18 — 사전 대표 명소가 3곳 이상 정의된 지역(제주 등)인데 결과에 사전 명소가 한 곳도 없으면 저장하지 않는다
+ * (제주 2박3일이 시장·국수집뿐인 채 26시간 저장본이 된 사례). 사전이 없거나 3곳 미만인 지역은 항상 통과한다.
+ *
+ * 쓰기 경로(isCacheableBrief)에만 건다. 읽기 경로(isFreshBriefPayload)에 같은 기준을 넣으면 이미 저장된 명소 0곳 저장본(제주)이
+ * 한꺼번에 캐시 미스가 되어 "준비 중" 화면이 늘고 재생성 몫을 쓰므로, 이번에는 일부러 넣지 않는다 — 기존 저장본은 TTL 까지 그대로 보여 준다.
+ */
+export function meetsLandmarkRequirement(spots: { name: string }[], region: string): boolean {
+  const dict = REQUIRED_LANDMARK_NAMES[region] ?? [];
+  if (dict.length < LANDMARK_GUARD_MIN_DICT) return true;
+  return spots.some((s) => dict.some((d) => matchesLandmarkName(s.name ?? "", d)));
 }
 
 /**
@@ -5318,8 +5334,13 @@ export async function buildBrief(
     const mealPlaces = scope === "overseas" ? routedDays.flatMap((d, i) => d.stops.filter(isRestaurantStop).map((x) => ({ day: i + 1, name: String(x.name ?? "").slice(0, 40), category: String(x.category ?? ""), ...(isLatinOnlyName(x.name) && !findHangulMealAlternative(x, [...mealPool.values()], routedDays.flatMap((r) => r.stops), region) ? { noAlt: true } : {}) }))) : [];
     void recordAnchorReport({ ...landmarkTrace.finish(allSpots.map((x) => x.name)), mealsPerDay, facilityDays, ...(mealPlaces.length > 0 ? { mealPlaces } : {}), ...(zeroMealDays.length > 0 ? { zeroMealDays } : {}), ...(mealGapReasons.length > 0 ? { mealGapReasons } : {}) }); // health courseBuild.lastAnchorReport
   }
-  console.log(`[courseBrief] path=assembled ${scope}/${region} dayCounts=[${dayTotals.map((d) => d.spotCount).join(",")}] spots=${allSpots.length} km=${round1(totalDistanceKm)} cacheable=${isCacheableBrief(allSpots, style, days)}`);
-  if (isCacheableBrief(allSpots, style, days)) {
+  console.log(`[courseBrief] path=assembled ${scope}/${region} dayCounts=[${dayTotals.map((d) => d.spotCount).join(",")}] spots=${allSpots.length} km=${round1(totalDistanceKm)} cacheable=${isCacheableBrief(allSpots, style, days, region)}`);
+  // 작업지시서 2026-12-18 — 스팟 수는 충분한데 사전 대표 명소가 0곳이라 저장만 거르는 경우: 이전 저장본은 그대로 두고, 사유를 로그·health(landmarkGuardSkippedToday)에 남긴다.
+  if (isCacheableBrief(allSpots, style, days) && !meetsLandmarkRequirement(allSpots, region)) {
+    console.warn(`[courseBrief] path=landmark-guard ${scope}/${region} days=${days} spots=${allSpots.length} 사전 대표 명소 0곳 — 저장 안 함(이전 저장본 유지)`);
+    await recordLandmarkGuardSkip(`${region}/${daysToLabel(days)}`);
+  }
+  if (isCacheableBrief(allSpots, style, days, region)) {
     await writeBriefCache(cacheKey, brief).catch((err) => {
       console.error("[courseBrief] structure cache write failed:", err);
     });
@@ -5335,7 +5356,7 @@ export async function buildBrief(
   // 돌리면 일수만큼 늘어날 지연을 한 번(최대 5초)으로 묶는다.
   // 작업지시서 2026-10-01 "Vercel 로그 판독 결과" §3 — 캐시하지 않는(= 422로 갈) 결과는
   // 지도를 만들 이유가 없다. 같은 경로에 다시 쓰다 "blob already exists" 오류 소음도 낸다.
-  const mapsNeeded = isCacheableBrief(finalSpots, style, days);
+  const mapsNeeded = isCacheableBrief(finalSpots, style, days, region);
   let imageUrl: string | null = null;
   let dayImageUrls: (string | null)[] = routedDays.map(() => null);
   if (mapsNeeded) {
@@ -5357,7 +5378,7 @@ export async function buildBrief(
     dayTotals: [...dayTotals],
   };
 
-  if (isCacheableBrief(brief.spots, style, days)) {
+  if (isCacheableBrief(brief.spots, style, days, region)) {
     await writeBriefCache(cacheKey, brief).catch((err) => {
       console.error("[courseBrief] final cache write failed:", err);
     });
@@ -5457,8 +5478,8 @@ export function scheduleBackgroundRebuild(rawRegion: string, days: CourseDays, c
       console.log(`[courseBrief] path=rebuild-done key=${cacheKey} spots=${brief.spots.length} dayCounts=[${dayCounts}]`);
       // 작업지시서 2026-10-29 "#343 검증" §2③ — 만들었지만 저장 기준(얇음)을 못 넘어 버려진 것을 "ok" 로 보이지 않게 한다.
       const rebuildStyle = styleForRegion(resolveRegionAlias(rawRegion));
-      if (!isCacheableBrief(brief.spots, rebuildStyle, days)) {
-        await recordRebuildEvent({ key: cacheKey, result: "thin-rejected", detail: `spots=${brief.spots.length} need=${minViableSpots(rebuildStyle, days)}` });
+      if (!isCacheableBrief(brief.spots, rebuildStyle, days, resolveRegionAlias(rawRegion))) {
+        await recordRebuildEvent({ key: cacheKey, result: "thin-rejected", detail: `spots=${brief.spots.length} need=${minViableSpots(rebuildStyle, days)}${meetsLandmarkRequirement(brief.spots, resolveRegionAlias(rawRegion)) ? "" : " landmarks=0"}` });
         return;
       }
       await recordRebuildEvent({ key: cacheKey, result: "ok", detail: `spots=${brief.spots.length}` });

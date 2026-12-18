@@ -370,6 +370,7 @@ describe("sync build guard", () => {
     expect(s.syncBuildSkippedToday).toBe(0);
     expect(s.syncBuildLockedToday).toBe(0);
     expect(s.syncBuildRepeatBlockedToday).toBe(0);
+    expect(s.landmarkGuardSkippedToday).toEqual([]);
   });
 });
 
