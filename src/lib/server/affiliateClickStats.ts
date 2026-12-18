@@ -1,4 +1,5 @@
 import { pool } from "./db";
+import { PLAN_VIEW_VIAS, isPlanViewVia } from "@/lib/planViewVia";
 
 /** 제휴 링크 클릭으로 세는 feature_events 이벤트 이름 — 수익 판단 지표(DIRECTION.md). */
 export const AFFILIATE_CLICK_EVENTS = ["lodging_click", "esim_click", "ticket_click", "flight_click", "gear_click"] as const;
@@ -105,6 +106,28 @@ export interface AffiliateClickStats {
   saveFunnelBySource: SaveFunnelSourceRow[] | null;
   /** login_provider_click 을 props.reason(plan_copy / other, 없으면 "other") 별로 나눈 오늘·7일 건수·세션 수 — 담아가기 로그인 클릭 실수. 실패 시 null. */
   loginByReason: LoginReasonRow[] | null;
+  /** course_plan_view 를 props.via(course_page/blog/direct/other, 없는 옛 행은 "unknown") 별로 나눈 오늘·7일 건수. 실패 시 null. */
+  coursePlanViewByVia: PlanViewViaRow[] | null;
+}
+
+export interface PlanViewViaRow {
+  via: string;
+  today: number;
+  last7d: number;
+}
+
+/** 쿼리 원본 행 → via(null/허용 밖 → "unknown") 합산, 고정 순서 후 unknown. */
+export function buildCoursePlanViewByVia(raw: { via: string | null; today: string | number; last7d: string | number }[]): PlanViewViaRow[] {
+  const map = new Map<string, PlanViewViaRow>();
+  for (const x of raw) {
+    const via = isPlanViewVia(x.via) ? x.via : "unknown";
+    const t = map.get(via) ?? { via, today: 0, last7d: 0 };
+    t.today += Number(x.today);
+    t.last7d += Number(x.last7d);
+    map.set(via, t);
+  }
+  const order = [...PLAN_VIEW_VIAS, "unknown"] as string[];
+  return [...map.values()].sort((a, b) => order.indexOf(a.via) - order.indexOf(b.via));
 }
 
 export interface LoginReasonRow {
@@ -252,6 +275,20 @@ export async function getAffiliateClickStats(): Promise<AffiliateClickStats | nu
     } catch (err) {
       console.error("[affiliateClickStats] loginByReason failed:", err);
     }
+    let coursePlanViewByVia: PlanViewViaRow[] | null = null;
+    try {
+      const v = await pool.query<{ via: string | null; today: string; last7d: string }>(
+        `select coalesce(props->>'via', 'unknown') as via,
+                count(*) filter (where (created_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date) as today,
+                count(*) as last7d
+           from feature_events
+          where event = 'course_plan_view' and created_at >= now() - interval '7 days'
+          group by 1`,
+      );
+      coursePlanViewByVia = buildCoursePlanViewByVia(v.rows);
+    } catch (err) {
+      console.error("[affiliateClickStats] coursePlanViewByVia failed:", err);
+    }
     let byRegion: AffiliateRegionTotal[] | null = null;
     try {
       const g = await pool.query<{ region: string | null; today: string; last7d: string; sessionsToday: string; sessions7d: string }>(
@@ -286,7 +323,7 @@ export async function getAffiliateClickStats(): Promise<AffiliateClickStats | nu
     }
     const courseCta = c.rows.map((x) => ({ placement: x.placement ?? "top", today: Number(x.today), last7d: Number(x.last7d) }));
     const { rows, bySurface } = buildAffiliateClickRows(r.rows);
-    return { rows, bySurface, byRegion, sessionsToday, sessions7d, today: rows.reduce((s, x) => s + x.today, 0), last7d: rows.reduce((s, x) => s + x.last7d, 0), courseCta, courseCtaFromBlog, saveFunnel, saveFunnelBySource, loginByReason };
+    return { rows, bySurface, byRegion, sessionsToday, sessions7d, today: rows.reduce((s, x) => s + x.today, 0), last7d: rows.reduce((s, x) => s + x.last7d, 0), courseCta, courseCtaFromBlog, saveFunnel, saveFunnelBySource, loginByReason, coursePlanViewByVia };
   } catch (err) {
     console.error("[affiliateClickStats] failed:", err);
     return null;

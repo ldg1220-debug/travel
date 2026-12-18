@@ -1,5 +1,6 @@
 "use client";
 
+import { classifyPlanViewVia } from "@/lib/planViewVia";
 import { consumePlanSaveSource, copyOriginFromPlanCopySource, markPlanOrigin } from "@/lib/planSaveSource";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -1070,7 +1071,7 @@ function PlannerBoardInner({ shareToken }: PlannerBoardProps) {
   useEffect(() => {
     if (!sharedData || sharedData.isOwner || sharedData.isContentPlan !== true || coursePlanViewSent.current) return;
     coursePlanViewSent.current = true;
-    trackFeatureEvent("course_plan_view", "course", { region: sharedData.region ?? "", source: "course", ...courseMeta(sharedData.title, sharedData.placesData) });
+    trackFeatureEvent("course_plan_view", "course", { region: sharedData.region ?? "", source: "course", via: classifyPlanViewVia({ referrer: document.referrer, currentUrl: window.location.href }), ...courseMeta(sharedData.title, sharedData.placesData) });
   }, [sharedData]);
 
   // "내 계획으로 담아가기" — 공유 링크를 받은 사람이 그 계획을 자기 것으로
