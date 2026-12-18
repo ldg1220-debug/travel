@@ -387,17 +387,17 @@ export function expiringBeforeNextWarmWarning(info: IndexedExpiring | null): str
   return info && info.count > 0 ? `다음 워밍 전 만료 예정 ${info.count}개: ${info.list.map((c) => `${c.region}/${c.days}`).join(", ")}` : null;
 }
 
-/** 실제 방문자 속도(feature_events.web_vital) 오늘(KST)·최근 7일 — pageLoads(direct/soft) 와 지표별 표본 수·p75(표본 5 미만이면 표본 수만). 읽기 실패 시 null. */
+/** 실제 방문자 속도(feature_events.web_vital) 오늘(KST)·최근 7일 — pageLoads(direct/soft/hiddenAtLoad) 와 지표별 표본 수·p75·p50(표본 5 미만이면 표본 수만). 읽기 실패 시 null. */
 export async function getWebVitals(): Promise<WebVitalsHealth | null> {
   try {
-    const r = await pool.query<{ metric: string; value: string | number; entry: string | null; today: boolean }>(
-      `select props->>'metric' as metric, (props->>'value')::float8 as value, props->>'entry' as entry,
+    const r = await pool.query<{ metric: string; value: string | number; entry: string | null; hidden: string | null; today: boolean }>(
+      `select props->>'metric' as metric, (props->>'value')::float8 as value, props->>'entry' as entry, props->>'hiddenAtLoad' as hidden,
               (created_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date as today
          from feature_events
         where event = 'web_vital' and created_at >= now() - interval '7 days'
         order by created_at desc limit 50000`,
     );
-    const rows = r.rows.map((x) => ({ metric: x.metric, value: Number(x.value), entry: x.entry, today: x.today })).filter((x) => Number.isFinite(x.value));
+    const rows = r.rows.map((x) => ({ metric: x.metric, value: Number(x.value), entry: x.entry, hiddenAtLoad: x.hidden === "true", today: x.today })).filter((x) => Number.isFinite(x.value));
     return { today: summarizeWebVitals(rows.filter((x) => x.today)), last7d: summarizeWebVitals(rows) };
   } catch (err) {
     console.error("[courseBuildStatus] web vitals failed:", err);

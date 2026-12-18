@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useReportWebVitals } from "next/web-vitals";
 import { trackFeatureEvent } from "@/lib/trackFeatureEvent";
 import { isRobotVisit } from "@/lib/robotVisit";
-import { isWebVitalMetric, WEB_VITAL_LOAD, type WebVitalEntry } from "@/lib/webVitals";
+import { isWebVitalMetric, shouldSendWebVital, WEB_VITAL_LOAD, type WebVitalEntry } from "@/lib/webVitals";
 
 // 문서(하드 로드) 하나당 지표별 1회. 앱 안 이동으로 다시 마운트돼도 이미 보낸 지표는 다시 보내지 않는다.
 const sent = new Set<string>();
@@ -15,6 +15,19 @@ let entry: WebVitalEntry | null = null;
 let lcp: number | null = null;
 let cls = 0;
 let observing = false;
+// 첫 그리기 전에 숨겨졌던 문서(새 탭·백그라운드 탭) — LCP·FCP 가 "탭을 연 시각" 이 되므로 표본에서 뺀다.
+let hiddenBeforePaint = false;
+// prerender 문서는 activationStart 보정 대신 LCP·FCP 표본을 버린다(단순한 쪽).
+let prerendered = false;
+
+function wasPrerendered(): boolean {
+  try {
+    const nav = performance.getEntriesByType("navigation")[0] as (PerformanceNavigationTiming & { activationStart?: number }) | undefined;
+    return (document as Document & { prerendering?: boolean }).prerendering === true || (nav?.activationStart ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}
 
 function isRobot(): boolean {
   return isRobotVisit(navigator.userAgent, navigator.webdriver === true);
@@ -22,7 +35,7 @@ function isRobot(): boolean {
 
 function send(name: string, value: number): void {
   try {
-    if (sent.has(name) || isRobot()) return;
+    if (sent.has(name) || isRobot() || !shouldSendWebVital(name, { hiddenBeforePaint, prerendered })) return;
     sent.add(name);
     trackFeatureEvent("web_vital", "course", { metric: name, value });
   } catch {
@@ -59,7 +72,11 @@ function startObserving(): void {
   const onFirstInput = () => flushLcpCls();
   for (const t of ["keydown", "pointerdown"]) window.addEventListener(t, onFirstInput, { once: true, capture: true });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") flushLcpCls();
+    if (document.visibilityState === "hidden") {
+      // LCP 가 잡히기 전에 숨겨졌으면 이 문서의 LCP·FCP 는 믿을 수 없다.
+      if (lcp == null && !sent.has("LCP")) hiddenBeforePaint = true;
+      flushLcpCls();
+    }
   });
   window.addEventListener("pagehide", flushLcpCls);
 }
@@ -91,8 +108,13 @@ export function CourseWebVitals() {
     mounted = true;
     if (first) entry = e;
     if (isRobot()) return;
+    const hiddenAtLoad = document.visibilityState === "hidden";
+    if (first && e === "direct") {
+      hiddenBeforePaint = hiddenAtLoad;
+      prerendered = wasPrerendered();
+    }
     try {
-      trackFeatureEvent("web_vital", "course", { metric: WEB_VITAL_LOAD, entry: e });
+      trackFeatureEvent("web_vital", "course", { metric: WEB_VITAL_LOAD, entry: e, ...(hiddenAtLoad ? { hiddenAtLoad: true } : {}) });
     } catch {
       // 무시
     }

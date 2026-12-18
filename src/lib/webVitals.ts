@@ -22,16 +22,34 @@ export function isWebVitalMetric(v: unknown): v is WebVitalMetric {
 /** 서버가 저장할 props 만 남긴다 — 알 수 없는 지표·비정상 값(음수·NaN·터무니없이 큼)이면 null(버린다). 자유 입력은 저장하지 않는다. */
 export function sanitizeWebVitalProps(
   props: Record<string, unknown> | null | undefined,
-): { metric: WebVitalMetric; value: number } | { metric: typeof WEB_VITAL_LOAD; value: 0; entry: WebVitalEntry } | null {
+): { metric: WebVitalMetric; value: number } | { metric: typeof WEB_VITAL_LOAD; value: 0; entry: WebVitalEntry; hiddenAtLoad?: true } | null {
   const metric = props?.metric;
   const value = props?.value;
   if (metric === WEB_VITAL_LOAD) {
-    return isWebVitalEntry(props?.entry) ? { metric: WEB_VITAL_LOAD, value: 0, entry: props.entry } : null;
+    if (!isWebVitalEntry(props?.entry)) return null;
+    // hiddenAtLoad 는 boolean true 일 때만 통과(그 외 값은 버림 — 자유 입력 금지).
+    return { metric: WEB_VITAL_LOAD, value: 0, entry: props.entry, ...(props?.hiddenAtLoad === true ? { hiddenAtLoad: true as const } : {}) };
   }
   if (!isWebVitalMetric(metric) || typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
   const max = metric === "CLS" ? 10 : 60_000;
   if (value > max) return null;
   return { metric, value: metric === "CLS" ? Math.round(value * 1000) / 1000 : Math.round(value) };
+}
+
+/**
+ * 첫 그리기 전에 숨겨졌던(새 탭·백그라운드 탭) 문서나 prerender 문서의 LCP·FCP 는 "탭을 연 시각" 이라 표본에서 뺀다.
+ * prerender 는 activationStart 보정 대신 표본을 버리는 쪽(단순). TTFB·INP·CLS 는 영향 없어 그대로 보낸다.
+ */
+export function shouldSendWebVital(metric: string, state: { hiddenBeforePaint: boolean; prerendered: boolean }): boolean {
+  if (metric === "LCP" || metric === "FCP") return !state.hiddenBeforePaint && !state.prerendered;
+  return true;
+}
+
+/** 50번째 백분위수(nearest-rank). 값이 없으면 null. */
+export function p50(values: readonly number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.ceil(sorted.length * 0.5) - 1];
 }
 
 /** 75번째 백분위수(nearest-rank). 값이 없으면 null. */
@@ -41,8 +59,8 @@ export function p75(values: readonly number[]): number | null {
   return sorted[Math.ceil(sorted.length * 0.75) - 1];
 }
 
-export type WebVitalStat = { samples: number } | { samples: number; p75: number };
-export type WebVitalsBucket = Record<WebVitalMetric, WebVitalStat> & { pageLoads: { direct: number; soft: number } };
+export type WebVitalStat = { samples: number } | { samples: number; p75: number; p50: number };
+export type WebVitalsBucket = Record<WebVitalMetric, WebVitalStat> & { pageLoads: { direct: number; soft: number; hiddenAtLoad: number } };
 export interface WebVitalsHealth {
   today: WebVitalsBucket;
   last7d: WebVitalsBucket;
@@ -53,14 +71,19 @@ export function summarizeWebVital(metric: WebVitalMetric, values: readonly numbe
   const samples = values.length;
   if (samples < WEB_VITALS_MIN_SAMPLES) return { samples };
   const v = p75(values) as number;
-  return { samples, p75: metric === "CLS" ? Math.round(v * 1000) / 1000 : Math.round(v) };
+  const m = p50(values) as number;
+  const round = (x: number) => (metric === "CLS" ? Math.round(x * 1000) / 1000 : Math.round(x));
+  return { samples, p75: round(v), p50: round(m) };
 }
 
-export function summarizeWebVitals(rows: ReadonlyArray<{ metric: string; value: number; entry?: string | null }>): WebVitalsBucket {
-  const out = { pageLoads: { direct: 0, soft: 0 } } as WebVitalsBucket;
+export function summarizeWebVitals(rows: ReadonlyArray<{ metric: string; value: number; entry?: string | null; hiddenAtLoad?: boolean | null }>): WebVitalsBucket {
+  const out = { pageLoads: { direct: 0, soft: 0, hiddenAtLoad: 0 } } as WebVitalsBucket;
   for (const m of WEB_VITAL_METRICS) out[m] = summarizeWebVital(m, rows.filter((r) => r.metric === m).map((r) => r.value));
   for (const r of rows) {
-    if (r.metric === WEB_VITAL_LOAD && isWebVitalEntry(r.entry)) out.pageLoads[r.entry] += 1;
+    if (r.metric === WEB_VITAL_LOAD && isWebVitalEntry(r.entry)) {
+      out.pageLoads[r.entry] += 1;
+      if (r.hiddenAtLoad === true) out.pageLoads.hiddenAtLoad += 1;
+    }
   }
   return out;
 }
