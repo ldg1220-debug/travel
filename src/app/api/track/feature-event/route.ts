@@ -9,6 +9,7 @@ import { classifyVisit } from "@/lib/botUserAgent";
 import { isVisitLanding, isVisitSource } from "@/lib/visitSource";
 import { sanitizeVisitorId } from "@/lib/visitorId";
 import { sanitizeWebVitalProps } from "@/lib/webVitals";
+import { sanitizePlanViewProps } from "@/lib/planViewVia";
 import { FEATURE_EVENT_NAMES, FEATURE_EVENT_SURFACES } from "@/lib/featureEvents";
 
 // 임의 문자열이 그대로 컬럼에 들어가므로(event/surface는 자유 텍스트가
@@ -72,6 +73,9 @@ export const POST = withApiErrorHandling(async (request: NextRequest) => {
     if (!clean || body.surface !== "course") return NextResponse.json({ ok: true });
     props = clean;
   }
+
+  // course_plan_view — via 는 고정 4개 값만 통과(자유 입력 저장 금지), 나머지 props 는 그대로.
+  if (body.event === "course_plan_view") props = sanitizePlanViewProps(props);
 
   const session = await auth();
   const userId = session?.user?.id != null ? Number(session.user.id) : null;
