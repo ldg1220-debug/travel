@@ -101,7 +101,7 @@ const logMock = vi.fn();
 vi.mock("@/lib/server/featureEvents", () => ({ logFeatureEvent: (...a: unknown[]) => logMock(...a) }));
 vi.mock("@/auth", () => ({ auth: async () => null }));
 vi.mock("@/lib/server/rateLimit", () => ({ checkRateLimit: async () => true }));
-vi.mock("@/lib/server/trackSource", () => ({ shouldSkipTrackingRequest: () => false }));
+vi.mock("@/lib/server/featureEventWrites", () => ({ recordFeatureEventSkip: async () => {} }));
 
 const HUMAN_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
 

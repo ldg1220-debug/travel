@@ -1,4 +1,5 @@
 import { pool } from "./db";
+import { recordFeatureEventFailed, recordFeatureEventOk } from "./featureEventWrites";
 
 export interface FeatureEventInput {
   userId: number | null;
@@ -33,5 +34,9 @@ export async function logFeatureEvent(input: FeatureEventInput): Promise<void> {
     }
   } catch (err) {
     console.error("[featureEvents] insert failed:", err);
+    // 작업지시서 2026-12-19 — health 에서 "저장 실패"와 "진짜 0건"을 가르도록 코드·분류만 센다(원문 미저장, 기록 실패는 삼킨다).
+    await recordFeatureEventFailed(err);
+    return;
   }
+  await recordFeatureEventOk();
 }
