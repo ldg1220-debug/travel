@@ -461,6 +461,8 @@ export interface CourseBuildHealth {
   missingCoursePagesToday: Array<{ path: string; reason: string; count: number }> | null;
   /** 오늘 동기 빌드 결과 — 조합(지역/일수 라벨)·방문 분류별 성공/실패 수, 상위 10. 읽기 실패 시 null. */
   syncBuildsTodayBy: Array<{ course: string; visit: string; ok: number; failed: number }> | null;
+  /** 오늘 사전 대표 명소 0곳이라 저장본 쓰기를 거른 코스와 횟수(작업지시서 2026-12-18) — 이전 저장본은 그대로 남는다. 읽기 실패 시 null. */
+  landmarkGuardSkippedToday: Array<{ course: string; count: number }> | null;
   /** 오늘 쿨다운·몫 상한으로 동기 빌드를 건너뛴(preparing 으로 답한) 횟수. */
   syncBuildSkippedToday: number | null;
   /** 오늘 다른 서버가 같은 코스를 이미 만드는 중이라(빌드 잠금) 동기 빌드를 건너뛴 횟수(작업지시서 2026-12-18). */
@@ -559,6 +561,16 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
       return null;
     }
   };
+  const landmarkGuardBy = async (): Promise<CourseBuildHealth["landmarkGuardSkippedToday"]> => {
+    try {
+      const prefix = `course-landmark-guard:${ptDateString(now)}:`;
+      const r = await pool.query<{ cache_key: string; n: number | null }>(`select cache_key, (payload->>'count')::int as n from place_candidate_cache where cache_key like $1 order by n desc nulls last limit 10`, [`${prefix}%`]);
+      return r.rows.map((row) => ({ course: row.cache_key.slice(prefix.length), count: row.n ?? 0 }));
+    } catch (err) {
+      console.error("[courseBuildStatus] landmark guard by failed:", err);
+      return null;
+    }
+  };
   const syncBuildsBy = async (): Promise<CourseBuildHealth["syncBuildsTodayBy"]> => {
     try {
       const prefix = `course-sync-by:${ptDateString(now)}:`;
@@ -575,7 +587,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     if (rows.some((p) => p == null)) return null;
     return rows.reduce((sum, p) => sum + (typeof p?.count === "number" ? p.count : 0), 0);
   };
-  const [status, stale, human, bot, sync, botRebuild, versionProgress, internal, api, blogLanding, topUserAgents, topCoursePagesToday, blogLanding7d, blogLandingByCourseToday, blogLandingSync, humanByEntryToday, humanByOutcomeToday, missingCoursePagesToday, syncBuildsTodayBy, syncSkipped, syncLocked, syncRepeatBlocked, indexedUnavailable, webVitals] = await Promise.all([
+  const [status, stale, human, bot, sync, botRebuild, versionProgress, internal, api, blogLanding, topUserAgents, topCoursePagesToday, blogLanding7d, blogLandingByCourseToday, blogLandingSync, humanByEntryToday, humanByOutcomeToday, missingCoursePagesToday, syncBuildsTodayBy, landmarkGuardSkippedToday, syncSkipped, syncLocked, syncRepeatBlocked, indexedUnavailable, webVitals] = await Promise.all([
     read(STATUS_KEY),
     read(courseCounterKey("stale", now)),
     read(courseCounterKey("human", now)),
@@ -595,6 +607,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     humanByOutcome(),
     missingPages(),
     syncBuildsBy(),
+    landmarkGuardBy(),
     read(courseCounterKey("syncSkipped", now)),
     read(courseCounterKey("syncLocked", now)),
     read(courseCounterKey("syncRepeatBlocked", now)),
@@ -637,6 +650,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     humanByOutcomeToday,
     missingCoursePagesToday,
     syncBuildsTodayBy,
+    landmarkGuardSkippedToday,
     syncBuildSkippedToday: count(syncSkipped),
     syncBuildLockedToday: count(syncLocked),
     syncBuildRepeatBlockedToday: count(syncRepeatBlocked),
@@ -750,6 +764,15 @@ export async function releaseSyncBuildLock(cacheKey: string): Promise<void> {
   } catch (err) {
     console.error("[courseBuildStatus] sync unlock failed:", err);
   }
+}
+
+function landmarkGuardKey(course: string, now: Date): string {
+  return `course-landmark-guard:${ptDateString(now)}:${course.replace(/\|/g, "")}`;
+}
+
+/** 작업지시서 2026-12-18 — 대표 명소 0곳이라 저장을 거른 건을 코스별로 센다(health courseBuild.landmarkGuardSkippedToday). 기록 실패는 빌드를 막지 않는다. */
+export async function recordLandmarkGuardSkip(course: string, now = new Date()): Promise<void> {
+  await bumpKey(landmarkGuardKey(course, now), "landmark guard");
 }
 
 /** 지금 이 동기 빌드를 건너뛸지 DB 값으로 판단한다. */

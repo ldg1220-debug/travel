@@ -66,6 +66,7 @@ import {
   fetchLegRoute,
   insertBeforeDinner,
   isCacheableBrief,
+  meetsLandmarkRequirement,
   moveLodgingLast,
   isEstimatedLeg,
   isFreshBriefPayload,
@@ -4274,5 +4275,31 @@ describe("moveFacilityDayOffLast · 별칭 중복 (작업지시서 2026-12-02 in
   it("zeroMealDayIndexes: 종일시설 아닌 날의 0식만 센다", () => {
     expect(zeroMealDayIndexes([1, 0, 0, 2], [false, false, true, false])).toEqual([1]);
     expect(zeroMealDayIndexes([1, 1], [false, false])).toEqual([]);
+  });
+});
+
+// 작업지시서 2026-12-18 — 사전 대표 명소가 3곳 이상인 지역에서 명소 0곳 결과는 저장하지 않는다(쓰기 경로만).
+describe("meetsLandmarkRequirement · isCacheableBrief(region) — 명소 0곳 저장 가드", () => {
+  const spot = (name: string): CourseBriefSpot => ({ name, category: "x", lat: 0, lng: 0, order: 1, day: 1, toNextMinutes: null, toNextMode: "walk" });
+  const many = (names: string[]) => [...names, ...Array.from({ length: 12 }, (_, i) => `장소${i}`)].map(spot);
+
+  it("(a) 사전 명소 0곳이면 저장 불가 — 스팟 수가 충분해도", () => {
+    const spots = many(["제주시민속오일시장", "자매국수", "쇠소깍"]);
+    expect(isCacheableBrief(spots, "city", 3)).toBe(true); // 기존 기준만으로는 통과했다
+    expect(meetsLandmarkRequirement(spots, "제주")).toBe(false);
+    expect(isCacheableBrief(spots, "city", 3, "제주")).toBe(false);
+  });
+
+  it("(b) 명소가 1곳 이상이면 기존대로 저장", () => {
+    const spots = many(["성산일출봉", "자매국수"]);
+    expect(meetsLandmarkRequirement(spots, "제주")).toBe(true);
+    expect(isCacheableBrief(spots, "city", 3, "제주")).toBe(true);
+  });
+
+  it("(c) 사전이 없거나 3곳 미만인 지역은 영향 없음", () => {
+    const spots = many(["아무데나"]);
+    expect(meetsLandmarkRequirement(spots, "사전없는지역")).toBe(true);
+    expect(isCacheableBrief(spots, "city", 3, "사전없는지역")).toBe(true);
+    expect(isCacheableBrief(spots, "city", 3)).toBe(true); // region 을 안 넘기면(동기 빌드 실패 판정 등) 기존 동작
   });
 });
