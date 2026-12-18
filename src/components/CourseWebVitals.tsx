@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useReportWebVitals } from "next/web-vitals";
 import { trackFeatureEvent } from "@/lib/trackFeatureEvent";
 import { isRobotVisit } from "@/lib/robotVisit";
-import { isWebVitalMetric, shouldSendWebVital, WEB_VITAL_LOAD, type WebVitalEntry } from "@/lib/webVitals";
+import { computeTtfbParts, isWebVitalMetric, shouldSendWebVital, WEB_VITAL_LOAD, type WebVitalEntry } from "@/lib/webVitals";
 
 // 문서(하드 로드) 하나당 지표별 1회. 앱 안 이동으로 다시 마운트돼도 이미 보낸 지표는 다시 보내지 않는다.
 const sent = new Set<string>();
@@ -33,11 +33,11 @@ function isRobot(): boolean {
   return isRobotVisit(navigator.userAgent, navigator.webdriver === true);
 }
 
-function send(name: string, value: number): void {
+function send(name: string, value: number, extra: Record<string, number> = {}): void {
   try {
     if (sent.has(name) || isRobot() || !shouldSendWebVital(name, { hiddenBeforePaint, prerendered })) return;
     sent.add(name);
-    trackFeatureEvent("web_vital", "course", { metric: name, value });
+    trackFeatureEvent("web_vital", "course", { metric: name, value, ...extra });
   } catch {
     // 계측은 부가 기능 — 실패해도 무시.
   }
@@ -95,7 +95,16 @@ function detectEntry(): WebVitalEntry {
 // 직접 접속에서만 표본으로 쓴다 — 앱 안 이동 진입은 LCP·CLS 가 이 페이지 값이 아니다.
 function report(metric: { name: string; value: number }): void {
   if (entry !== "direct" || !isWebVitalMetric(metric.name)) return;
-  send(metric.name, metric.value);
+  send(metric.name, metric.value, metric.name === "TTFB" ? ttfbParts() : {});
+}
+
+// TTFB 이벤트에 붙일 구간(redirectMs·connectMs·serverMs) — navigation 항목이 없으면 빈 객체(TTFB 값만 보낸다).
+function ttfbParts(): Record<string, number> {
+  try {
+    return computeTtfbParts(performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined) as Record<string, number>;
+  } catch {
+    return {};
+  }
 }
 
 /** 색인 코스 페이지(/course/[region]/[days]) 실제 방문자 속도를 서버로 보낸다(사람만). Renders nothing. */
