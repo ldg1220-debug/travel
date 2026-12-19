@@ -3,7 +3,8 @@ import { formatKoreanDisplay, knownKoreanName, needsKoreanName, stripNameTail } 
 import { landmarkKoreanName } from "@/lib/requiredLandmarkNames";
 import { isLiveGooglePlaceId } from "./courseBrief";
 import type { CourseBriefSpot } from "./courseBrief";
-import { loadBlockedToday, recordDisplayNameCounts, recordDisplayNameMisses, type DisplayNameMissItem, type DisplayNameReason } from "./displayNameStats";
+import { after } from "next/server";
+import { loadBlockedToday, recordDisplayNameBlocks, recordDisplayNameCounts, recordDisplayNameRecent, type DisplayNameMissItem, type DisplayNameReason } from "./displayNameStats";
 
 /**
  * 장소 표시 이름 — 작업지시서 2026-11-22 "첫 화면 장소 이름" ①②.
@@ -116,8 +117,17 @@ export async function resolveKoreanNames(items: NameItem[]): Promise<Map<string,
       misses.push(...rejected.map((id) => ({ placeId: id, name: nameOf(id), reason: "rejected" as const })), ...failed.map((id) => ({ placeId: id, name: nameOf(id), reason: "failed" as const })));
     }
   }
-  await recordDisplayNameCounts(counts);
-  await recordDisplayNameMisses(misses);
+  // 차단 행은 다음 요청이 바로 읽어야 하므로 응답 전에 쓴다(못 만든 게 있을 때만 — 보통 0회).
+  await recordDisplayNameBlocks(misses);
+  // 집계(건수·최근 목록)는 응답 뒤로 미룬다. 두 함수 모두 실패를 삼키므로 화면을 막지 않는다.
+  const stats = async () => {
+    await Promise.all([recordDisplayNameCounts(counts), recordDisplayNameRecent(misses)]);
+  };
+  try {
+    after(stats);
+  } catch {
+    await stats(); // 요청 스코프 밖(테스트·크론 등) — 지금처럼 바로 실행
+  }
   return saved;
 }
 
