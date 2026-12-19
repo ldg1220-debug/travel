@@ -56,7 +56,10 @@ export type GraphClient = {
   replyToComment(input: { commentId: string; text: string }): Promise<SendResult>;
 };
 
-const GRAPH_BASE = "https://graph.instagram.com";
+// Tradule Auto DM 앱은 Meta "Instagram API with Unified Login" 방식이다 — API 호스트는
+// graph.facebook.com 이고, 토큰은 Business Integration System User Access Token(SUAT).
+// 구 Instagram Login(graph.instagram.com / instagram_business_*)은 이 앱에서 쓸 수 없다.
+const GRAPH_BASE = "https://graph.facebook.com";
 
 /** Instagram 메시지 본문 — text + (있으면) Quick Reply 버튼. Meta Quick Reply 제한에 맞춰 자른다. */
 function buildMessagePayload(text: string, quickReplies?: QuickReply[]): Record<string, unknown> {
