@@ -19,6 +19,7 @@ export const FLIGHT_CITIES: Readonly<Record<string, FlightCity>> = {
   하노이: { code: "HAN", aliases: ["HAN"], domestic: false },
   타이베이: { code: "TPE", aliases: ["TPE", "TSA"], domestic: false },
   홍콩: { code: "HKG", aliases: ["HKG"], domestic: false },
+  삿포로: { code: "SPK", aliases: ["SPK", "CTS"], domestic: false },
   세부: { code: "CEB", aliases: ["CEB"], domestic: false },
   제주: { code: "CJU", aliases: ["CJU"], domestic: true },
   부산: { code: "PUS", aliases: ["PUS"], domestic: true },
