@@ -4,14 +4,14 @@ import { landmarkKoreanName } from "@/lib/requiredLandmarkNames";
 import { isLiveGooglePlaceId } from "./courseBrief";
 import type { CourseBriefSpot } from "./courseBrief";
 import { after } from "next/server";
-import { loadBlockedToday, recordDisplayNameBlocks, recordDisplayNameCounts, recordDisplayNameRecent, type DisplayNameMissItem, type DisplayNameReason } from "./displayNameStats";
+import { loadBlockedToday, recordDisplayNameBlocks, recordDisplayNameCounts, recordDisplayNameFailedDetail, recordDisplayNameRecent, type DisplayNameMissItem, type DisplayNameReason } from "./displayNameStats";
 
 /**
  * 장소 표시 이름 — 작업지시서 2026-11-22 "첫 화면 장소 이름" ①②.
  * 코스 캐시(최종 브리프)는 건드리지 않고(COURSE_ALGO_VERSION 불변) 화면에 내보내기 직전에 이름만 바꾼다.
  *  ② " - " 뒤 설명 꼬리를 자른다(원문은 originalName).
  *  ① 한글이 없는 이름은 place_id 기준 한글 표기를 한 번만 만들어 place_display_names 에 저장·재사용하고 "한글 (원문)" 으로 병기한다.
- * 한글 표기 생성은 LLM_API_KEY 가 있을 때만, 한 번에 한 묶음만 호출한다. 실패하면 저장하지 않고 원문을 그대로 쓴다(같은 날 안에는 재호출 없음).
+ * 한글 표기 생성은 LLM_API_KEY 가 있을 때만, 한 번에 한 묶음만 호출한다. 실패하면 저장하지 않고 원문을 그대로 쓴다(거절은 같은 날 재호출 없음, 실패는 1시간 뒤·하루 3번까지).
  */
 
 const MODEL = "claude-haiku-4-5-20251001";
@@ -41,13 +41,20 @@ export interface TransliterateResult {
   rejected: string[];
   /** 호출 실패(HTTP 오류·시간초과·응답 해석 실패)로 결과를 못 받은 placeId. */
   failed: string[];
+  /** failed 의 하위 사유: http:{status} · timeout · parse · network(그 밖의 네트워크 오류). failed 가 비면 없음. */
+  failDetail?: string;
+}
+
+function isTimeoutError(err: unknown): boolean {
+  const name = err instanceof Error ? err.name : "";
+  return name === "TimeoutError" || name === "AbortError";
 }
 
 export async function transliterate(items: NameItem[]): Promise<TransliterateResult> {
   const made = new Map<string, string>();
   if (!process.env.LLM_API_KEY || items.length === 0) return { made, rejected: [], failed: [] };
   const batch = items.slice(0, MAX_PER_CALL);
-  const failAll = (): TransliterateResult => ({ made, rejected: [], failed: batch.map((b) => b.placeId) });
+  const failAll = (failDetail: string): TransliterateResult => ({ made, rejected: [], failed: batch.map((b) => b.placeId), failDetail });
   const prompt = `해외 장소 이름을 한국 여행자가 읽는 한글 표기로 바꾸세요. 한국에서 통용되는 이름이 있으면 그걸 쓰고(예: 五四广场 → 5·4광장, Hoang's Restaurant → 호앙스 레스토랑), 없으면 발음대로 적습니다. 상호·브랜드·카페·상점가 이름도 반드시 한글로 음차하세요(예: Bacha Coffee Taipei 101 → 바샤 커피 타이베이 101, Dream Beans Coffee Roastery → 드림 빈스 커피 로스터리). 영문을 그대로 돌려주면 안 됩니다. 설명·번역 덧붙임 없이 이름만, 원문 괄호 병기는 하지 마세요.
 반드시 아래 형식의 JSON만 출력하세요: {"names":[{"i":0,"ko":"…"}]}
 
@@ -62,14 +69,21 @@ ${batch.map((b, i) => `${i}: ${b.name}`).join("\n")}`;
     });
     if (!res.ok) {
       console.error(`[placeDisplayNames] anthropic ${res.status}`);
-      return failAll();
+      return failAll(`http:${res.status}`);
     }
-    const data = (await res.json()) as { content?: { text?: string }[] };
-    const text = data?.content?.[0]?.text ?? "";
-    const start = text.indexOf("{");
-    const end = text.lastIndexOf("}");
-    if (start < 0 || end < start) return failAll();
-    const parsed = JSON.parse(text.slice(start, end + 1)) as { names?: { i?: unknown; ko?: unknown }[] };
+    let parsed: { names?: { i?: unknown; ko?: unknown }[] };
+    try {
+      const data = (await res.json()) as { content?: { text?: string }[] };
+      const text = data?.content?.[0]?.text ?? "";
+      const start = text.indexOf("{");
+      const end = text.lastIndexOf("}");
+      if (start < 0 || end < start) return failAll("parse");
+      parsed = JSON.parse(text.slice(start, end + 1));
+    } catch (err) {
+      // 본문을 읽다 시간초과가 난 경우는 timeout, 그 밖의 해석 오류는 parse.
+      console.error("[placeDisplayNames] parse failed:", err);
+      return failAll(isTimeoutError(err) ? "timeout" : "parse");
+    }
     for (const n of parsed.names ?? []) {
       if (typeof n.i !== "number" || typeof n.ko !== "string") continue;
       const item = batch[n.i];
@@ -80,14 +94,14 @@ ${batch.map((b, i) => `${i}: ${b.name}`).join("\n")}`;
     return { made, rejected: batch.filter((b) => !made.has(b.placeId)).map((b) => b.placeId), failed: [] };
   } catch (err) {
     console.error("[placeDisplayNames] transliterate failed:", err);
-    return failAll();
+    return failAll(isTimeoutError(err) ? "timeout" : "network");
   }
 }
 
 /**
  * place_id → 한글 표기. 저장분은 재사용하고, 없는 것만 한 번에 만들어 저장한다.
  * 확인 표기 사전(knownKoreanName)에 있는 이름은 호출하지 않는다(displaySpot 이 사전 값을 쓴다).
- * 오늘(KST) 이미 거절·실패한 placeId 는 다시 부르지 않는다(원문 그대로). 사유별 건수·못 만든 이름은 /api/health 용으로 센다.
+ * 오늘(KST) 이미 거절된 placeId 는 다시 부르지 않고, 호출 실패는 1시간 쉬었다가 하루 최대 3번까지만 다시 부른다(그동안 원문 그대로). 사유별 건수·못 만든 이름은 /api/health 용으로 센다.
  */
 export async function resolveKoreanNames(items: NameItem[]): Promise<Map<string, string>> {
   const unique = new Map<string, NameItem>();
@@ -101,11 +115,12 @@ export async function resolveKoreanNames(items: NameItem[]): Promise<Map<string,
   const missing = [...unique.values()].filter((it) => !saved.has(it.placeId));
   const counts: Partial<Record<DisplayNameReason, number>> = { reused: saved.size, notLive: notLive.size };
   const misses: DisplayNameMissItem[] = [...notLive.values()].map((it) => ({ placeId: it.placeId, name: it.name, reason: "notLive" as const }));
+  let failedDetailCount: { detail?: string; n: number } = { n: 0 };
   if (missing.length > 0) {
     const blocked = await loadBlockedToday(missing.map((m) => m.placeId));
     const callable = missing.filter((m) => !blocked.has(m.placeId));
     if (callable.length > 0) {
-      const { made, rejected, failed } = await transliterate(callable);
+      const { made, rejected, failed, failDetail } = await transliterate(callable);
       for (const [placeId, ko] of made) {
         saved.set(placeId, ko);
         await pool.query(`insert into place_display_names (place_id, name_ko) values ($1, $2) on conflict (place_id) do nothing`, [placeId, ko]).catch((err) => console.error("[placeDisplayNames] save failed:", err));
@@ -114,14 +129,15 @@ export async function resolveKoreanNames(items: NameItem[]): Promise<Map<string,
       counts.saved = made.size;
       counts.rejected = rejected.length;
       counts.failed = failed.length;
-      misses.push(...rejected.map((id) => ({ placeId: id, name: nameOf(id), reason: "rejected" as const })), ...failed.map((id) => ({ placeId: id, name: nameOf(id), reason: "failed" as const })));
+      misses.push(...rejected.map((id) => ({ placeId: id, name: nameOf(id), reason: "rejected" as const })), ...failed.map((id) => ({ placeId: id, name: nameOf(id), reason: "failed" as const, detail: failDetail })));
+      failedDetailCount = { detail: failDetail, n: failed.length };
     }
   }
   // 차단 행은 다음 요청이 바로 읽어야 하므로 응답 전에 쓴다(못 만든 게 있을 때만 — 보통 0회).
   await recordDisplayNameBlocks(misses);
   // 집계(건수·최근 목록)는 응답 뒤로 미룬다. 두 함수 모두 실패를 삼키므로 화면을 막지 않는다.
   const stats = async () => {
-    await Promise.all([recordDisplayNameCounts(counts), recordDisplayNameRecent(misses)]);
+    await Promise.all([recordDisplayNameCounts(counts), recordDisplayNameFailedDetail(failedDetailCount.detail, failedDetailCount.n), recordDisplayNameRecent(misses)]);
   };
   try {
     after(stats);
