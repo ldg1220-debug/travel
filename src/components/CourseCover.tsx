@@ -15,7 +15,7 @@ export default function CourseCover({ photo, region }: { photo: CourseCoverPhoto
   // priority/lazy 모두 쓰지 않는다: 띠가 작아 LCP 후보가 되지 않고, 지도의 fetchPriority="high" 를 건드리지 않는다.
   return (
     <figure className="m-0">
-      <Image src={courseCoverStripSrc(photo.src)} alt={`${region} ${photo.spot} 사진`} width={COURSE_COVER_WIDTH} height={COURSE_COVER_HEIGHT} sizes={COURSE_COVER_SIZES} quality={COURSE_COVER_QUALITY} className={COURSE_COVER_CLASS} />
+      <Image src={courseCoverStripSrc(photo.src)} alt={`${region} ${photo.spot} 사진`} width={COURSE_COVER_WIDTH} height={COURSE_COVER_HEIGHT} sizes={COURSE_COVER_SIZES} quality={COURSE_COVER_QUALITY} data-lcp="cover" className={COURSE_COVER_CLASS} />
       <figcaption className="mt-1 text-[10.5px] text-slate-500">
         사진: {photo.credit} · {photo.license} ·{" "}
         <a href={photo.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">

@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useReportWebVitals } from "next/web-vitals";
 import { trackFeatureEvent } from "@/lib/trackFeatureEvent";
 import { isRobotVisit } from "@/lib/robotVisit";
-import { computeTtfbParts, isWebVitalMetric, shouldSendWebVital, WEB_VITAL_LOAD, type WebVitalEntry } from "@/lib/webVitals";
+import { classifyLcpElement, computeLcpParts, computeTtfbParts, isWebVitalMetric, shouldSendWebVital, WEB_VITAL_LOAD, type WebVitalEntry } from "@/lib/webVitals";
 
 // 문서(하드 로드) 하나당 지표별 1회. 앱 안 이동으로 다시 마운트돼도 이미 보낸 지표는 다시 보내지 않는다.
 const sent = new Set<string>();
@@ -13,6 +13,7 @@ let mounted = false;
 let entry: WebVitalEntry | null = null;
 // 앱 안 이동 이탈·첫 입력·탭 숨김 때 "그 시점 값" 을 보내기 위한 최신 값.
 let lcp: number | null = null;
+let lcpEl: { element?: Element | null; url?: string } | null = null;
 let cls = 0;
 let observing = false;
 // 첫 그리기 전에 숨겨졌던 문서(새 탭·백그라운드 탭) — LCP·FCP 가 "탭을 연 시각" 이 되므로 표본에서 뺀다.
@@ -33,7 +34,7 @@ function isRobot(): boolean {
   return isRobotVisit(navigator.userAgent, navigator.webdriver === true);
 }
 
-function send(name: string, value: number, extra: Record<string, number> = {}): void {
+function send(name: string, value: number, extra: Record<string, number | string> = {}): void {
   try {
     if (sent.has(name) || isRobot() || !shouldSendWebVital(name, { hiddenBeforePaint, prerendered })) return;
     sent.add(name);
@@ -46,7 +47,7 @@ function send(name: string, value: number, extra: Record<string, number> = {}): 
 // LCP·CLS 를 그 시점 값으로 확정해 보낸다(직접 접속일 때만). INP 는 web-vitals 가 숨김 때 보고하는 값을 그대로 쓴다.
 function flushLcpCls(): void {
   if (entry !== "direct") return;
-  if (lcp != null) send("LCP", lcp);
+  if (lcp != null) send("LCP", lcp, lcpExtra(lcp));
   send("CLS", cls);
 }
 
@@ -55,7 +56,10 @@ function startObserving(): void {
   observing = true;
   try {
     new PerformanceObserver((list) => {
-      for (const e of list.getEntries()) lcp = e.startTime;
+      for (const e of list.getEntries()) {
+        lcp = e.startTime;
+        lcpEl = e as unknown as { element?: Element | null; url?: string };
+      }
     }).observe({ type: "largest-contentful-paint", buffered: true });
   } catch {
     // 지원하지 않는 브라우저(Safari 일부) — LCP 는 web-vitals 보고에 맡긴다.
@@ -95,7 +99,23 @@ function detectEntry(): WebVitalEntry {
 // 직접 접속에서만 표본으로 쓴다 — 앱 안 이동 진입은 LCP·CLS 가 이 페이지 값이 아니다.
 function report(metric: { name: string; value: number }): void {
   if (entry !== "direct" || !isWebVitalMetric(metric.name)) return;
-  send(metric.name, metric.value, metric.name === "TTFB" ? ttfbParts() : {});
+  send(metric.name, metric.value, metric.name === "TTFB" ? ttfbParts() : metric.name === "LCP" ? lcpExtra(metric.value) : {});
+}
+
+// LCP 이벤트에 붙일 요소 종류·구간 — 주소 원문은 보내지 않는다. 실패하면 빈 객체.
+function lcpExtra(lcpTime: number): Record<string, number | string> {
+  try {
+    const el = lcpEl?.element ?? null;
+    const url = lcpEl?.url || undefined;
+    const kind = classifyLcpElement(lcpEl ? { tagName: el?.tagName, dataLcp: el?.getAttribute("data-lcp"), url } : null);
+    const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    const isImage = kind === "map" || kind === "cover" || kind === "img";
+    const res = isImage && url ? (performance.getEntriesByName(url, "resource")[0] as PerformanceResourceTiming | undefined) : undefined;
+    const parts = computeLcpParts({ lcpTime, ttfb: nav?.responseStart, res, isImage });
+    return { lcpKind: kind, ...parts } as Record<string, number | string>;
+  } catch {
+    return {};
+  }
 }
 
 // TTFB 이벤트에 붙일 구간(redirectMs·connectMs·serverMs) — navigation 항목이 없으면 빈 객체(TTFB 값만 보낸다).

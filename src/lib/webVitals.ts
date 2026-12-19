@@ -22,7 +22,7 @@ export function isWebVitalMetric(v: unknown): v is WebVitalMetric {
 /** 서버가 저장할 props 만 남긴다 — 알 수 없는 지표·비정상 값(음수·NaN·터무니없이 큼)이면 null(버린다). 자유 입력은 저장하지 않는다. */
 export function sanitizeWebVitalProps(
   props: Record<string, unknown> | null | undefined,
-): ({ metric: WebVitalMetric; value: number } & TtfbParts) | { metric: typeof WEB_VITAL_LOAD; value: 0; entry: WebVitalEntry; hiddenAtLoad?: true } | null {
+): ({ metric: WebVitalMetric; value: number } & TtfbParts & LcpExtra) | { metric: typeof WEB_VITAL_LOAD; value: 0; entry: WebVitalEntry; hiddenAtLoad?: true } | null {
   const metric = props?.metric;
   const value = props?.value;
   if (metric === WEB_VITAL_LOAD) {
@@ -34,6 +34,7 @@ export function sanitizeWebVitalProps(
   const max = metric === "CLS" ? 10 : 60_000;
   if (value > max) return null;
   const base = { metric, value: metric === "CLS" ? Math.round(value * 1000) / 1000 : Math.round(value) };
+  if (metric === "LCP") return { ...base, ...sanitizeLcpExtra(props) };
   if (metric !== "TTFB") return base;
   // TTFB 일 때만 구간 3칸 통과 — 0 이상 60,000 이하 정수만(그 외 값은 그 칸만 버림).
   const parts: TtfbParts = {};
@@ -42,6 +43,62 @@ export function sanitizeWebVitalProps(
     if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 60_000) parts[k] = v;
   }
   return { ...base, ...parts };
+}
+
+/** LCP 요소 종류 — URL 원문은 보내지 않고 종류만. 작업지시서 2026-12-20 lcp-breakdown. */
+export const LCP_KINDS = ["map", "cover", "img", "text", "other"] as const;
+export type LcpKind = (typeof LCP_KINDS)[number];
+export const LCP_PART_KEYS = ["ttfbMs", "loadDelayMs", "loadMs", "renderDelayMs"] as const;
+export type LcpParts = { ttfbMs?: number; loadDelayMs?: number; loadMs?: number; renderDelayMs?: number };
+export type LcpExtra = LcpParts & { lcpKind?: LcpKind };
+const LCP_PART_MAX = 120_000;
+
+export function isLcpKind(v: unknown): v is LcpKind {
+  return typeof v === "string" && (LCP_KINDS as readonly string[]).includes(v);
+}
+
+/** LCP 이벤트 extra 정제 — 종류는 고정 5개, 구간은 0 이상 120,000 이하 정수만(그 외 칸만 버림). */
+export function sanitizeLcpExtra(props: Record<string, unknown> | null | undefined): LcpExtra {
+  const out: LcpExtra = {};
+  if (isLcpKind(props?.lcpKind)) out.lcpKind = props.lcpKind;
+  for (const k of LCP_PART_KEYS) {
+    const v = props?.[k];
+    if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= LCP_PART_MAX) out[k] = v;
+  }
+  return out;
+}
+
+/** LCP 요소 종류 판정 — data-lcp 속성 > 태그·주소. 주소는 판정에만 쓰고 저장하지 않는다. */
+export function classifyLcpElement(el: { tagName?: string; dataLcp?: string | null; url?: string | null } | null | undefined): LcpKind {
+  if (!el) return "other";
+  if (el.dataLcp === "map" || el.dataLcp === "cover") return el.dataLcp;
+  if (el.url && el.url.includes("course-map")) return "map";
+  const tag = (el.tagName ?? "").toUpperCase();
+  if (tag === "IMG" || tag === "IMAGE" || tag === "VIDEO" || el.url) return "img";
+  if (tag === "") return "other";
+  return "text";
+}
+
+/**
+ * LCP 구간 계산(ms 정수). res 가 없거나 이미지가 아니면 load 두 칸을 뺀다.
+ * ttfb=navigation.responseStart, res.startTime=요청 시작, res.responseEnd=받기 끝, lcpTime=그려진 시각.
+ */
+export function computeLcpParts(input: { lcpTime: number; ttfb?: number | null; res?: { startTime: number; responseEnd: number } | null; isImage: boolean }): LcpParts {
+  const out: LcpParts = {};
+  const put = (k: (typeof LCP_PART_KEYS)[number], v: number) => {
+    if (Number.isFinite(v) && v >= 0 && v <= LCP_PART_MAX) out[k] = Math.round(v);
+  };
+  const ttfb = input.ttfb != null && Number.isFinite(input.ttfb) ? input.ttfb : null;
+  if (ttfb != null) put("ttfbMs", ttfb);
+  const res = input.isImage ? input.res : null;
+  if (res && ttfb != null) {
+    put("loadDelayMs", Math.max(0, res.startTime - ttfb));
+    put("loadMs", res.responseEnd - res.startTime);
+    put("renderDelayMs", input.lcpTime - res.responseEnd);
+  } else if (ttfb != null) {
+    put("renderDelayMs", input.lcpTime - ttfb);
+  }
+  return out;
 }
 
 /** TTFB 구간(ms 정수) — 리다이렉트·연결(DNS+TLS)·서버 대기. 작업지시서 2026-12-19 ttfb-breakdown. */
@@ -87,7 +144,11 @@ export function p75(values: readonly number[]): number | null {
 }
 
 export type WebVitalStat = { samples: number } | { samples: number; p75: number; p50: number };
-export type WebVitalsBucket = Record<WebVitalMetric, WebVitalStat> & { pageLoads: { direct: number; soft: number; hiddenAtLoad: number } };
+export type LcpSummary = WebVitalStat & {
+  byKind: Record<LcpKind, { samples: number; p75?: number }>;
+  parts: { ttfb: WebVitalStat; loadDelay: WebVitalStat; load: WebVitalStat; renderDelay: WebVitalStat };
+};
+export type WebVitalsBucket = Omit<Record<WebVitalMetric, WebVitalStat>, "LCP"> & { LCP: LcpSummary } & { pageLoads: { direct: number; soft: number; hiddenAtLoad: number } };
 export type WebVitalsBucketWithParts = WebVitalsBucket & { TTFBParts: { redirect: WebVitalStat; connect: WebVitalStat; server: WebVitalStat } };
 export interface WebVitalsHealth {
   today: WebVitalsBucketWithParts;
@@ -104,7 +165,7 @@ export function summarizeWebVital(metric: WebVitalMetric, values: readonly numbe
   return { samples, p75: round(v), p50: round(m) };
 }
 
-type WebVitalRow = { metric: string; value: number; entry?: string | null; hiddenAtLoad?: boolean | null } & TtfbParts;
+type WebVitalRow = { metric: string; value: number; entry?: string | null; hiddenAtLoad?: boolean | null; lcpKind?: string | null } & TtfbParts & LcpParts;
 
 /** TTFB 구간별 집계 — 해당 칸이 없는(옛) 행은 세지 않는다. */
 export function summarizeTtfbParts(rows: ReadonlyArray<WebVitalRow>): WebVitalsBucketWithParts["TTFBParts"] {
@@ -113,10 +174,24 @@ export function summarizeTtfbParts(rows: ReadonlyArray<WebVitalRow>): WebVitalsB
   return { redirect: pick("redirectMs"), connect: pick("connectMs"), server: pick("serverMs") };
 }
 
+/** LCP 아래 byKind(종류별 표본 수·p75, 5 미만이면 표본 수만)·parts(구간별 p50·p75, 5 미만이면 표본 수만). 옛 행(칸 없음)은 세지 않는다. */
+export function summarizeLcpDetail(rows: ReadonlyArray<WebVitalRow>): Pick<LcpSummary, "byKind" | "parts"> {
+  const lcp = rows.filter((r) => r.metric === "LCP");
+  const byKind = {} as LcpSummary["byKind"];
+  for (const k of LCP_KINDS) {
+    const s = summarizeWebVital("LCP", lcp.filter((r) => r.lcpKind === k).map((r) => r.value));
+    byKind[k] = "p75" in s ? { samples: s.samples, p75: s.p75 } : { samples: s.samples };
+  }
+  const pick = (k: (typeof LCP_PART_KEYS)[number]) =>
+    summarizeWebVital("LCP", lcp.filter((r) => typeof r[k] === "number" && Number.isFinite(r[k])).map((r) => r[k] as number));
+  return { byKind, parts: { ttfb: pick("ttfbMs"), loadDelay: pick("loadDelayMs"), load: pick("loadMs"), renderDelay: pick("renderDelayMs") } };
+}
+
 export function summarizeWebVitals(rows: ReadonlyArray<WebVitalRow>): WebVitalsBucketWithParts {
   const out = { pageLoads: { direct: 0, soft: 0, hiddenAtLoad: 0 } } as WebVitalsBucketWithParts;
   out.TTFBParts = summarizeTtfbParts(rows);
-  for (const m of WEB_VITAL_METRICS) out[m] = summarizeWebVital(m, rows.filter((r) => r.metric === m).map((r) => r.value));
+  for (const m of WEB_VITAL_METRICS) (out as Record<string, unknown>)[m] = summarizeWebVital(m, rows.filter((r) => r.metric === m).map((r) => r.value));
+  out.LCP = { ...out.LCP, ...summarizeLcpDetail(rows) };
   for (const r of rows) {
     if (r.metric === WEB_VITAL_LOAD && isWebVitalEntry(r.entry)) {
       out.pageLoads[r.entry] += 1;

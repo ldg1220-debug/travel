@@ -485,16 +485,17 @@ export function expiringBeforeNextWarmWarning(info: IndexedExpiring | null): str
 /** 실제 방문자 속도(feature_events.web_vital) 오늘(KST)·최근 7일 — pageLoads(direct/soft/hiddenAtLoad) 와 지표별 표본 수·p75·p50(표본 5 미만이면 표본 수만). 읽기 실패 시 null. */
 export async function getWebVitals(): Promise<WebVitalsHealth | null> {
   try {
-    const r = await pool.query<{ metric: string; value: string | number; entry: string | null; hidden: string | null; redirect: string | null; connect: string | null; server: string | null; today: boolean }>(
+    const r = await pool.query<{ metric: string; value: string | number; entry: string | null; hidden: string | null; redirect: string | null; connect: string | null; server: string | null; lcpKind: string | null; l_ttfb: string | null; l_delay: string | null; l_load: string | null; l_render: string | null; today: boolean }>(
       `select props->>'metric' as metric, (props->>'value')::float8 as value, props->>'entry' as entry, props->>'hiddenAtLoad' as hidden,
               props->>'redirectMs' as redirect, props->>'connectMs' as connect, props->>'serverMs' as server,
+              props->>'lcpKind' as "lcpKind", props->>'ttfbMs' as l_ttfb, props->>'loadDelayMs' as l_delay, props->>'loadMs' as l_load, props->>'renderDelayMs' as l_render,
               (created_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date as today
          from feature_events
         where event = 'web_vital' and created_at >= now() - interval '7 days'
         order by created_at desc limit 50000`,
     );
     const part = (v: string | null) => (v != null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : undefined);
-    const rows = r.rows.map((x) => ({ metric: x.metric, value: Number(x.value), entry: x.entry, hiddenAtLoad: x.hidden === "true", redirectMs: part(x.redirect), connectMs: part(x.connect), serverMs: part(x.server), today: x.today })).filter((x) => Number.isFinite(x.value));
+    const rows = r.rows.map((x) => ({ metric: x.metric, value: Number(x.value), entry: x.entry, hiddenAtLoad: x.hidden === "true", redirectMs: part(x.redirect), connectMs: part(x.connect), serverMs: part(x.server), lcpKind: x.lcpKind, ttfbMs: part(x.l_ttfb), loadDelayMs: part(x.l_delay), loadMs: part(x.l_load), renderDelayMs: part(x.l_render), today: x.today })).filter((x) => Number.isFinite(x.value));
     return { today: summarizeWebVitals(rows.filter((x) => x.today)), last7d: summarizeWebVitals(rows) };
   } catch (err) {
     console.error("[courseBuildStatus] web vitals failed:", err);
