@@ -77,7 +77,7 @@ export async function GET() {
   // 작업지시서 2026-12-19 — 이벤트 저장 실패·기록 멈춤(ok 는 그대로).
   warnings.push(...featureEventWriteWarnings(featureEventWrites, courseBuild.visitsHumanToday));
   // 작업지시서 2026-12-19 — 오늘 같은 400 거절이 2회 이상이면 한 줄 경고(ok 는 그대로).
-  warnings.push(...llmRejectWarnings(llm?.errors));
+  warnings.push(...llmRejectWarnings(llm?.errors, llm?.creditErrors));
   // affiliateClicks 조회가 실패(null)해도 featureEventWrites 는 보이게 한다.
   const affiliateClicks = { ...(affiliateClicksBase ?? {}), featureEventWrites };
   return NextResponse.json(

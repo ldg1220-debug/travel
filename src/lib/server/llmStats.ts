@@ -23,6 +23,13 @@ export type LlmCallResult = { kind: "ok" } | { kind: "timeout" } | { kind: "othe
 export interface LlmLastError extends LlmErrorInfo {
   at: string;
   source?: LlmSource;
+  /** 오류 message 로 알아낸 원인 — 지금은 "credit"(Anthropic 크레딧 부족)뿐. type 은 그대로(invalid_request_error). */
+  reason?: "credit";
+}
+
+/** 오류 message 에 `credit balance` 가 있으면(대소문자 무시) 크레딧 부족. */
+export function isCreditError(message: string | null | undefined): boolean {
+  return /credit balance/i.test(message ?? "");
 }
 
 /** 오류 본문에서 비밀처럼 보이는 것(현재 키·sk-… 토큰)을 가린다. */
@@ -72,6 +79,41 @@ export function llmLastErrorKey(source: LlmSource, now = new Date()): string {
   return `llm-last-error:${kstDateString(now)}:${source}`;
 }
 
+/** 오늘(KST) 크레딧 부족 오류 건수 행. */
+export function llmCreditKey(now = new Date()): string {
+  return `llm-credit:${kstDateString(now)}`;
+}
+/** 오늘(KST) 코스 키(`지역/일수`)별 LLM 실패→휴리스틱 폴백 건수 행. */
+export function llmFallbackKey(course: string, now = new Date()): string {
+  return `llm-fallback:${kstDateString(now)}:${course}`;
+}
+
+/** 코스 생성에서 LLM 이 실패해 규칙 기반으로 폴백했음을 센다(코스 키 예: "제주/2박3일"). 절대 던지지 않는다. */
+export async function recordLlmFallback(course: string, now = new Date()): Promise<void> {
+  try {
+    await bumpBy(llmFallbackKey(course.slice(0, 80), now), 1);
+  } catch (err) {
+    console.error("[llmStats] fallback record failed:", err instanceof Error ? err.message : "unknown");
+  }
+}
+
+/** 오늘 코스 키별 LLM 폴백 건수 — 예: {"제주/2박3일": 1}. 읽기 실패면 null. */
+export async function getLlmFallbackToday(now = new Date()): Promise<Record<string, number> | null> {
+  try {
+    const prefix = llmFallbackKey("", now);
+    const r = await pool.query<{ cache_key: string; payload: Record<string, unknown> | null }>(`select cache_key, payload from place_candidate_cache where cache_key like $1`, [`${prefix}%`]);
+    const out: Record<string, number> = {};
+    for (const row of r.rows) {
+      const c = row.payload?.count;
+      if (typeof c === "number") out[row.cache_key.slice(prefix.length)] = c;
+    }
+    return out;
+  } catch (err) {
+    console.error("[llmStats] fallback read failed:", err instanceof Error ? err.message : "unknown");
+    return null;
+  }
+}
+
 export function llmOutcome(r: LlmCallResult): string {
   return r.kind === "http" ? `http:${r.status}` : r.kind;
 }
@@ -82,7 +124,9 @@ export async function recordLlmResult(source: LlmSource, r: LlmCallResult, now =
     await bumpBy(llmCallKey(source, llmOutcome(r), now), 1);
     if (r.kind !== "http") return;
     await bumpBy(llmErrorKey(r.status, r.type, now), 1);
-    const payload: LlmLastError = { status: r.status, type: r.type, message: r.message, at: now.toISOString() };
+    const credit = isCreditError(r.message);
+    if (credit) await bumpBy(llmCreditKey(now), 1);
+    const payload: LlmLastError = { status: r.status, type: r.type, message: r.message, at: now.toISOString(), ...(credit ? { reason: "credit" as const } : {}) };
     await pool.query(
       `insert into place_candidate_cache (cache_key, payload) values ($1, $2::jsonb)
        on conflict (cache_key) do update set payload = $2::jsonb, created_at = now()`,
@@ -102,28 +146,33 @@ export interface LlmHealth {
   lastError: LlmLastError | null;
   /** 호출 위치별 마지막 오류. */
   lastErrorBySource: Partial<Record<LlmSource, LlmLastError>>;
+  /** 오늘 크레딧 부족(reason "credit") 오류 건수 — 1 이상이면 warnings 에 "LLM 크레딧 부족". */
+  creditErrors: number;
 }
 
 function toLastError(p: unknown, source?: LlmSource): LlmLastError | null {
-  const o = p as { status?: unknown; type?: unknown; message?: unknown; at?: unknown } | null;
+  const o = p as { status?: unknown; type?: unknown; message?: unknown; at?: unknown; reason?: unknown } | null;
   if (!o || typeof o.status !== "number" || typeof o.type !== "string") return null;
-  return { status: o.status, type: o.type, message: typeof o.message === "string" ? o.message : "", at: typeof o.at === "string" ? o.at : "", ...(source ? { source } : {}) };
+  return { status: o.status, type: o.type, message: typeof o.message === "string" ? o.message : "", at: typeof o.at === "string" ? o.at : "", ...(source ? { source } : {}), ...(o.reason === "credit" ? { reason: "credit" as const } : {}) };
 }
 
 export async function getLlmHealth(now = new Date()): Promise<LlmHealth | null> {
   try {
     const date = kstDateString(now);
     const r = await pool.query<{ cache_key: string; payload: Record<string, unknown> | null }>(
-      `select cache_key, payload from place_candidate_cache where cache_key like $1 or cache_key like $2 or cache_key like $3`,
-      [`llm:${date}:%`, `llm-error:${date}:%`, `llm-last-error:${date}:%`],
+      `select cache_key, payload from place_candidate_cache where cache_key like $1 or cache_key like $2 or cache_key like $3 or cache_key = $4`,
+      [`llm:${date}:%`, `llm-error:${date}:%`, `llm-last-error:${date}:%`, llmCreditKey(now)],
     );
-    const out: LlmHealth = { today: {}, errors: {}, lastError: null, lastErrorBySource: {} };
+    const out: LlmHealth = { today: {}, errors: {}, lastError: null, lastErrorBySource: {}, creditErrors: 0 };
     const callPrefix = `llm:${date}:`;
     const errPrefix = `llm-error:${date}:`;
     const lastPrefix = `llm-last-error:${date}:`;
     for (const row of r.rows) {
       const k = row.cache_key;
-      if (k.startsWith(callPrefix)) {
+      if (k === llmCreditKey(now)) {
+        const c = row.payload?.count;
+        if (typeof c === "number") out.creditErrors = c;
+      } else if (k.startsWith(callPrefix)) {
         const rest = k.slice(callPrefix.length);
         const i = rest.indexOf(":");
         const source = rest.slice(0, i) as LlmSource;
@@ -148,12 +197,19 @@ export async function getLlmHealth(now = new Date()): Promise<LlmHealth | null> 
   }
 }
 
-/** 오늘 같은 400 오류(type)가 2회 이상이면 한 줄 경고(크레딧 부족·모델·요청 형식 등 계정/요청 문제). 1회는 경고 없음. */
-export function llmRejectWarnings(errors: Record<string, number> | undefined): string[] {
-  const out: string[] = [];
+export const LLM_CREDIT_WARNING = "LLM 크레딧 부족 — 장소 한글 표기·AI 코스 선별이 멈춤";
+
+/**
+ * 크레딧 부족이 오늘 1회라도 있으면 1줄 경고. 그 밖의 400 은 같은 type 이 2회 이상일 때만 한 줄(모델·요청 형식 등 계정/요청 문제) —
+ * 크레딧 오류도 400:invalid_request_error 로 세어지므로 그 건수는 빼고 판단한다.
+ */
+export function llmRejectWarnings(errors: Record<string, number> | undefined, creditErrors = 0): string[] {
+  const out: string[] = creditErrors > 0 ? [LLM_CREDIT_WARNING] : [];
   for (const [k, n] of Object.entries(errors ?? {})) {
     const [status, ...rest] = k.split(":");
-    if (status === "400" && n >= 2) out.push(`LLM 호출 거절(400): ${rest.join(":") || "unknown"}`);
+    const type = rest.join(":") || "unknown";
+    const other = status === "400" && type === "invalid_request_error" ? n - Math.max(creditErrors, 0) : n;
+    if (status === "400" && other >= 2) out.push(`LLM 호출 거절(400): ${type}`);
   }
   return out;
 }
