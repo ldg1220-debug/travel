@@ -433,7 +433,7 @@ describe("코스 페이지 첫 지도 이미지", () => {
     const img = found.find((e) => String(e.props.alt).endsWith("코스 동선 지도"));
     expect(img).toBeTruthy();
     expect(img.props.alt).toBe("경주 2박3일 코스 동선 지도");
-    expect(img.props.sizes).toBe("(max-width: 672px) 100vw, 672px");
+    expect(img.props.sizes).toBe("(max-width: 1023px) 100vw, 640px");
     const base = "/api/content/course-map?region=%EA%B2%BD%EC%A3%BC&days=3&v=abc1234567";
     expect(img.props.src).toBe(`${base}&fmt=webp&w=828&q=30`);
     expect(img.props.srcSet).toBe(`${base}&fmt=webp&w=640 640w, ${base}&fmt=webp&w=828&q=30 828w`);

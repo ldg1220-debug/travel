@@ -373,7 +373,7 @@ function RegionDrilldown({
             <button
               key={label}
               onClick={() => onSetPath(regionPath.slice(0, i + 1))}
-              className="flex items-center gap-0.5 rounded-full bg-brand-700 px-3 py-1 text-[11.5px] font-semibold text-white"
+              className="flex items-center gap-0.5 rounded-full border border-[#f3cdb9] bg-[#fde6da] px-3 py-1 text-[11.5px] font-bold text-gh-ink dark:border-orange-400/40 dark:bg-orange-500/20 dark:text-orange-100"
             >
               {label}
               {i < regionPath.length - 1 && <ChevronRight size={11} />}
@@ -717,7 +717,7 @@ export function DiscoverPage() {
         {/* ── SEARCH + SEGMENTED TOGGLE ── */}
         <section className="mb-8">
           <div className="relative">
-            <CordixIcon name="search" size={20} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
+            <CordixIcon name="search" size={20} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gh-muted" />
             <Input
               value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
@@ -736,7 +736,7 @@ export function DiscoverPage() {
                 <button
                   onClick={clearSearch}
                   aria-label="검색어 지우기"
-                  className="flex h-9 w-9 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-600"
+                  className="flex h-9 w-9 items-center justify-center rounded-full text-gh-muted hover:bg-gh-cream-deep hover:text-gh-ink"
                 >
                   <X size={16} />
                 </button>
@@ -745,7 +745,11 @@ export function DiscoverPage() {
                 onClick={() => runSearch()}
                 disabled={!queryInput.trim()}
                 aria-label="검색"
-                className="h-10 rounded-xl bg-[image:var(--sunset-gradient-strong)] px-3 text-[14px] font-bold text-white hover:brightness-110 sm:h-12 sm:px-8 sm:text-[15px]"
+                className={`h-10 rounded-xl px-3 text-[14px] font-bold transition-colors disabled:opacity-100 sm:h-12 sm:px-8 sm:text-[15px] ${
+                  queryInput.trim()
+                    ? "bg-[image:var(--sunset-gradient-strong)] text-white hover:brightness-110"
+                    : "bg-gh-cream-deep text-gh-muted"
+                }`}
               >
                 <CordixIcon name="search" size={15} className="sm:hidden" />
                 <span className="hidden sm:inline">검색</span>
@@ -876,7 +880,7 @@ export function DiscoverPage() {
                 <button
                   key={r.q}
                   onClick={() => runSearch(r.q, r.scope)}
-                  className="shrink-0 rounded-full border border-slate-200 bg-white px-3 py-1 text-[12px] text-slate-600 transition-colors hover:border-brand-400 hover:text-brand-700"
+                  className="shrink-0 rounded-full border border-gh-line bg-white px-3 py-1 text-[12px] text-gh-ink-2 transition-colors hover:border-gh-ink/30 hover:text-gh-plum dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                 >
                   {r.scope === "domestic" ? "🇰🇷 " : "🌐 "}
                   {r.q}
@@ -905,8 +909,8 @@ export function DiscoverPage() {
             중" 배너와 같은 톤이라 결과가 있는데도 "결과 없음"으로 오독된다는
             지적(#166 후속) — 브랜드 톤 배경 + 아이콘으로 긍정적 안내로 바꿨다. */}
         {browseData?.notice === "live" && !expandedSection && (
-          <div className="mb-6 flex items-center gap-2.5 rounded-2xl bg-brand-50 px-4 py-3 text-[13px] text-brand-700 dark:bg-brand-600/10 dark:text-brand-400">
-            <Sparkles size={16} className="shrink-0 text-brand-600" />
+          <div className="mb-6 flex items-center gap-2.5 rounded-2xl border border-gh-line bg-gh-cream-deep px-4 py-3 text-[13px] text-gh-plum dark:border-slate-700 dark:bg-slate-800 dark:text-brand-300">
+            <Sparkles size={16} className="shrink-0 text-gh-plum" />
             트레쥴이 직접 고른 스팟이 아직 적어요 — 실시간 검색 결과로 보충해드려요.
           </div>
         )}
@@ -1033,7 +1037,7 @@ export function DiscoverPage() {
                 <>
                   <SectionHeader
                     icon={Hotel}
-                    iconClass="text-sky-500"
+                    iconClass="text-gh-plum"
                     title="인기 숙소"
                     caption={
                       regionPath.length > 0
@@ -1058,7 +1062,7 @@ export function DiscoverPage() {
                 <>
                   <SectionHeader
                     icon={MapIcon}
-                    iconClass="text-brand-600"
+                    iconClass="text-gh-plum"
                     title="추천 코스"
                     caption="장소를 묶어둔 추천 코스 템플릿"
                     onSeeAll={bundle.routes.length > COMPACT_ROUTE_COUNT ? () => setExpandedSection("routes") : undefined}
@@ -1247,8 +1251,8 @@ function SectionHeader({
 const SECTION_META: Record<SectionKind, { icon: React.ComponentType<{ size?: number; className?: string }>; iconClass: string; title: string }> = {
   trending: { icon: Flame, iconClass: "text-rose-500", title: "지금 뜨는 장소" },
   favorites: { icon: Crown, iconClass: "text-amber-500", title: "꾸준히 사랑받는 명소" },
-  lodging: { icon: Hotel, iconClass: "text-sky-500", title: "인기 숙소" },
-  routes: { icon: MapIcon, iconClass: "text-brand-600", title: "추천 코스" },
+  lodging: { icon: Hotel, iconClass: "text-gh-plum", title: "인기 숙소" },
+  routes: { icon: MapIcon, iconClass: "text-gh-plum", title: "추천 코스" },
 };
 
 function ExpandedSection({
@@ -1616,7 +1620,7 @@ function SearchResults({
         <section>
           <SectionHeader
             icon={MapIcon}
-            iconClass="text-brand-600"
+            iconClass="text-gh-plum"
             title={`"${query}" 카테고리별 장소`}
             caption="원하는 카테고리를 골라 맛집·숙소까지 찾아보세요"
           />
@@ -1647,7 +1651,7 @@ function SearchResults({
                     key={c.key}
                     onClick={() => handleCuisineClick(c.key)}
                     className={`shrink-0 rounded-full border px-3 py-1 text-[11.5px] font-medium transition-colors ${
-                      active ? "border-brand-700 bg-brand-700 text-white" : "border-slate-200 bg-white text-slate-500 hover:border-brand-400"
+                      active ? "border-[#f3cdb9] bg-[#fde6da] font-bold text-gh-ink dark:border-orange-400/40 dark:bg-orange-500/20 dark:text-orange-100" : "border-gh-line bg-white text-gh-muted hover:border-gh-ink/30 dark:border-slate-700 dark:bg-slate-900"
                     }`}
                   >
                     {c.label}
@@ -1710,7 +1714,7 @@ function SearchResults({
                     onClick={() => setPage(p)}
                     disabled={isFetching}
                     className={`flex h-8 w-8 items-center justify-center rounded-full text-[12.5px] font-semibold tabular-nums transition-colors ${
-                      p === page ? "bg-brand-700 text-white" : "text-slate-500 hover:bg-slate-100"
+                      p === page ? "bg-[image:var(--sunset-gradient-strong)] text-white" : "text-gh-muted hover:bg-gh-cream-deep"
                     }`}
                   >
                     {p}
@@ -1890,7 +1894,7 @@ export function SpotCard({
       {/* 사진이 없어도 같은 높이 칸을 그려 한 줄 카드 높이를 맞춘다(이미지 요청 없음, #562). */}
       <div
         data-testid={hasPhoto ? "spot-photo" : "spot-photo-placeholder"}
-        className={`relative h-28 overflow-hidden rounded-2xl sm:h-40 ${hasPhoto ? "bg-slate-100" : "bg-gh-cream-deep"}`}
+        className={`relative h-28 overflow-hidden rounded-2xl sm:h-40 ${hasPhoto ? "bg-gh-cream-deep" : "bg-[linear-gradient(135deg,#fde6da,#fbf0e4)]"}`}
       >
         {hasPhoto && (
           <>
@@ -1919,20 +1923,26 @@ export function SpotCard({
         {rank && (
           <span
             className={`absolute left-2 top-2 flex h-6 w-6 items-center justify-center rounded-lg text-xs font-bold backdrop-blur ${
-              hasPhoto ? "bg-black/30 text-white" : "bg-slate-200 text-slate-600"
+              hasPhoto ? "bg-black/30 text-white" : "bg-white/80 text-gh-plum"
             }`}
           >
             {rank}
           </span>
         )}
         {!hasPhoto && (
-          <span className="absolute inset-0 flex items-center justify-center text-gh-muted" aria-hidden>
-            <Icon size={26} />
+          // P1-4 — 사진 없는 장소도 "빈 타일"로 보이지 않게 브랜드 그라데이션 + 44px 카테고리 아이콘 + 도시명 워터마크.
+          <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-[linear-gradient(135deg,#fde6da,#fbf0e4)] text-gh-plum" aria-hidden>
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/75 shadow-sm">
+              <Icon size={22} />
+            </span>
+            <span className="max-w-[85%] truncate text-[11px] font-bold tracking-wide text-gh-plum/80">
+              {spot.region.split(" · ")[0]}
+            </span>
           </span>
         )}
       </div>
       <div className="px-1.5 pb-1.5 pt-3 sm:px-2">
-        <span className="inline-block max-w-full truncate rounded-full bg-[#fde6da] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#9a3a10] dark:bg-orange-500/15 dark:text-orange-200">{spot.tag}</span>
+        <span className="inline-block max-w-full truncate rounded-full bg-[#fde6da] px-2.5 py-0.5 text-[11.5px] font-semibold text-gh-plum dark:bg-orange-500/15 dark:text-orange-200">{spot.tag}</span>
         <p className="mt-2 truncate text-[15px] font-bold text-gh-ink sm:text-[17px] dark:text-slate-100">{spot.name}</p>
         <p className="mt-0.5 flex items-center gap-1 text-[12px] text-gh-muted">
           <CordixIcon name="pin" size={11} /> {spot.region}
@@ -1940,7 +1950,7 @@ export function SpotCard({
         <div className="mt-2 flex items-center">
           {/* 작업지시서 2026-10-20 — 카드 목록에는 평점·리뷰 수를 보이지 않는다(눌러서 여는 상세에서만). 큐레이션 스팟은 "트레쥴 큐레이션" 배지, 라이브 스팟은 비운다. */}
           {!isLive && (
-            <span className="flex min-w-0 items-center gap-1 text-[11px] font-semibold text-brand-600">
+            <span className="flex min-w-0 items-center gap-1 text-[11px] font-semibold text-gh-plum">
               <CordixIcon name="star" size={11} stroke="currentColor" accent="currentColor" className="shrink-0" />
               트레쥴 큐레이션
             </span>
@@ -2060,7 +2070,7 @@ function LivePlaceCard({
                 onAdd();
               }}
               aria-label={`${place.name} 일정에 추가`}
-              className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition-colors hover:bg-brand-600 hover:text-white"
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-gh-cream-deep text-gh-muted transition-colors hover:bg-gh-plum hover:text-white"
             >
               <Plus size={15} />
             </button>
@@ -2069,7 +2079,7 @@ function LivePlaceCard({
         {lodging && providers.length > 0 && (
           <div className="mt-2 border-t border-slate-100 pt-2">
             <div className="mb-1 flex items-center gap-1 text-[10px] font-semibold text-slate-500">
-              <CordixIcon name="bed" size={11} className="text-brand-500" /> 최저가 예약
+              <CordixIcon name="bed" size={11} className="text-gh-plum" /> 최저가 예약
               {showAffiliate && <span className="rounded bg-slate-100 px-1 py-px text-[9px] font-medium text-slate-500">제휴</span>}
             </div>
             {showAffiliate && <AffiliateDisclosureNote className="mb-1 text-[9px] font-normal text-slate-500" />}
@@ -2113,52 +2123,53 @@ function RouteTemplateCard({ route, onAdd, onPreview }: { route: DiscoverRoute; 
       onClick={onPreview}
       className="group cursor-pointer overflow-hidden rounded-3xl border border-gh-line bg-white shadow-[var(--gh-shadow-card)] transition-all hover:shadow-[var(--gh-shadow-popover)]"
     >
-      <div className={`relative overflow-hidden bg-gradient-to-br ${route.gradient} px-5 py-4`}>
-        <div className="absolute inset-0 opacity-20 [background-image:radial-gradient(circle_at_80%_10%,white,transparent_45%)]" />
+      {/* P1-4 — 청록/하늘색 그라데이션 헤더 제거: Golden Hour(크림 딥 + plum 제목 + 노을 상단 룰). */}
+      <div className="relative overflow-hidden border-b border-gh-line bg-gh-cream-deep px-5 py-4 dark:border-slate-700 dark:bg-slate-800">
+        <div aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-[image:var(--sunset-gradient)]" />
         <div className="relative flex items-center justify-between">
-          <Badge className="border-none bg-white/90 text-[11px] font-semibold text-slate-700">
+          <Badge className="border border-gh-line bg-white text-[11px] font-semibold text-gh-ink dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
             {route.region}
           </Badge>
-          <span className="flex items-center gap-1 text-[11px] font-medium text-white/90">
+          <span className="flex items-center gap-1 text-[11px] font-medium text-gh-muted dark:text-slate-400">
             <Clock size={12} /> {route.duration}
           </span>
         </div>
-        <h3 className="relative mt-3 text-lg font-bold text-white">{route.title}</h3>
-        <p className="relative text-[12.5px] text-white/85">{route.subtitle}</p>
-        <div className="relative mt-3 flex items-center gap-3 text-[11.5px] font-semibold text-white/90">
+        <h3 className="relative mt-3 text-lg font-bold text-gh-plum dark:text-brand-300">{route.title}</h3>
+        <p className="relative text-[12.5px] text-gh-ink-2 dark:text-slate-300">{route.subtitle}</p>
+        <div className="relative mt-3 flex items-center gap-3 text-[11.5px] font-semibold text-gh-muted dark:text-slate-400">
           {/* 작업지시서 2026-11-22 ④ — 좋아요·조회는 실제 집계가 아닌 시드 값이라 화면에서 뺐다. */}
           {/* route.author was previously shown as "by 방콕러버" — these
               routes are hand-curated by 트레쥴, not submitted by that named
               person, so a fabricated username there reads as fake social
               proof once you notice it. A plain curation badge says the same
               "someone put thought into this" without inventing a person. */}
-          <span className="text-white/70">트레쥴 큐레이션</span>
+          <span>트레쥴 큐레이션</span>
         </div>
       </div>
 
       {/* timeline stops */}
       <div className="px-5 py-4">
         <div className="relative pl-1">
-          <div className="absolute bottom-2 left-[6px] top-2 w-px bg-slate-200" />
+          <div className="absolute bottom-2 left-[6px] top-2 w-px bg-gh-line" />
           {route.stops.map((stop, i) => (
             <div key={i} className="relative flex items-center gap-3 py-1.5">
-              <span className="z-10 h-3 w-3 rounded-full border-2 border-white bg-brand-500 shadow-sm ring-1 ring-slate-200" />
-              <span className="w-12 shrink-0 text-[11px] font-semibold tabular-nums text-slate-500">
+              <span className="z-10 h-3 w-3 rounded-full border-2 border-white bg-gh-plum shadow-sm ring-1 ring-gh-line" />
+              <span className="w-12 shrink-0 text-[11px] font-semibold tabular-nums text-gh-muted">
                 {stop.time}
               </span>
-              <span className="truncate text-[13px] font-medium text-slate-700">{stop.name}</span>
+              <span className="truncate text-[13px] font-medium text-gh-ink-2">{stop.name}</span>
             </div>
           ))}
         </div>
 
-        <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
-          <span className="text-[12px] text-slate-500">전체 경로 보기</span>
+        <div className="mt-4 flex items-center justify-between border-t border-gh-line pt-4">
+          <span className="text-[12px] text-gh-muted">전체 경로 보기</span>
           <Button
             onClick={(e) => {
               e.stopPropagation();
               onAdd();
             }}
-            className="h-9 gap-1 rounded-full bg-brand-700 px-4 text-[13px] font-semibold text-white shadow-sm shadow-brand-200 transition-colors hover:bg-brand-800"
+            className="h-9 gap-1 rounded-full bg-[image:var(--sunset-gradient-strong)] px-4 text-[13px] font-semibold text-white transition hover:brightness-110"
           >
             <Plus size={15} />전체 일정에 담기
           </Button>
@@ -2193,7 +2204,7 @@ function RoutePreviewModal({ route, onClose, onAdd }: { route: DiscoverRoute; on
           </div>
 
           <div className="flex-1 overflow-y-auto p-5">
-            <Badge className="border-none bg-brand-50 text-[11px] font-semibold text-brand-700">{route.region}</Badge>
+            <Badge className="border border-gh-line bg-gh-cream-deep text-[11px] font-semibold text-gh-plum">{route.region}</Badge>
             <h3 className="mt-2 text-lg font-bold text-slate-900">{route.title}</h3>
             <p className="text-[13px] text-slate-500">{route.subtitle}</p>
             <div className="mt-2 flex items-center gap-3 text-[12px] font-medium text-slate-500">
@@ -2203,10 +2214,10 @@ function RoutePreviewModal({ route, onClose, onAdd }: { route: DiscoverRoute; on
             </div>
 
             <div className="relative mt-5 pl-1">
-              <div className="absolute bottom-2 left-[10px] top-2 w-px bg-slate-200" />
+              <div className="absolute bottom-2 left-[10px] top-2 w-px bg-gh-line" />
               {route.stops.map((stop, i) => (
                 <div key={i} className="relative flex items-center gap-3 py-2">
-                  <span className="z-10 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-700 text-[10px] font-bold text-white ring-2 ring-white">
+                  <span className="z-10 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gh-plum text-[10px] font-bold text-white ring-2 ring-white">
                     {i + 1}
                   </span>
                   <span className="w-12 shrink-0 text-[11px] font-semibold tabular-nums text-slate-500">{stop.time}</span>
@@ -2217,7 +2228,7 @@ function RoutePreviewModal({ route, onClose, onAdd }: { route: DiscoverRoute; on
 
             <Button
               onClick={onAdd}
-              className="mt-5 h-12 w-full gap-1.5 rounded-2xl bg-brand-700 text-sm font-semibold text-white hover:bg-brand-800"
+              className="mt-5 h-12 w-full gap-1.5 rounded-full bg-[image:var(--sunset-gradient-strong)] text-sm font-semibold text-white hover:brightness-110"
             >
               <Plus size={15} />전체 일정에 담기
             </Button>
@@ -2251,7 +2262,7 @@ function RouteDateModal({ route, onClose, onConfirm }: { route: DiscoverRoute; o
           </button>
 
           <div className="flex items-center gap-2 text-slate-900">
-            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gh-cream-deep text-gh-plum">
               <CalendarRange size={18} />
             </span>
             <div className="min-w-0">
@@ -2265,7 +2276,7 @@ function RouteDateModal({ route, onClose, onConfirm }: { route: DiscoverRoute; o
 
           <p className="mt-4 text-[12px] text-slate-500">각 장소는 루트에 제시된 시간대에 맞춰 배치돼요. 이미 예약된 시간대는 자동으로 다음 빈 시간으로 옮겨져요.</p>
 
-          <button onClick={() => onConfirm(date)} className="mt-5 h-12 w-full rounded-2xl bg-brand-700 text-sm font-semibold text-white transition-transform active:scale-[0.98] hover:bg-brand-800">
+          <button onClick={() => onConfirm(date)} className="mt-5 h-12 w-full rounded-full bg-[image:var(--sunset-gradient-strong)] text-sm font-semibold text-white transition hover:brightness-110 active:scale-[0.98]">
             {formatDateLabelShort(date)}에 전체 담기
           </button>
         </motion.div>

@@ -4,11 +4,12 @@ import { courseCoverPhoto } from "@/lib/courseCoverPhotos";
 import CourseCover, { COURSE_COVER_CLASS, COURSE_COVER_SIZES } from "./CourseCover";
 
 describe("CourseCover", () => {
-  it("낮은 띠 높이 · sizes · 대체 텍스트를 갖고 lazy 가 아니다", () => {
-    expect(COURSE_COVER_CLASS).toContain("h-[120px]");
-    expect(COURSE_COVER_CLASS).toContain("sm:h-[180px]");
+  it("Golden Hour 커버 비율(모바일 16:9 · 데스크톱 16:7) · sizes · 대체 텍스트를 갖고 lazy 가 아니다", () => {
+    expect(COURSE_COVER_CLASS).toContain("aspect-[16/9]");
+    expect(COURSE_COVER_CLASS).toContain("lg:aspect-[16/7]");
+    expect(COURSE_COVER_CLASS).toContain("rounded-3xl");
     expect(COURSE_COVER_CLASS).not.toContain("aspect-video");
-    expect(COURSE_COVER_SIZES).toBe("(max-width: 640px) 100vw, 720px");
+    expect(COURSE_COVER_SIZES).toBe("(max-width: 1023px) 100vw, 720px");
     const html = renderToStaticMarkup(<CourseCover photo={courseCoverPhoto("도쿄")!} region="도쿄" />);
     expect(html).toContain('alt="도쿄 센소지 가미나리몬 사진"');
     expect(html).toContain("sizes=");
@@ -22,5 +23,8 @@ describe("CourseCover", () => {
     expect(html).toContain('width="1600"');
     expect(html).toContain('height="480"');
     expect(html).toContain("commons.wikimedia.org");
+    // 사진 크레딧은 사진 우하단 오버레이 칩(P1-1)
+    expect(html).toContain("absolute bottom-2 right-2");
+    expect(html).toContain("bg-black/45");
   });
 });

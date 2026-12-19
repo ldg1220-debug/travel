@@ -266,15 +266,29 @@ export function pickPopularCourses(confirmed: readonly ConfirmedCoursePage[], li
     groups.set(group, [...(groups.get(group) ?? []), cand]);
   }
   const ordered = [...groups.entries()]
-    .map(([name, cands]) => ({ name, rank: cands[0].groupRank, cands: cands.sort((a, b) => b.count - a.count || a.page.region.localeCompare(b.page.region, "ko")).slice(0, POPULAR_PER_COUNTRY_MAX) }))
+    .map(([name, cands]) => ({ name, rank: cands[0].groupRank, cands: cands.sort((a, b) => b.count - a.count || a.page.region.localeCompare(b.page.region, "ko")) }))
     .sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name, "ko"));
-  // 라운드로빈 순서열
+  // 라운드로빈 순서열(나라당 최대 3개)
   const seq: Cand[] = [];
   for (let round = 0; round < POPULAR_PER_COUNTRY_MAX; round++) for (const g of ordered) if (g.cands[round]) seq.push(g.cands[round]);
+  // P1-2 — limit 이 커서 상한(나라당 3개) 안에서 다 못 채우면, 남은 자리는 나라 상한 밖 후보로 라운드로빈 순서대로 채운다.
+  // (전체 공개 코스 수만큼 카드를 보여줄 때 필터 칩 합계가 "전체 N개 코스 보기" 와 어긋나지 않게.)
+  const rest: Cand[] = [];
+  for (let round = POPULAR_PER_COUNTRY_MAX; ; round++) {
+    let added = 0;
+    for (const g of ordered) {
+      if (g.cands[round]) {
+        rest.push(g.cands[round]);
+        added++;
+      }
+    }
+    if (added === 0) break;
+  }
   // 필수 몫(국내·해외 휴양지)을 먼저 확보하고 나머지는 라운드로빈 순서로 채운 뒤, 출력은 라운드로빈 순서로.
   const chosen = new Set<Cand>();
   for (const c of seq.filter((c) => c.domestic).slice(0, POPULAR_MIN_DOMESTIC)) chosen.add(c);
   for (const c of seq.filter((c) => c.resort).slice(0, POPULAR_MIN_OVERSEAS_RESORT)) chosen.add(c);
   for (const c of seq) if (chosen.size < limit) chosen.add(c);
-  return seq.filter((c) => chosen.has(c)).slice(0, limit).map((c) => c.page);
+  for (const c of rest) if (chosen.size < limit) chosen.add(c);
+  return [...seq, ...rest].filter((c) => chosen.has(c)).slice(0, limit).map((c) => c.page);
 }

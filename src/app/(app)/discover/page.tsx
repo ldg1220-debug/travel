@@ -29,8 +29,9 @@ export default function Page() {
           "계획 탭 동선을 실제 경로로" §4, travelpayoutsDrive.ts 참고. */}
       <TravelpayoutsDriveScript />
       <DiscoverPage />
-      {/* 작업지시서 2026-10-12 "코스 페이지가 고아입니다" §2③ — 서버 렌더 정적 링크(크롤러용). */}
-      <PopularCoursesSection />
+      {/* 작업지시서 2026-10-12 "코스 페이지가 고아입니다" §2③ — 서버 렌더 정적 링크(크롤러용).
+          P1-4 — 홈과 100% 겹치던 12장 블록 대신 3장 티저 레일 + "전체 코스 보기" 로 축소. */}
+      <PopularCoursesSection teaser />
     </>
   );
 }

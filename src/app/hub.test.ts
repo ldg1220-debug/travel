@@ -113,7 +113,7 @@ describe("인기 여행 코스 섹션 (홈·/discover·/course)", () => {
     confirmedMock.mockResolvedValue(names.flatMap((n) => ([1, 2, 3] as const).map((d) => ({ region: n, days: d, lastModified: new Date("2026-12-01T00:00:00Z") }))));
     const plain = renderToStaticMarkup(await PopularCoursesSection({}));
     const embedded = renderToStaticMarkup(await PopularCoursesSection({ embedded: true }));
-    expect(plain).toContain("11개 지역 · 일자별 동선"); // 카드에 보이는 지역 수(limit 12)가 아니라 확인된 코스 전체
+    expect(plain).toContain("11개 도시 · 일자별 동선"); // 카드에 보이는 지역 수가 아니라 확인된 코스 도시 전체
     expect(plain).toContain("전체 33개 코스 보기");
     expect(embedded).toContain("전체 33개 코스 보기");
   });

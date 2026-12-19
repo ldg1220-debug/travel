@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { useItineraryStore } from "@/store/itineraryStore";
 import { ReviewThumb } from "@/components/ReviewThumb";
 import { HeroCollage } from "./HeroCollage";
-import { HERO_BUTTON_ROW_CLASS, HERO_PRIMARY_BTN_CLASS, HERO_SECONDARY_BTN_CLASS, HERO_METHOD_POINTS, HeroPlaceholder, HeroText, NewVisitorHeroText, pickLatestFeedPosts, shouldRenderLatestFeed } from "./HeroLayout";
+import { HERO_BUTTON_ROW_CLASS, HERO_PRIMARY_BTN_CLASS, HERO_TEXT_LINK_CLASS, HeroPlaceholder, HeroText, NewVisitorHeroText, pickLatestFeedPosts, shouldRenderLatestFeed } from "./HeroLayout";
 import { INDEXED_COURSES } from "@/lib/indexedCourses";
 import { COURSE_HUB_PATH, courseCanonicalPath } from "@/lib/coursePages";
 import type { CourseDays } from "@/lib/server/courseBrief";
@@ -58,7 +58,7 @@ export function HomePage({ popularSlot, courseCount }: { popularSlot?: ReactNode
         e.preventDefault();
         submitHomeSearch();
       }}
-      className="relative mt-6 max-w-[34rem]"
+      className="relative mt-5 max-w-[34rem]"
     >
       <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-gh-muted" />
       <Input
@@ -71,7 +71,12 @@ export function HomePage({ popularSlot, courseCount }: { popularSlot?: ReactNode
       <button
         type="submit"
         aria-label="검색"
-        className="absolute right-1.5 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-[image:var(--sunset-gradient-strong)] text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gh-plum"
+        disabled={!homeQuery.trim()}
+        className={`absolute right-1.5 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gh-plum ${
+          homeQuery.trim()
+            ? "bg-[image:var(--sunset-gradient-strong)] text-white hover:brightness-110"
+            : "cursor-default bg-gh-cream-deep text-gh-muted"
+        }`}
       >
         <ArrowRight size={18} aria-hidden="true" />
       </button>
@@ -101,7 +106,7 @@ const INDEXED_REGION_COUNT = new Set(INDEXED_COURSES.map((c) => c.region)).size;
 
 function QuickCourseChips() {
   return (
-    <nav aria-label="요즘 인기 여행지 코스" className="mt-5 flex flex-wrap items-center gap-2">
+    <nav aria-label="요즘 인기 여행지 코스" className="mt-4 flex flex-wrap items-center gap-2">
       <span className="mr-1 text-[13px] font-semibold text-gh-muted dark:text-slate-400">요즘 인기</span>
       {QUICK_COURSES.map((c) => (
         <Link
@@ -117,27 +122,6 @@ function QuickCourseChips() {
         전체 보기 <ArrowRight size={13} aria-hidden="true" />
       </Link>
     </nav>
-  );
-}
-
-/** 에디토리얼 띠 — 도시 수 대신 트레쥴 방식 3개(2026-12-14). 숫자는 실제 값(온보딩 4단계)만. */
-function HeroStats() {
-  return (
-    <dl className="mt-8 flex flex-wrap items-baseline gap-x-8 gap-y-3 border-t border-gh-line pt-5 dark:border-slate-800">
-      <dt className="sr-only">트레쥴 방식</dt>
-      {HERO_METHOD_POINTS.map((point) => (
-        <dd key={point} className="flex items-center gap-1.5 text-[14px] font-semibold text-gh-ink dark:text-slate-100">
-          <Check size={14} aria-hidden="true" className="text-gh-coral" />
-          {point}
-        </dd>
-      ))}
-      <div className="flex items-baseline gap-2">
-        <dt className="sr-only">일정 완성 단계</dt>
-        <dd className="font-editorial text-[40px] leading-none text-gh-ink dark:text-slate-100">4</dd>
-        <dd className="text-[13px] text-gh-muted dark:text-slate-400">단계면 일정 완성</dd>
-      </div>
-      <p className="ml-auto hidden font-editorial text-[18px] text-gh-plum sm:block dark:text-brand-300">“계획은 여기서, 설렘은 그대로.”</p>
-    </dl>
   );
 }
 
@@ -232,9 +216,9 @@ function HomeHero({ nickname, search, courseCount }: { nickname?: string | null;
 
   return (
     // Golden Hour Editorial 1단계(2026-12-08) — 비대칭 스플릿: 왼쪽 글·검색·버튼(55) / 오른쪽 사진 콜라주(45, PC 전용).
-    <section className="mb-10 grid items-center gap-8 lg:mb-14 lg:grid-cols-[minmax(0,55fr)_minmax(0,45fr)] lg:gap-10">
+    <section className="mb-8 grid items-center gap-8 lg:mb-10 lg:grid-cols-[minmax(0,55fr)_minmax(0,45fr)] lg:gap-10">
       <div className="min-w-0">
-        <p className="mb-5 inline-flex items-center gap-1.5 rounded-full border border-gh-line bg-white/80 px-3 py-1.5 text-[12.5px] font-semibold text-gh-ink-2 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+        <p className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-gh-line bg-white/80 px-3 py-1.5 text-[12.5px] font-semibold text-gh-ink-2 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
           <Sparkles size={13} aria-hidden="true" className="text-gh-coral" /> AI 여행 플래너 · 지도로 짜는 일정
         </p>
 
@@ -268,7 +252,7 @@ function HomeHero({ nickname, search, courseCount }: { nickname?: string | null;
               <button onClick={() => goToPlan(state.trip)} className={HERO_PRIMARY_BTN_CLASS}>
                 {state.trip.kind === "ongoing" ? "오늘 일정 보기" : "이어서 짜기"} <ChevronRight size={16} aria-hidden="true" />
               </button>
-              <button onClick={goToNewPlan} className={HERO_SECONDARY_BTN_CLASS}>
+              <button onClick={goToNewPlan} className={HERO_TEXT_LINK_CLASS}>
                 새 여행 시작
               </button>
             </div>
@@ -294,7 +278,7 @@ function HomeHero({ nickname, search, courseCount }: { nickname?: string | null;
               <button onClick={goToCourse} className={HERO_PRIMARY_BTN_CLASS}>
                 <Sparkles size={15} aria-hidden="true" /> AI 코스 추천받기
               </button>
-              <button onClick={goToNewPlan} className={HERO_SECONDARY_BTN_CLASS}>
+              <button onClick={goToNewPlan} className={HERO_TEXT_LINK_CLASS}>
                 <MapPin size={15} aria-hidden="true" /> 직접 계획 짜기
               </button>
             </div>
@@ -308,7 +292,7 @@ function HomeHero({ nickname, search, courseCount }: { nickname?: string | null;
               <button onClick={goToCourse} className={HERO_PRIMARY_BTN_CLASS}>
                 <Sparkles size={15} aria-hidden="true" /> AI 코스 추천받기
               </button>
-              <button onClick={goToDiscover} className={HERO_SECONDARY_BTN_CLASS}>
+              <button onClick={goToDiscover} className={HERO_TEXT_LINK_CLASS}>
                 <MapPin size={15} aria-hidden="true" /> 직접 계획 짜기
               </button>
             </div>
@@ -317,7 +301,6 @@ function HomeHero({ nickname, search, courseCount }: { nickname?: string | null;
 
         {search}
         <QuickCourseChips />
-        <HeroStats />
       </div>
 
       <HeroCollage courseCount={courseCount ?? INDEXED_REGION_COUNT} />

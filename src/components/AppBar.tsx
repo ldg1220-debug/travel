@@ -297,15 +297,15 @@ export function AppBar() {
           "커지게" 한다(고정 높이에 padding만 얹으면 아이콘이 눌려 보임).
           웹 브라우저에선 이 값이 항상 0이라 기존 모습 그대로다. */}
       <header
-        className="sticky top-0 z-40 flex min-h-14 shrink-0 items-center justify-between border-b border-gh-line bg-gh-cream/95 px-3 backdrop-blur md:min-h-16 md:px-6 dark:border-slate-800 dark:bg-slate-900/95"
+        className="sticky top-0 z-40 flex min-h-14 shrink-0 items-center justify-between border-b border-gh-line bg-gh-cream/95 px-3 backdrop-blur md:px-6 dark:border-slate-800 dark:bg-slate-900/95"
         style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
       >
         {/* 데스크톱(md+): 시안(docs/design/2026-12-menu-ui) 처럼 왼쪽 로고 · 가운데 메뉴(활성 = 굵은 글자 + 노을 밑줄) · 오른쪽 도구.
             모바일: 왼쪽은 비우고(BottomTabBar 가 메뉴) 가운데 페이지 제목 — 기존 그대로. */}
         <div className="flex min-w-0 items-center gap-3">
-          <div className="h-11 w-11 md:hidden" aria-hidden />
+          <div className="h-8 w-8 md:hidden" aria-hidden />
           <Link href="/" aria-label="트레쥴 홈" className="gh-focus hidden shrink-0 items-center rounded-lg transition-opacity hover:opacity-80 md:flex">
-            <ThemedLogo form="wordmark" imgClassName="h-9 w-auto" textClassName="text-[26px]" />
+            <ThemedLogo form="wordmark" imgClassName="h-7 w-auto" textClassName="text-[20px]" />
           </Link>
           {isPlanner && (
             <div className="hidden min-w-0 max-w-[14rem] overflow-hidden border-l border-gh-line pl-3 xl:block dark:border-slate-700">
@@ -350,7 +350,7 @@ export function AppBar() {
           ) : pathname === "/" || pathname === "/discover" ? (
             // 홈/탐색: page-title 대신 워드마크 + 슬로건 (워드마크 굵게, 슬로건 가늘게).
             <Link href="/" className="flex items-baseline gap-2 transition-opacity hover:opacity-80">
-              <ThemedLogo form="wordmark" imgClassName="h-11 w-auto" textClassName="text-[30px]" />
+              <ThemedLogo form="wordmark" imgClassName="h-8 w-auto" textClassName="text-[22px]" />
               <span className="hidden text-[13px] font-light tracking-wide text-slate-500 min-[400px]:inline dark:text-slate-400">
                 당신의 여행 파트너
               </span>
@@ -363,12 +363,24 @@ export function AppBar() {
             // 떴는데, 카카오톡 공유로 처음 들어오는 진입점이기도 하니
             // 브랜드 로고를 그대로 보여준다.
             <Link href="/" className="flex items-baseline gap-2 transition-opacity hover:opacity-80">
-              <ThemedLogo form="wordmark" imgClassName="h-10 w-auto" textClassName="text-[26px]" />
+              <ThemedLogo form="wordmark" imgClassName="h-8 w-auto" textClassName="text-[22px]" />
             </Link>
           )}
         </div>
 
         <div className="flex items-center gap-0.5">
+          {sessionStatus === "unauthenticated" && (
+            <button
+              type="button"
+              onClick={() => {
+                setLoginReason(null);
+                setLoginOpen(true);
+              }}
+              className="gh-focus inline-flex h-11 items-center rounded-full px-3 text-[13px] font-bold text-gh-ink transition-colors hover:bg-gh-cream-deep dark:text-slate-100 dark:hover:bg-slate-800"
+            >
+              로그인
+            </button>
+          )}
           <button
             onClick={() => setSavedPlansOpen(true)}
             aria-label="저장된 계획"
