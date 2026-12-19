@@ -56,6 +56,12 @@ export async function recordDisplayNameCounts(counts: Partial<Record<DisplayName
  * 거절·실패(rejected·failed)는 그날 안에 같은 placeId 로 LLM 을 다시 부르지 않게 차단 행도 남긴다. 건너뜀(notLive)은 호출 대상이 아니라 차단하지 않는다.
  */
 export async function recordDisplayNameMisses(items: DisplayNameMissItem[], now = new Date()): Promise<void> {
+  await recordDisplayNameRecent(items, now);
+  await recordDisplayNameBlocks(items, now);
+}
+
+/** 최근 못 만든 이름 목록 갱신(집계용 — 응답 뒤에 해도 된다). */
+export async function recordDisplayNameRecent(items: DisplayNameMissItem[], now = new Date()): Promise<void> {
   if (items.length === 0) return;
   try {
     const recentKey = displayNameRecentKey(now);
@@ -72,6 +78,10 @@ export async function recordDisplayNameMisses(items: DisplayNameMissItem[], now 
   } catch (err) {
     console.error("[displayNameStats] recent failed:", err instanceof Error ? err.message : "unknown");
   }
+}
+
+/** 거절·실패 차단 행 — 같은 날 재호출을 막으므로 다음 요청이 바로 읽을 수 있게 응답 전에 쓴다. */
+export async function recordDisplayNameBlocks(items: DisplayNameMissItem[], now = new Date()): Promise<void> {
   for (const i of items) {
     if (i.reason === "notLive") continue;
     try {
