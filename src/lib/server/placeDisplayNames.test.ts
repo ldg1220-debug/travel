@@ -93,7 +93,7 @@ describe("resolveKoreanNames — 사유별 카운트", () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 529 });
     await resolveKoreanNames([{ placeId: PID_A, name: "Some Cafe" }]);
     expect(count("failed")).toBe(1);
-    expect(detailCount("http:529")).toBe(1);
+    expect(detailCount("http:529:unknown")).toBe(1);
   });
   it("live placeId 아님 → notLive(호출 없음)", async () => {
     await resolveKoreanNames([{ placeId: "local-1", name: "Some Cafe" }]);
@@ -194,8 +194,8 @@ describe("health — 오늘 건수 + 못 만든 이름", () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 529 });
     await resolveKoreanNames([{ placeId: PID_A, name: "Koren bbq bar MYEONDAN" }]);
     const h = await getDisplayNameHealth();
-    expect(h?.failedDetail).toEqual({ "http:529": 1 });
-    expect(h?.recentMisses).toEqual([{ name: "Koren bbq bar MYEONDAN", reason: "failed", detail: "http:529" }]);
+    expect(h?.failedDetail).toEqual({ "http:529:unknown": 1 });
+    expect(h?.recentMisses).toEqual([{ name: "Koren bbq bar MYEONDAN", reason: "failed", detail: "http:529:unknown" }]);
   });
   it("최대 10개만 남긴다", async () => {
     const items = Array.from({ length: 14 }, (_, i) => ({ placeId: `local-${i}`, name: `Place ${String.fromCharCode(65 + i)}` }));

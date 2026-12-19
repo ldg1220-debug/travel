@@ -4,6 +4,7 @@ import { landmarkKoreanName } from "@/lib/requiredLandmarkNames";
 import { isLiveGooglePlaceId } from "./courseBrief";
 import type { CourseBriefSpot } from "./courseBrief";
 import { after } from "next/server";
+import { isTimeoutError, readAnthropicError, recordLlmResult, type LlmCallResult } from "./llmStats";
 import { loadBlockedToday, recordDisplayNameBlocks, recordDisplayNameCounts, recordDisplayNameFailedDetail, recordDisplayNameRecent, type DisplayNameMissItem, type DisplayNameReason } from "./displayNameStats";
 
 /**
@@ -43,18 +44,15 @@ export interface TransliterateResult {
   failed: string[];
   /** failed 의 하위 사유: http:{status} · timeout · parse · network(그 밖의 네트워크 오류). failed 가 비면 없음. */
   failDetail?: string;
-}
-
-function isTimeoutError(err: unknown): boolean {
-  const name = err instanceof Error ? err.name : "";
-  return name === "TimeoutError" || name === "AbortError";
+  /** 이번 호출의 결과(health llm 칸 집계용). 호출을 안 했으면 없음. */
+  llmResult?: LlmCallResult;
 }
 
 export async function transliterate(items: NameItem[]): Promise<TransliterateResult> {
   const made = new Map<string, string>();
   if (!process.env.LLM_API_KEY || items.length === 0) return { made, rejected: [], failed: [] };
   const batch = items.slice(0, MAX_PER_CALL);
-  const failAll = (failDetail: string): TransliterateResult => ({ made, rejected: [], failed: batch.map((b) => b.placeId), failDetail });
+  const failAll = (failDetail: string, llmResult?: LlmCallResult): TransliterateResult => ({ made, rejected: [], failed: batch.map((b) => b.placeId), failDetail, llmResult: llmResult ?? { kind: failDetail === "timeout" ? "timeout" : "other" } });
   const prompt = `해외 장소 이름을 한국 여행자가 읽는 한글 표기로 바꾸세요. 한국에서 통용되는 이름이 있으면 그걸 쓰고(예: 五四广场 → 5·4광장, Hoang's Restaurant → 호앙스 레스토랑), 없으면 발음대로 적습니다. 상호·브랜드·카페·상점가 이름도 반드시 한글로 음차하세요(예: Bacha Coffee Taipei 101 → 바샤 커피 타이베이 101, Dream Beans Coffee Roastery → 드림 빈스 커피 로스터리). 영문을 그대로 돌려주면 안 됩니다. 설명·번역 덧붙임 없이 이름만, 원문 괄호 병기는 하지 마세요.
 반드시 아래 형식의 JSON만 출력하세요: {"names":[{"i":0,"ko":"…"}]}
 
@@ -68,8 +66,10 @@ ${batch.map((b, i) => `${i}: ${b.name}`).join("\n")}`;
       body: JSON.stringify({ model: MODEL, max_tokens: 2048, messages: [{ role: "user", content: prompt }] }),
     });
     if (!res.ok) {
-      console.error(`[placeDisplayNames] anthropic ${res.status}`);
-      return failAll(`http:${res.status}`);
+      // 오류 본문의 type·message 앞 120자만 읽는다(키·요청 본문은 읽지도 남기지도 않는다).
+      const info = await readAnthropicError(res);
+      console.error(`[placeDisplayNames] anthropic ${info.status} ${info.type}`);
+      return failAll(`http:${info.status}:${info.type}`, { kind: "http", ...info });
     }
     let parsed: { names?: { i?: unknown; ko?: unknown }[] };
     try {
@@ -91,7 +91,7 @@ ${batch.map((b, i) => `${i}: ${b.name}`).join("\n")}`;
       // 한글이 실제로 들어 있는 결과만 받는다(모델이 원문을 그대로 돌려주면 저장하지 않는다).
       if (item && ko.length > 0 && ko.length <= 80 && !needsKoreanName(ko)) made.set(item.placeId, ko);
     }
-    return { made, rejected: batch.filter((b) => !made.has(b.placeId)).map((b) => b.placeId), failed: [] };
+    return { made, rejected: batch.filter((b) => !made.has(b.placeId)).map((b) => b.placeId), failed: [], llmResult: { kind: "ok" } };
   } catch (err) {
     console.error("[placeDisplayNames] transliterate failed:", err);
     return failAll(isTimeoutError(err) ? "timeout" : "network");
@@ -116,11 +116,13 @@ export async function resolveKoreanNames(items: NameItem[]): Promise<Map<string,
   const counts: Partial<Record<DisplayNameReason, number>> = { reused: saved.size, notLive: notLive.size };
   const misses: DisplayNameMissItem[] = [...notLive.values()].map((it) => ({ placeId: it.placeId, name: it.name, reason: "notLive" as const }));
   let failedDetailCount: { detail?: string; n: number } = { n: 0 };
+  let llmResult: LlmCallResult | undefined;
   if (missing.length > 0) {
     const blocked = await loadBlockedToday(missing.map((m) => m.placeId));
     const callable = missing.filter((m) => !blocked.has(m.placeId));
     if (callable.length > 0) {
-      const { made, rejected, failed, failDetail } = await transliterate(callable);
+      const { made, rejected, failed, failDetail, llmResult: result } = await transliterate(callable);
+      llmResult = result;
       for (const [placeId, ko] of made) {
         saved.set(placeId, ko);
         await pool.query(`insert into place_display_names (place_id, name_ko) values ($1, $2) on conflict (place_id) do nothing`, [placeId, ko]).catch((err) => console.error("[placeDisplayNames] save failed:", err));
@@ -137,7 +139,7 @@ export async function resolveKoreanNames(items: NameItem[]): Promise<Map<string,
   await recordDisplayNameBlocks(misses);
   // 집계(건수·최근 목록)는 응답 뒤로 미룬다. 두 함수 모두 실패를 삼키므로 화면을 막지 않는다.
   const stats = async () => {
-    await Promise.all([recordDisplayNameCounts(counts), recordDisplayNameFailedDetail(failedDetailCount.detail, failedDetailCount.n), recordDisplayNameRecent(misses)]);
+    await Promise.all([recordDisplayNameCounts(counts), recordDisplayNameFailedDetail(failedDetailCount.detail, failedDetailCount.n), recordDisplayNameRecent(misses), llmResult ? recordLlmResult("displayNames", llmResult) : Promise.resolve()]);
   };
   try {
     after(stats);
