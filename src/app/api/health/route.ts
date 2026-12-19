@@ -9,6 +9,7 @@ import { getCourseBuildStatus, computeWarmBudgetFit, expiringBeforeNextWarmWarni
 import { getFlightsHealth } from "@/lib/server/flightPrices";
 import { featureEventWriteWarnings, getFeatureEventWrites } from "@/lib/server/featureEventWrites";
 import { getDisplayNameHealth } from "@/lib/server/displayNameStats";
+import { getLlmHealth, llmRejectWarnings } from "@/lib/server/llmStats";
 import { getAffiliateClickStats } from "@/lib/server/affiliateClickStats";
 import { BLOB_ADVANCED_MONTHLY_LIMIT, getBlobAdvancedOps, isBlobLimitError } from "@/lib/server/blobBudget";
 
@@ -47,7 +48,7 @@ async function checkDb(): Promise<{ status: "ok" | "error"; message?: string }> 
 }
 
 export async function GET() {
-  const [blob, db, maps, affiliateClicksBase, featureEventWrites, flights, displayNames, courseMapRenders, courseBuildBase] = await Promise.all([checkBlob(), checkDb(), getMapsUsage(), getAffiliateClickStats(), getFeatureEventWrites(), getFlightsHealth(), getDisplayNameHealth(), getCourseMapRenderHealth(), getCourseBuildStatus(
+  const [blob, db, maps, affiliateClicksBase, featureEventWrites, flights, displayNames, courseMapRenders, llm, courseBuildBase] = await Promise.all([checkBlob(), checkDb(), getMapsUsage(), getAffiliateClickStats(), getFeatureEventWrites(), getFlightsHealth(), getDisplayNameHealth(), getCourseMapRenderHealth(), getLlmHealth(), getCourseBuildStatus(
       COURSE_ALGO_VERSION,
       new Date(),
       undefined,
@@ -75,6 +76,8 @@ export async function GET() {
   if (zeroLandmarks) warnings.push(zeroLandmarks);
   // 작업지시서 2026-12-19 — 이벤트 저장 실패·기록 멈춤(ok 는 그대로).
   warnings.push(...featureEventWriteWarnings(featureEventWrites, courseBuild.visitsHumanToday));
+  // 작업지시서 2026-12-19 — 오늘 같은 400 거절이 2회 이상이면 한 줄 경고(ok 는 그대로).
+  warnings.push(...llmRejectWarnings(llm?.errors));
   // affiliateClicks 조회가 실패(null)해도 featureEventWrites 는 보이게 한다.
   const affiliateClicks = { ...(affiliateClicksBase ?? {}), featureEventWrites };
   return NextResponse.json(
@@ -93,7 +96,9 @@ export async function GET() {
       // 작업지시서 2026-12-01 — 항공권 최저가(참고) API 상태. 토큰 값은 싣지 않는다(tokenSet 만). 경고 조건에는 넣지 않는다.
       flights,
       // 작업지시서 2026-12-19 — 장소 한글 표기 사유별 오늘(KST) 건수(저장분 재사용·새로 저장·거절·실패·live 아님)와 마지막으로 못 만든 이름 최대 10개. ok 는 그대로.
-      displayNames,
+      displayNames: displayNames ? { ...displayNames, lastError: llm?.lastErrorBySource.displayNames ?? null } : displayNames,
+      // 작업지시서 2026-12-19 — LLM(Anthropic) 호출 결과: 오늘(KST) 위치별 ok / http:{status} / timeout 건수, 오류 종류별 건수, 마지막 오류 1건(type·message 앞 120자). 키·요청 본문 없음.
+      llm,
       // 작업지시서 2026-12-19 — 코스 지도 실제 렌더(Static Maps 호출) 수: 오늘(태평양 시간, maps.static.todayCount 와 같은 날짜)·7일·현재 배포의 첫 3시간.
       courseMapRenders,
       checkedAt: new Date().toISOString(),
