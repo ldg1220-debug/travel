@@ -19,6 +19,9 @@ vi.mock("@/lib/server/courseBrief", async (importOriginal) => {
   };
 });
 
+const recordMock = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("@/lib/server/courseMapRenderStats", () => ({ recordCourseMapRenderAfter: recordMock }));
+
 import { GET, parseWebpVariant } from "./route";
 
 const INPUT: CourseMapInput = {
@@ -177,5 +180,66 @@ describe("GET /api/content/course-map — Blob 없이 PNG 직접 응답", () => 
     const res = await GET(request("region=세부&days=7"));
     expect(res.status).toBe(502);
     expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+});
+
+describe("GET /api/content/course-map — 브라우저 캐시 · 렌더 계측 (2026-12-19)", () => {
+  const CDN = "s-maxage=2592000, stale-while-revalidate=86400";
+  beforeEach(() => {
+    loadInputMock.mockReset();
+    renderMock.mockReset();
+    recordMock.mockClear();
+    loadInputMock.mockResolvedValue(INPUT);
+    renderMock.mockResolvedValue(PNG);
+    sharpMock.fail = false;
+  });
+
+  it("v= 있는 webp 응답: max-age 1일 + CDN 규칙 유지 · ETag 그대로", async () => {
+    const res = await GET(request("region=세부&days=7&v=abc&fmt=webp&w=828&q=30"));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe(`public, max-age=86400, ${CDN}`);
+    expect(res.headers.get("etag")).toBe('"abcdef0123456789-webp828q30"');
+  });
+
+  it("v= 있는 PNG · 일자 지도도 max-age", async () => {
+    expect((await GET(request("region=세부&days=7&v=abc&day=2"))).headers.get("cache-control")).toBe(`public, max-age=86400, ${CDN}`);
+  });
+
+  it("v= 없는 주소는 예전 규칙 그대로(max-age 없음)", async () => {
+    expect((await GET(request("region=세부&days=7&fmt=webp&w=828&q=30"))).headers.get("cache-control")).toBe(`public, ${CDN}`);
+    expect((await GET(request("region=세부&days=7&v="))).headers.get("cache-control")).toBe(`public, ${CDN}`);
+  });
+
+  it("If-None-Match 일치: 304 · 렌더·계측 없음 · 같은 캐시 헤더", async () => {
+    const res = await GET(request("region=세부&days=7&v=abc&fmt=webp&w=828&q=30", { "if-none-match": '"abcdef0123456789-webp828q30"' }));
+    expect(res.status).toBe(304);
+    expect(res.headers.get("cache-control")).toBe(`public, max-age=86400, ${CDN}`);
+    expect(renderMock).not.toHaveBeenCalled();
+    expect(recordMock).not.toHaveBeenCalled();
+  });
+
+  it("실패 응답은 캐시 규칙 불변: 502 no-store · 307 s-maxage=300 · 404/400 에 max-age 없음", async () => {
+    renderMock.mockResolvedValue(null);
+    const bad = await GET(request("region=세부&days=7&v=abc&fmt=webp&w=828"));
+    expect(bad.status).toBe(502);
+    expect(bad.headers.get("cache-control")).toBe("no-store");
+    expect(recordMock).not.toHaveBeenCalled();
+
+    renderMock.mockResolvedValue(PNG);
+    sharpMock.fail = true;
+    const redirect = await GET(request("region=세부&days=7&v=abc&fmt=webp&w=828"));
+    expect(redirect.status).toBe(307);
+    expect(redirect.headers.get("cache-control")).toBe("public, s-maxage=300");
+
+    loadInputMock.mockResolvedValue(null);
+    getCourseBriefMock.mockResolvedValue({} as CourseBrief);
+    const notFound = await GET(request("region=세부&days=7&v=abc"));
+    expect(notFound.status).toBe(404);
+    expect(notFound.headers.get("cache-control") ?? "").not.toContain("max-age");
+  });
+
+  it("렌더 성공 1번마다 계측 1번(캐시 헤더와 무관)", async () => {
+    await GET(request("region=세부&days=7&v=abc"));
+    expect(recordMock).toHaveBeenCalledTimes(1);
   });
 });
