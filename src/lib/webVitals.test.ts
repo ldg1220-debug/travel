@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { computeTtfbParts, summarizeTtfbParts, p50, p75, shouldSendWebVital, sanitizeWebVitalProps, summarizeWebVital, summarizeWebVitals } from "./webVitals";
+import { classifyLcpElement, computeLcpParts, computeTtfbParts, summarizeTtfbParts, p50, p75, shouldSendWebVital, sanitizeWebVitalProps, summarizeWebVital, summarizeWebVitals } from "./webVitals";
 
 describe("p75", () => {
   it("nearest-rank 75번째 백분위수", () => {
@@ -23,7 +23,7 @@ describe("표본 5개 미만 처리", () => {
       { metric: "FID", value: 9 },
     ]);
     expect(b.CLS).toEqual({ samples: 5, p75: 0.04, p50: 0.03 });
-    expect(b.LCP).toEqual({ samples: 1 });
+    expect(b.LCP).toMatchObject({ samples: 1 });
     expect(b.INP).toEqual({ samples: 0 });
   });
 });
@@ -93,7 +93,7 @@ describe("hiddenAtLoad·p50·숨김 표본 제외", () => {
       ...[1, 2, 3, 4, 5].map((v) => ({ metric: "LCP", value: v * 1000 })),
     ]);
     expect(b.pageLoads).toEqual({ direct: 2, soft: 0, hiddenAtLoad: 1 });
-    expect(b.LCP).toEqual({ samples: 5, p75: 4000, p50: 3000 });
+    expect(b.LCP).toMatchObject({ samples: 5, p75: 4000, p50: 3000 });
   });
 });
 
@@ -173,5 +173,46 @@ describe("TTFB 구간(작업지시서 2026-12-19 ttfb-breakdown)", () => {
     expect(b.TTFBParts.connect).toEqual({ samples: 5, p75: 40, p50: 30 });
     expect(b.TTFBParts.server).toEqual({ samples: 5, p75: 400, p50: 300 });
     expect(summarizeTtfbParts([old, rows[2]]).server).toEqual({ samples: 1 });
+  });
+});
+
+describe("LCP 구간·종류(작업지시서 2026-12-20 lcp-breakdown)", () => {
+  it("이미지 + resource timing: 4구간", () => {
+    expect(computeLcpParts({ lcpTime: 5000, ttfb: 900.4, res: { startTime: 1500, responseEnd: 4200.6 }, isImage: true })).toEqual({ ttfbMs: 900, loadDelayMs: 600, loadMs: 2701, renderDelayMs: 799 });
+  });
+  it("텍스트면 render 만(load 두 칸 없음)", () => {
+    expect(computeLcpParts({ lcpTime: 1800, ttfb: 800, isImage: false })).toEqual({ ttfbMs: 800, renderDelayMs: 1000 });
+  });
+  it("resource timing 없으면 load 두 칸 제외", () => {
+    expect(computeLcpParts({ lcpTime: 3000, ttfb: 800, res: null, isImage: true })).toEqual({ ttfbMs: 800, renderDelayMs: 2200 });
+  });
+  it("음수·범위 초과 칸은 뺀다", () => {
+    expect(computeLcpParts({ lcpTime: 100, ttfb: 800, res: { startTime: 900, responseEnd: 1000 }, isImage: true })).toEqual({ ttfbMs: 800, loadDelayMs: 100, loadMs: 100 });
+  });
+  it("종류 판정", () => {
+    expect(classifyLcpElement({ tagName: "IMG", dataLcp: "map" })).toBe("map");
+    expect(classifyLcpElement({ tagName: "IMG", dataLcp: "cover" })).toBe("cover");
+    expect(classifyLcpElement({ tagName: "IMG", url: "https://x/api/content/course-map?a=1" })).toBe("map");
+    expect(classifyLcpElement({ tagName: "IMG", url: "https://x/a.jpg" })).toBe("img");
+    expect(classifyLcpElement({ tagName: "H1" })).toBe("text");
+    expect(classifyLcpElement(null)).toBe("other");
+  });
+  it("서버 정제: LCP 만 종류·구간 통과, 범위 밖은 버림", () => {
+    expect(sanitizeWebVitalProps({ metric: "LCP", value: 4000, lcpKind: "map", ttfbMs: 900, loadMs: 120000, renderDelayMs: 120001, loadDelayMs: -1 })).toEqual({ metric: "LCP", value: 4000, lcpKind: "map", ttfbMs: 900, loadMs: 120000 });
+    expect(sanitizeWebVitalProps({ metric: "LCP", value: 4000, lcpKind: "https://evil" })).toEqual({ metric: "LCP", value: 4000 });
+    expect(sanitizeWebVitalProps({ metric: "FCP", value: 4000, lcpKind: "map" })).toEqual({ metric: "FCP", value: 4000 });
+  });
+  it("health: 표본 5 미만이면 표본 수만, 이상이면 p50·p75", () => {
+    const mk = (i: number) => ({ metric: "LCP", value: i * 1000, lcpKind: "map", ttfbMs: 900, loadMs: i * 100, renderDelayMs: i * 10 });
+    const few = summarizeWebVitals([1, 2, 3].map(mk)).LCP;
+    expect(few.samples).toBe(3);
+    expect(few.byKind.map).toEqual({ samples: 3 });
+    expect(few.parts.load).toEqual({ samples: 3 });
+    const many = summarizeWebVitals([1, 2, 3, 4, 5].map(mk)).LCP;
+    expect(many).toMatchObject({ samples: 5, p75: 4000, p50: 3000 });
+    expect(many.byKind.map).toEqual({ samples: 5, p75: 4000 });
+    expect(many.byKind.text).toEqual({ samples: 0 });
+    expect(many.parts.load).toEqual({ samples: 5, p75: 400, p50: 300 });
+    expect(many.parts.loadDelay).toEqual({ samples: 0 });
   });
 });

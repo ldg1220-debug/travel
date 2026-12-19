@@ -445,6 +445,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
           height={630}
           sizes="(max-width: 672px) 100vw, 672px"
           fetchPriority="high"
+          data-lcp="map"
           decoding="async"
           className="mt-4 h-auto w-full rounded-2xl border border-slate-200 dark:border-slate-700"
         />
