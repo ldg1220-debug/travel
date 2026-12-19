@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { get } from "@vercel/blob";
 import { pool } from "@/lib/server/db";
+import { getCourseMapRenderHealth } from "@/lib/server/courseMapRenderStats";
 import { getMapsUsage, PACED_SKUS } from "@/lib/server/mapsBudget";
 import { briefCacheKey, COURSE_ALGO_VERSION, resolveScope } from "@/lib/server/courseBrief";
 import { INDEXED_COURSES } from "@/lib/indexedCourses";
@@ -46,7 +47,7 @@ async function checkDb(): Promise<{ status: "ok" | "error"; message?: string }> 
 }
 
 export async function GET() {
-  const [blob, db, maps, affiliateClicksBase, featureEventWrites, flights, displayNames, courseBuildBase] = await Promise.all([checkBlob(), checkDb(), getMapsUsage(), getAffiliateClickStats(), getFeatureEventWrites(), getFlightsHealth(), getDisplayNameHealth(), getCourseBuildStatus(
+  const [blob, db, maps, affiliateClicksBase, featureEventWrites, flights, displayNames, courseMapRenders, courseBuildBase] = await Promise.all([checkBlob(), checkDb(), getMapsUsage(), getAffiliateClickStats(), getFeatureEventWrites(), getFlightsHealth(), getDisplayNameHealth(), getCourseMapRenderHealth(), getCourseBuildStatus(
       COURSE_ALGO_VERSION,
       new Date(),
       undefined,
@@ -93,6 +94,8 @@ export async function GET() {
       flights,
       // 작업지시서 2026-12-19 — 장소 한글 표기 사유별 오늘(KST) 건수(저장분 재사용·새로 저장·거절·실패·live 아님)와 마지막으로 못 만든 이름 최대 10개. ok 는 그대로.
       displayNames,
+      // 작업지시서 2026-12-19 — 코스 지도 실제 렌더(Static Maps 호출) 수: 오늘(태평양 시간, maps.static.todayCount 와 같은 날짜)·7일·현재 배포의 첫 3시간.
+      courseMapRenders,
       checkedAt: new Date().toISOString(),
     },
     { status: ok ? 200 : 503, headers: { "cache-control": "no-store", "x-robots-tag": "noindex" } },

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
 import { classifyVisit } from "@/lib/botUserAgent";
 import { getCourseBrief, loadCourseMapInput, parseDays, renderCourseMapPng, TransientApiFailureError, UnsupportedRegionError } from "@/lib/server/courseBrief";
+import { recordCourseMapRenderAfter } from "@/lib/server/courseMapRenderStats";
 import { resolveRegionAlias, styleForRegion } from "@/lib/discoverData";
 
 /**
@@ -23,6 +24,8 @@ export const MAP_WEBP_WIDTHS = [640, 828, 1080] as const;
 /** 작업지시서 2026-12-03 "코스 지도 WebP 크기" — 큰 폭은 품질을 낮춰 ≤ 60KB. q 없는 주소는 예전과 같은 품질 60(이미 CDN 에 캐시된 640·1080 응답 유지). */
 export const MAP_WEBP_QUALITIES = [30, 35, 40, 45, 50, 60] as const;
 export const MAP_WEBP_DEFAULT_QUALITY = 60;
+/** v= 가 있는 지도 응답의 브라우저 캐시(1일). */
+export const MAP_BROWSER_MAX_AGE_SECONDS = 86400;
 
 /** fmt=webp 이고 w(·q)가 허용 목록이면 그 폭·품질, 아니면 null(기존 PNG). q 가 있는데 허용 밖이어도 null. */
 export function parseWebpVariant(fmt: string | null, w: string | null, q: string | null = null): { width: (typeof MAP_WEBP_WIDTHS)[number]; quality: number; explicitQuality: boolean } | null {
@@ -112,7 +115,11 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
   const variant = parseWebpVariant(request.nextUrl.searchParams.get("fmt"), request.nextUrl.searchParams.get("w"), request.nextUrl.searchParams.get("q"));
   const webpWidth = variant?.width ?? null;
   const etag = `"${input.hash}${day != null ? `-d${day}` : ""}${variant ? `-webp${variant.width}${variant.explicitQuality ? `q${variant.quality}` : ""}` : ""}"`;
-  const cacheHeaders = { "cache-control": "public, s-maxage=2592000, stale-while-revalidate=86400", etag };
+  // 작업지시서 2026-12-19 "course-map-cache-after-deploy" §1-2 — 주소에 내용 해시 v 가 있으면 같은 주소 = 같은 그림이라 브라우저도 1일 붙잡는다(max-age).
+  // Vercel 은 s-maxage 를 CDN 용으로 떼고 브라우저엔 max-age 없는 public 만 내려 다시 방문마다 재요청했다. v 없는 주소는 예전 규칙 그대로.
+  const hasVersion = (request.nextUrl.searchParams.get("v") ?? "").trim() !== "";
+  const cacheControl = `public, ${hasVersion ? `max-age=${MAP_BROWSER_MAX_AGE_SECONDS}, ` : ""}s-maxage=2592000, stale-while-revalidate=86400`;
+  const cacheHeaders = { "cache-control": cacheControl, etag };
   if (request.headers.get("if-none-match") === etag) return new NextResponse(null, { status: 304, headers: cacheHeaders });
 
   // WebP 변형이면 렌더(Static Maps 유료 호출) 전에 sharp 부터 불러온다 — 못 불러오면 렌더 없이 곧장 PNG 주소로 307.
@@ -131,6 +138,8 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
     console.error(`[courseBrief] course-map render failed region=${region} days=${days} day=${day ?? "all"}`);
     return NextResponse.json({ error: "map_render_failed" }, { status: 502, headers: { "cache-control": "no-store" } });
   }
+  // Static Maps 호출 1회가 성공했다 — 오늘·7일·배포별 렌더 수를 응답 뒤에 센다(health.courseMapRenders).
+  await recordCourseMapRenderAfter();
   if (variant && sharpFn) {
     try {
       const webp = await sharpFn(png).resize({ width: variant.width, withoutEnlargement: true }).webp({ quality: variant.quality, effort: 6, smartSubsample: true }).toBuffer();
