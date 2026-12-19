@@ -46,7 +46,7 @@ const INSTANT_ACCOUNT: InstagramAccountConfig = {
   topic: "레시피·재료",
   followButtonLabel: "팔로우 완료! 링크 받기",
   affiliate: true,
-  affiliateDisclosure: "링크에는 쿠팡 파트너스 등 제휴 수수료가 포함될 수 있어요.",
+  affiliateDisclosure: "이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.",
 };
 
 const FOLLOW_GATE_ACCOUNT: InstagramAccountConfig = {
@@ -360,6 +360,9 @@ describe("2단계 팔로우 유도 DM — 댓글 트리거 → 버튼 클릭 →
     expect(text).toContain("https://k-secret-sauce.pages.dev/");
     expect(text).toContain("자동");
     expect(text).toContain("쿠팡 파트너스"); // 대가성 안내
+    expect(text).toContain("이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.");
+    expect(text).not.toContain("포함될 수 있어요");
+    expect(text.indexOf("제공받습니다")).toBeLessThan(text.indexOf("https://k-secret-sauce.pages.dev/")); // 링크보다 먼저
     expect(text).toContain("그만");
   });
 

@@ -8,6 +8,7 @@ import {
   buildPostbackEventKey,
   buildStopConfirmation,
   collectTasks,
+  DEFAULT_AFFILIATE_DISCLOSURE,
   detectKeyword,
   findAccountForIgUser,
   hashRecipient,
@@ -352,15 +353,29 @@ describe("1단계 팔로우 안내 문구", () => {
 });
 
 describe("대가성 안내(제휴 링크)", () => {
-  it("제휴 링크면 기본 안내 문구가 붙고, 아니면 붙지 않는다", () => {
+  it("기본 문구는 쿠팡 파트너스 권장 문장 그대로다", () => {
+    // 공정위 추천·보증 심사지침 — "받을 수 있다" 같은 조건부 표현을 쓰지 않는다.
+    expect(DEFAULT_AFFILIATE_DISCLOSURE).toBe(
+      "이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.",
+    );
+  });
+  it("제휴 링크면 기본 안내 문구가 링크보다 먼저 붙고, 아니면 붙지 않는다", () => {
     const affiliateText = buildLinkMessage("https://k-secret-sauce.pages.dev/", { affiliate: true });
     expect(affiliateText).toContain("쿠팡 파트너스");
-    expect(affiliateText).toContain("수수료");
+    expect(affiliateText).toContain("일정액의 수수료를 제공받습니다");
+    expect(affiliateText).not.toContain("포함될 수 있어요");
+    // 공정위 심사지침 — 대가성 안내는 링크보다 앞(첫 부분)에 와야 한다.
+    expect(affiliateText.indexOf(DEFAULT_AFFILIATE_DISCLOSURE)).toBeLessThan(
+      affiliateText.indexOf("https://k-secret-sauce.pages.dev/"),
+    );
     const customText = buildLinkMessage("https://k-secret-sauce.pages.dev/", {
       affiliate: true,
       affiliateDisclosure: "이 링크는 제휴 링크예요.",
     });
     expect(customText).toContain("이 링크는 제휴 링크예요.");
+    expect(customText.indexOf("이 링크는 제휴 링크예요.")).toBeLessThan(
+      customText.indexOf("https://k-secret-sauce.pages.dev/"),
+    );
     const plainText = buildLinkMessage("https://www.tradule.co.kr/", { affiliate: false });
     expect(plainText).not.toContain("수수료");
     expect(plainText).toContain("그만");
@@ -379,7 +394,7 @@ describe("계정별 설정(INSTAGRAM_ACCOUNTS_JSON)", () => {
       replyMode: "follow_gate",
       topic: "레시피·재료",
       affiliate: true,
-      affiliateDisclosure: "쿠팡 파트너스 제휴 수수료가 포함될 수 있어요.",
+      affiliateDisclosure: "이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.",
       keywordLinks: {
         레시피: { url: "https://k-secret-sauce.pages.dev/ep3", affiliate: true },
         정보: "https://k-secret-sauce.pages.dev/info",
@@ -473,6 +488,8 @@ describe("계정별 설정(INSTAGRAM_ACCOUNTS_JSON)", () => {
     expect(account.replyMode).toBe("instant");
     expect(account.keywords).toEqual(["레시피", "링크"]);
     expect(account.linkHubUrl).toBe("https://k-secret-sauce.pages.dev/");
+    expect(account.affiliate).toBe(true);
+    expect(account.affiliateDisclosure).toBe(DEFAULT_AFFILIATE_DISCLOSURE);
     expect(resolveAccountLink(account, "레시피")).toEqual({ url: "https://k-secret-sauce.pages.dev/", affiliate: true });
   });
 

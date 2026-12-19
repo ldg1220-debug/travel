@@ -35,8 +35,14 @@ export const SEND_WINDOW_END_HOUR_KST = 21;
 export const DEFAULT_FOLLOW_BUTTON_LABEL = "팔로우 완료! 링크 받기";
 export const DEFAULT_FOLLOW_TOPIC = "레시피·재료";
 export const FOLLOW_GATE_PAYLOAD_PREFIX = "ig_follow_v1:";
-/** 대가성 안내 기본 문구 — 제휴(affiliate) 링크일 때만 붙인다. */
-export const DEFAULT_AFFILIATE_DISCLOSURE = "링크에는 쿠팡 파트너스 등 제휴 수수료가 포함될 수 있어요.";
+/**
+ * 대가성 안내 기본 문구 — 제휴(affiliate) 링크일 때만 붙인다.
+ * 쿠팡 파트너스 권장 문구(공정위 추천·보증 등에 관한 표시·광고 심사지침)를 그대로 쓴다.
+ * "포함될 수 있어요" 같은 조건부·불확정 표현은 명확한 표시로 보지 않으므로 쓰지 않는다
+ * (2026-12-19 Cowork 검토 반영 — 문구는 쿠팡 파트너스 안내 페이지 기준 확인).
+ */
+export const DEFAULT_AFFILIATE_DISCLOSURE =
+  "이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.";
 
 /** 링크를 즉시 보낼지(instant), 2단계 팔로우 버튼을 거칠지(follow_gate). */
 export type ReplyMode = "instant" | "follow_gate";
@@ -471,13 +477,15 @@ export type LinkMessageOptions = {
   affiliateDisclosure?: string;
 };
 
-/** 최종 링크 DM 본문 — 첫 줄 자동 안내 고지, 링크, (제휴 시) 대가성 안내, 끝에 수신거부 안내. */
+/** 최종 링크 DM 본문 — 첫 줄 자동 안내 고지, (제휴 시) 대가성 안내, 링크, 끝에 수신거부 안내. */
 export function buildLinkMessage(linkHubUrl: string, options: LinkMessageOptions = {}): string {
-  const lines = ["자동 안내로 답장드려요. 요청하신 링크예요.", linkHubUrl, ""];
+  const lines = ["자동 안내로 답장드려요. 요청하신 링크예요."];
   if (options.affiliate) {
+    // 공정위 심사지침은 대가성 안내를 "제목 또는 첫 부분"에 표시하라고 한다 —
+    // 링크 뒤(맨 아래)에 묻는 표시는 인정되지 않으므로 링크보다 먼저 보낸다.
     lines.push(trimmed(options.affiliateDisclosure) ?? DEFAULT_AFFILIATE_DISCLOSURE);
   }
-  lines.push('그만 받으시려면 "그만"이라고 답장해 주세요.');
+  lines.push(linkHubUrl, "", '그만 받으시려면 "그만"이라고 답장해 주세요.');
   return lines.join("\n");
 }
 
