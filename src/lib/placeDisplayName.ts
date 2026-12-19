@@ -171,6 +171,11 @@ export function needsKoreanName(name: string): boolean {
  */
 const KNOWN_KOREAN_NAMES: Record<string, string> = {
   "hakata natural onsen yaoji no yu": "하카타 천연온천 야오지노유", // 博多天然温泉 やおじの湯
+  // 작업지시서 2026-12-19 — 색인 코스 페이지에 영문 그대로 나오던 4곳(한글 표기가 저장되지 않았음).
+  "tanukikoji shopping street": "타누키코지 상점가", // 狸小路商店街 (삿포로)
+  "white dragon cafe & bistro (all day breakfast)": "화이트 드래곤 카페 & 비스트로", // 방콕
+  "dream beans coffee roastery": "드림 빈스 커피 로스터리", // 하노이
+  "bacha coffee taipei 101": "바샤 커피 타이베이 101", // 타이베이 (Bacha Coffee → 바샤 커피)
 };
 export function knownKoreanName(name: string, nativeName?: string): string | undefined {
   if (!needsKoreanName(name)) return undefined;

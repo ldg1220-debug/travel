@@ -3,13 +3,14 @@ import { formatKoreanDisplay, knownKoreanName, needsKoreanName, stripNameTail } 
 import { landmarkKoreanName } from "@/lib/requiredLandmarkNames";
 import { isLiveGooglePlaceId } from "./courseBrief";
 import type { CourseBriefSpot } from "./courseBrief";
+import { loadBlockedToday, recordDisplayNameCounts, recordDisplayNameMisses, type DisplayNameMissItem, type DisplayNameReason } from "./displayNameStats";
 
 /**
  * 장소 표시 이름 — 작업지시서 2026-11-22 "첫 화면 장소 이름" ①②.
  * 코스 캐시(최종 브리프)는 건드리지 않고(COURSE_ALGO_VERSION 불변) 화면에 내보내기 직전에 이름만 바꾼다.
  *  ② " - " 뒤 설명 꼬리를 자른다(원문은 originalName).
  *  ① 한글이 없는 이름은 place_id 기준 한글 표기를 한 번만 만들어 place_display_names 에 저장·재사용하고 "한글 (원문)" 으로 병기한다.
- * 한글 표기 생성은 LLM_API_KEY 가 있을 때만, 한 번에 한 묶음만 호출한다. 실패하면 저장하지 않고 원문을 그대로 쓴다(다음 요청이 재시도).
+ * 한글 표기 생성은 LLM_API_KEY 가 있을 때만, 한 번에 한 묶음만 호출한다. 실패하면 저장하지 않고 원문을 그대로 쓴다(같은 날 안에는 재호출 없음).
  */
 
 const MODEL = "claude-haiku-4-5-20251001";
@@ -33,11 +34,20 @@ async function loadSaved(placeIds: string[]): Promise<Map<string, string>> {
   return out;
 }
 
-async function transliterate(items: NameItem[]): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
-  if (!process.env.LLM_API_KEY || items.length === 0) return out;
+export interface TransliterateResult {
+  made: Map<string, string>;
+  /** 모델이 답했지만 한글 없는 값을 돌려줬거나(원문 그대로 등) 항목을 빠뜨린 placeId. */
+  rejected: string[];
+  /** 호출 실패(HTTP 오류·시간초과·응답 해석 실패)로 결과를 못 받은 placeId. */
+  failed: string[];
+}
+
+export async function transliterate(items: NameItem[]): Promise<TransliterateResult> {
+  const made = new Map<string, string>();
+  if (!process.env.LLM_API_KEY || items.length === 0) return { made, rejected: [], failed: [] };
   const batch = items.slice(0, MAX_PER_CALL);
-  const prompt = `해외 장소 이름을 한국 여행자가 읽는 한글 표기로 바꾸세요. 한국에서 통용되는 이름이 있으면 그걸 쓰고(예: 五四广场 → 5·4광장, Hoang's Restaurant → 호앙스 레스토랑), 없으면 발음대로 적습니다. 설명·번역 덧붙임 없이 이름만, 원문 괄호 병기는 하지 마세요.
+  const failAll = (): TransliterateResult => ({ made, rejected: [], failed: batch.map((b) => b.placeId) });
+  const prompt = `해외 장소 이름을 한국 여행자가 읽는 한글 표기로 바꾸세요. 한국에서 통용되는 이름이 있으면 그걸 쓰고(예: 五四广场 → 5·4광장, Hoang's Restaurant → 호앙스 레스토랑), 없으면 발음대로 적습니다. 상호·브랜드·카페·상점가 이름도 반드시 한글로 음차하세요(예: Bacha Coffee Taipei 101 → 바샤 커피 타이베이 101, Dream Beans Coffee Roastery → 드림 빈스 커피 로스터리). 영문을 그대로 돌려주면 안 됩니다. 설명·번역 덧붙임 없이 이름만, 원문 괄호 병기는 하지 마세요.
 반드시 아래 형식의 JSON만 출력하세요: {"names":[{"i":0,"ko":"…"}]}
 
 ${batch.map((b, i) => `${i}: ${b.name}`).join("\n")}`;
@@ -51,40 +61,63 @@ ${batch.map((b, i) => `${i}: ${b.name}`).join("\n")}`;
     });
     if (!res.ok) {
       console.error(`[placeDisplayNames] anthropic ${res.status}`);
-      return out;
+      return failAll();
     }
     const data = (await res.json()) as { content?: { text?: string }[] };
     const text = data?.content?.[0]?.text ?? "";
     const start = text.indexOf("{");
     const end = text.lastIndexOf("}");
-    if (start < 0 || end < start) return out;
+    if (start < 0 || end < start) return failAll();
     const parsed = JSON.parse(text.slice(start, end + 1)) as { names?: { i?: unknown; ko?: unknown }[] };
     for (const n of parsed.names ?? []) {
       if (typeof n.i !== "number" || typeof n.ko !== "string") continue;
       const item = batch[n.i];
       const ko = n.ko.trim();
       // 한글이 실제로 들어 있는 결과만 받는다(모델이 원문을 그대로 돌려주면 저장하지 않는다).
-      if (item && ko.length > 0 && ko.length <= 80 && !needsKoreanName(ko)) out.set(item.placeId, ko);
+      if (item && ko.length > 0 && ko.length <= 80 && !needsKoreanName(ko)) made.set(item.placeId, ko);
     }
+    return { made, rejected: batch.filter((b) => !made.has(b.placeId)).map((b) => b.placeId), failed: [] };
   } catch (err) {
     console.error("[placeDisplayNames] transliterate failed:", err);
+    return failAll();
   }
-  return out;
 }
 
-/** place_id → 한글 표기. 저장분은 재사용하고, 없는 것만 한 번에 만들어 저장한다. */
+/**
+ * place_id → 한글 표기. 저장분은 재사용하고, 없는 것만 한 번에 만들어 저장한다.
+ * 확인 표기 사전(knownKoreanName)에 있는 이름은 호출하지 않는다(displaySpot 이 사전 값을 쓴다).
+ * 오늘(KST) 이미 거절·실패한 placeId 는 다시 부르지 않는다(원문 그대로). 사유별 건수·못 만든 이름은 /api/health 용으로 센다.
+ */
 export async function resolveKoreanNames(items: NameItem[]): Promise<Map<string, string>> {
   const unique = new Map<string, NameItem>();
-  for (const it of items) if (isLiveGooglePlaceId(it.placeId) && needsKoreanName(it.name)) unique.set(it.placeId, it);
+  const notLive = new Map<string, NameItem>();
+  for (const it of items) {
+    if (!needsKoreanName(it.name) || knownKoreanName(it.name)) continue;
+    if (isLiveGooglePlaceId(it.placeId)) unique.set(it.placeId, it);
+    else notLive.set(`${it.placeId}|${it.name}`, it);
+  }
   const saved = await loadSaved([...unique.keys()]);
   const missing = [...unique.values()].filter((it) => !saved.has(it.placeId));
+  const counts: Partial<Record<DisplayNameReason, number>> = { reused: saved.size, notLive: notLive.size };
+  const misses: DisplayNameMissItem[] = [...notLive.values()].map((it) => ({ placeId: it.placeId, name: it.name, reason: "notLive" as const }));
   if (missing.length > 0) {
-    const made = await transliterate(missing);
-    for (const [placeId, ko] of made) {
-      saved.set(placeId, ko);
-      await pool.query(`insert into place_display_names (place_id, name_ko) values ($1, $2) on conflict (place_id) do nothing`, [placeId, ko]).catch((err) => console.error("[placeDisplayNames] save failed:", err));
+    const blocked = await loadBlockedToday(missing.map((m) => m.placeId));
+    const callable = missing.filter((m) => !blocked.has(m.placeId));
+    if (callable.length > 0) {
+      const { made, rejected, failed } = await transliterate(callable);
+      for (const [placeId, ko] of made) {
+        saved.set(placeId, ko);
+        await pool.query(`insert into place_display_names (place_id, name_ko) values ($1, $2) on conflict (place_id) do nothing`, [placeId, ko]).catch((err) => console.error("[placeDisplayNames] save failed:", err));
+      }
+      const nameOf = (id: string) => unique.get(id)?.name ?? "";
+      counts.saved = made.size;
+      counts.rejected = rejected.length;
+      counts.failed = failed.length;
+      misses.push(...rejected.map((id) => ({ placeId: id, name: nameOf(id), reason: "rejected" as const })), ...failed.map((id) => ({ placeId: id, name: nameOf(id), reason: "failed" as const })));
     }
   }
+  await recordDisplayNameCounts(counts);
+  await recordDisplayNameMisses(misses);
   return saved;
 }
 
@@ -92,7 +125,8 @@ export async function resolveKoreanNames(items: NameItem[]): Promise<Map<string,
 export function displaySpot<S extends Pick<CourseBriefSpot, "name" | "originalName">>(spot: S, ko: string | undefined, region?: string): S {
   const stripped = stripNameTail(spot.name);
   // 사전 대표 명소가 한글 없는 이름의 장소("Man Mo Temple")로 잡혔으면 사전 한글 이름을 쓴다(placeId·좌표는 그대로, 2026-12-05).
-  const formatted = formatKoreanDisplay(ko, stripped);
+  // 저장분·원어명이 없으면 확인 표기 사전(공식·통용 이름이 분명한 곳만)으로.
+  const formatted = formatKoreanDisplay(ko ?? knownKoreanName(stripped), stripped);
   const name = landmarkKoreanName(region, formatted) ?? formatted;
   if (name === spot.name) return spot;
   return { ...spot, name, originalName: spot.originalName ?? spot.name };

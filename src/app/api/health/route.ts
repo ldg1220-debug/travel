@@ -7,6 +7,7 @@ import { INDEXED_COURSES } from "@/lib/indexedCourses";
 import { getCourseBuildStatus, computeWarmBudgetFit, expiringBeforeNextWarmWarning, indexedMissingWarning, warmBudgetWarning, zeroLandmarkWarning } from "@/lib/server/courseBuildStatus";
 import { getFlightsHealth } from "@/lib/server/flightPrices";
 import { featureEventWriteWarnings, getFeatureEventWrites } from "@/lib/server/featureEventWrites";
+import { getDisplayNameHealth } from "@/lib/server/displayNameStats";
 import { getAffiliateClickStats } from "@/lib/server/affiliateClickStats";
 import { BLOB_ADVANCED_MONTHLY_LIMIT, getBlobAdvancedOps, isBlobLimitError } from "@/lib/server/blobBudget";
 
@@ -45,7 +46,7 @@ async function checkDb(): Promise<{ status: "ok" | "error"; message?: string }> 
 }
 
 export async function GET() {
-  const [blob, db, maps, affiliateClicksBase, featureEventWrites, flights, courseBuildBase] = await Promise.all([checkBlob(), checkDb(), getMapsUsage(), getAffiliateClickStats(), getFeatureEventWrites(), getFlightsHealth(), getCourseBuildStatus(
+  const [blob, db, maps, affiliateClicksBase, featureEventWrites, flights, displayNames, courseBuildBase] = await Promise.all([checkBlob(), checkDb(), getMapsUsage(), getAffiliateClickStats(), getFeatureEventWrites(), getFlightsHealth(), getDisplayNameHealth(), getCourseBuildStatus(
       COURSE_ALGO_VERSION,
       new Date(),
       undefined,
@@ -90,6 +91,8 @@ export async function GET() {
       affiliateClicks,
       // 작업지시서 2026-12-01 — 항공권 최저가(참고) API 상태. 토큰 값은 싣지 않는다(tokenSet 만). 경고 조건에는 넣지 않는다.
       flights,
+      // 작업지시서 2026-12-19 — 장소 한글 표기 사유별 오늘(KST) 건수(저장분 재사용·새로 저장·거절·실패·live 아님)와 마지막으로 못 만든 이름 최대 10개. ok 는 그대로.
+      displayNames,
       checkedAt: new Date().toISOString(),
     },
     { status: ok ? 200 : 503, headers: { "cache-control": "no-store", "x-robots-tag": "noindex" } },
