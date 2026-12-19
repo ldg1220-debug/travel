@@ -74,6 +74,40 @@ export async function recordUserAgent(userAgent: string | null | undefined, now 
   }
 }
 
+/** 작업지시서 2026-12-20 "human-visit-ua" — 오늘 human 으로 센 요청만의 User-Agent(앞 120자) 카운터 키. */
+export function humanUserAgentKey(userAgent: string | null | undefined, now = new Date()): string {
+  return `course-ua-human:${ptDateString(now)}:${(userAgent ?? "(none)").trim().slice(0, UA_PREFIX_LEN) || "(none)"}`;
+}
+
+export async function recordHumanUserAgent(userAgent: string | null | undefined, now = new Date()): Promise<void> {
+  try {
+    await pool.query(
+      `insert into place_candidate_cache (cache_key, payload) values ($1, jsonb_build_object('count', 1))
+       on conflict (cache_key) do update
+         set payload = jsonb_build_object('count', coalesce((place_candidate_cache.payload->>'count')::int, 0) + 1), created_at = now()`,
+      [humanUserAgentKey(userAgent, now)],
+    );
+  } catch (err) {
+    console.error("[courseBuildStatus] human ua counter failed:", err);
+  }
+}
+
+export interface HumanJsConfirmed { humanVisits: number | null; pageLoads: number | null; ratio: number | null }
+/** 사람 방문 대비 브라우저 페이지 로드(web vitals direct+soft) 비율 — humanVisits 0·null 이면 ratio null, 소수 둘째 자리. */
+export function humanJsConfirmed(humanVisits: number | null, pageLoads: { direct: number; soft: number } | null | undefined): HumanJsConfirmed {
+  const loads = pageLoads ? pageLoads.direct + pageLoads.soft : null;
+  const ratio = humanVisits != null && humanVisits > 0 && loads != null ? Math.round((loads / humanVisits) * 100) / 100 : null;
+  return { humanVisits, pageLoads: loads, ratio };
+}
+
+export const HUMAN_JS_WARN_MIN_VISITS = 30;
+export const HUMAN_JS_WARN_RATIO = 0.1;
+/** humanVisits ≥ 30 이고 ratio < 0.1 이면 1줄(수집기 의심), 아니면 null. */
+export function humanJsConfirmedWarning(c: HumanJsConfirmed | null | undefined): string | null {
+  if (!c || c.humanVisits == null || c.ratio == null) return null;
+  return c.humanVisits >= HUMAN_JS_WARN_MIN_VISITS && c.ratio < HUMAN_JS_WARN_RATIO ? "사람 방문 중 브라우저 확인 비율 낮음(수집기 의심)" : null;
+}
+
 export function coursePageVisitKey(path: string, now = new Date()): string {
   return `course-page:${ptDateString(now)}:${path.trim().slice(0, 80)}`;
 }
@@ -148,7 +182,7 @@ export async function recordBlogLandingCourse(path: string, now = new Date()): P
 /** 이틀 넘은 User-Agent·코스 페이지 방문 카운터를 지운다(워밍 크론이 부른다). */
 export async function purgeOldUserAgents(): Promise<void> {
   try {
-    await pool.query(`delete from place_candidate_cache where (cache_key like 'course-ua:%' or cache_key like 'course-human-entry:%' or cache_key like 'course-page:%' or cache_key like 'course-human-outcome:%' or cache_key like 'course-missing:%' or cache_key like 'course-blog-page:%' or cache_key like 'course-sync-by:%' or cache_key like 'feature-event-write:%') and created_at < now() - interval '2 days'`);
+    await pool.query(`delete from place_candidate_cache where (cache_key like 'course-ua:%' or cache_key like 'course-ua-human:%' or cache_key like 'course-human-entry:%' or cache_key like 'course-page:%' or cache_key like 'course-human-outcome:%' or cache_key like 'course-missing:%' or cache_key like 'course-blog-page:%' or cache_key like 'course-sync-by:%' or cache_key like 'feature-event-write:%') and created_at < now() - interval '2 days'`);
   } catch (err) {
     console.error("[courseBuildStatus] ua purge failed:", err);
   }
@@ -575,6 +609,10 @@ export interface CourseBuildHealth {
   indexedUnavailableToday: number | null;
   /** 오늘 User-Agent(앞 120자) 상위 10. */
   topUserAgents: Array<{ userAgent: string; count: number }> | null;
+  /** 오늘 human 으로 센 요청만의 User-Agent(앞 120자) 상위 10(작업지시서 2026-12-20). 읽기 실패 시 null. */
+  topHumanUserAgentsToday: Array<{ userAgent: string; count: number }> | null;
+  /** 사람 방문 수 대비 브라우저 페이지 로드(webVitals 오늘 direct+soft) 비율 — 낮으면 수집기 의심(작업지시서 2026-12-20). */
+  humanJsConfirmedToday: HumanJsConfirmed;
   /** 색인 코스 페이지 실제 방문자 속도(작업지시서 2026-12-09) — 오늘·7일 표본 수와 LCP·INP(ms)·CLS p75. 표본 5 미만이면 samples 만. */
   webVitals: WebVitalsHealth | null;
   /** 오늘(KST) 코스 생성에서 LLM 이 실패해 규칙 기반(휴리스틱)으로 폴백한 횟수 — 코스 키(`지역/일수`)별, 예: {"제주/2박3일": 1}. 충전 후 다시 만들 대상 확인용. 읽기 실패 시 null. */
@@ -591,9 +629,9 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
       return null;
     }
   };
-  const topUa = async (): Promise<Array<{ userAgent: string; count: number }> | null> => {
+  const topUa = async (family = "course-ua"): Promise<Array<{ userAgent: string; count: number }> | null> => {
     try {
-      const prefix = `course-ua:${ptDateString(now)}:`;
+      const prefix = `${family}:${ptDateString(now)}:`;
       const r = await pool.query<{ cache_key: string; n: number | null }>(
         `select cache_key, (payload->>'count')::int as n from place_candidate_cache where left(cache_key, $1) = $2 order by n desc nulls last limit 10`,
         [prefix.length, prefix],
@@ -691,7 +729,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     if (rows.some((p) => p == null)) return null;
     return rows.reduce((sum, p) => sum + (typeof p?.count === "number" ? p.count : 0), 0);
   };
-  const [status, stale, human, bot, sync, botRebuild, versionProgress, internal, api, blogLanding, topUserAgents, topCoursePagesToday, blogLanding7d, blogLandingByCourseToday, blogLandingSync, humanByEntryToday, humanByOutcomeToday, missingCoursePagesToday, syncBuildsTodayBy, landmarkGuardSkippedToday, syncSkipped, syncLocked, syncRepeatBlocked, indexedUnavailable, webVitals, llmFallbackToday] = await Promise.all([
+  const [status, stale, human, bot, sync, botRebuild, versionProgress, internal, api, blogLanding, topUserAgents, topHumanUserAgentsToday, topCoursePagesToday, blogLanding7d, blogLandingByCourseToday, blogLandingSync, humanByEntryToday, humanByOutcomeToday, missingCoursePagesToday, syncBuildsTodayBy, landmarkGuardSkippedToday, syncSkipped, syncLocked, syncRepeatBlocked, indexedUnavailable, webVitals, llmFallbackToday] = await Promise.all([
     read(STATUS_KEY),
     read(courseCounterKey("stale", now)),
     read(courseCounterKey("human", now)),
@@ -703,6 +741,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     read(courseCounterKey("api", now)),
     read(courseCounterKey("blogLanding", now)),
     topUa(),
+    topUa("course-ua-human"),
     topPages(),
     blog7d(),
     blogByCourse(),
@@ -763,6 +802,8 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     syncBuildRepeatBlockedToday: count(syncRepeatBlocked),
     indexedUnavailableToday: count(indexedUnavailable),
     topUserAgents,
+    topHumanUserAgentsToday,
+    humanJsConfirmedToday: humanJsConfirmed(count(human), webVitals?.today.pageLoads),
     webVitals,
     llmFallbackToday,
   };

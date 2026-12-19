@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const queryMock = vi.fn();
 vi.mock("./db", () => ({ pool: { query: (...a: unknown[]) => queryMock(...a) } }));
 
-import { recordHumanOutcome, courseMissingKey, missingReasonCode, humanOutcomeKey, bumpHumanEntry, humanEntryKey, blogLandingCourseKey, recordBlogLandingCourse, bumpCourseCounter, coursePageVisitKey, courseCounterKey, getCourseBuildStatus, getVersionProgress, recordUserAgent, userAgentKey, warmSourceFrom, recordAnchorReport, recordRebuildEvent, recordWarmRun, warmErrorLabel, WARM_PACING_LABEL, SYNC_BUILD_SHARE_OF_DAILY, SEARCH_MIN_RESERVE, SYNC_BUILD_LOCK_MS, syncBuildDailyCap, acquireSyncBuildLock, releaseSyncBuildLock, syncDoneKey, syncLockKey, SYNC_BUILD_FAIL_COOLDOWN_MS, decideSyncBuildSkip, checkSyncBuildSkip, recordSyncBuildResult, aggregateSyncBuilds, syncFailKey } from "./courseBuildStatus";
+import { recordHumanOutcome, courseMissingKey, missingReasonCode, humanOutcomeKey, bumpHumanEntry, humanEntryKey, blogLandingCourseKey, recordBlogLandingCourse, bumpCourseCounter, coursePageVisitKey, courseCounterKey, getCourseBuildStatus, getVersionProgress, recordUserAgent, userAgentKey, humanUserAgentKey, humanJsConfirmed, humanJsConfirmedWarning, warmSourceFrom, recordAnchorReport, recordRebuildEvent, recordWarmRun, warmErrorLabel, WARM_PACING_LABEL, SYNC_BUILD_SHARE_OF_DAILY, SEARCH_MIN_RESERVE, SYNC_BUILD_LOCK_MS, syncBuildDailyCap, acquireSyncBuildLock, releaseSyncBuildLock, syncDoneKey, syncLockKey, SYNC_BUILD_FAIL_COOLDOWN_MS, decideSyncBuildSkip, checkSyncBuildSkip, recordSyncBuildResult, aggregateSyncBuilds, syncFailKey } from "./courseBuildStatus";
 
 const NOW = new Date("2026-10-21T12:00:00Z"); // 태평양 10/21
 
@@ -430,5 +430,27 @@ describe("getIndexedExpiringBeforeNextWarm · 경고 문구", () => {
     expect(expiringBeforeNextWarmWarning(r)).toBe("다음 워밍 전 만료 예정 2개: 후쿠오카/3, 홍콩/3");
     expect(expiringBeforeNextWarmWarning({ count: 0, list: [] })).toBeNull();
     expect(expiringBeforeNextWarmWarning(null)).toBeNull();
+  });
+});
+
+// 작업지시서 2026-12-20 "human-visit-ua"
+describe("humanJsConfirmed · 경고", () => {
+  it("human UA 키는 course-ua-human:날짜:UA(120자)", () => {
+    expect(humanUserAgentKey("Mozilla/5.0 X".padEnd(200, "a"), NOW)).toBe(`course-ua-human:2026-10-21:${"Mozilla/5.0 X".padEnd(120, "a")}`);
+    expect(humanUserAgentKey(null, NOW)).toBe("course-ua-human:2026-10-21:(none)");
+  });
+  it("비율: 소수 둘째 자리 · humanVisits 0 이면 null", () => {
+    expect(humanJsConfirmed(77, { direct: 0, soft: 0 })).toEqual({ humanVisits: 77, pageLoads: 0, ratio: 0 });
+    expect(humanJsConfirmed(30, { direct: 2, soft: 1 })).toEqual({ humanVisits: 30, pageLoads: 3, ratio: 0.1 });
+    expect(humanJsConfirmed(0, { direct: 1, soft: 1 }).ratio).toBeNull();
+    expect(humanJsConfirmed(10, null).ratio).toBeNull();
+  });
+  it("경고 경계: 29 → 없음, 30 · 비율 0.09 → 있음, 비율 0.1 → 없음", () => {
+    expect(humanJsConfirmedWarning({ humanVisits: 29, pageLoads: 0, ratio: 0 })).toBeNull();
+    expect(humanJsConfirmedWarning({ humanVisits: 30, pageLoads: 0, ratio: 0 })).toContain("수집기 의심");
+    expect(humanJsConfirmedWarning({ humanVisits: 100, pageLoads: 9, ratio: 0.09 })).toContain("수집기 의심");
+    expect(humanJsConfirmedWarning({ humanVisits: 100, pageLoads: 10, ratio: 0.1 })).toBeNull();
+    expect(humanJsConfirmedWarning({ humanVisits: 0, pageLoads: 0, ratio: null })).toBeNull();
+    expect(humanJsConfirmedWarning(null)).toBeNull();
   });
 });

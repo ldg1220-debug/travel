@@ -45,6 +45,26 @@ describe("isBotUserAgent", () => {
   });
 });
 
+// 작업지시서 2026-12-20 "human-visit-ua" — 서버 수집기(Kestrel·AppEngine-Google)는 bot, 일반 브라우저는 human 유지
+describe("Kestrel·AppEngine-Google 수집기", () => {
+  it.each([
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36 Kestrel/2.0",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36 Kestrel/1.0",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/112.0.0.0 Safari/537.36 AppEngine-Google; (+http://code.google.com/appengine; appid: s~example)",
+  ])("bot: %s", (ua) => {
+    expect(isBotUserAgent(ua)).toBe(true);
+    expect(classifyVisit(ua, "ko-KR", "page")).toBe("bot");
+  });
+  it.each([
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36 Edg/136.0.0.0",
+    "Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/25.0 Chrome/121.0.0.0 Mobile Safari/537.36",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
+  ])("human 유지: %s", (ua) => {
+    expect(isBotUserAgent(ua)).toBe(false);
+    expect(classifyVisit(ua, "ko-KR", "page")).toBe("human");
+  });
+});
+
 // 작업지시서 2026-10-27 "사람 방문 218" — 내부 호출 표시 · 일반 패턴 · 사람 판정 최소 조건
 describe("classifyVisit", () => {
   const CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36";
