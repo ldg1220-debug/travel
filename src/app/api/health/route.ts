@@ -6,6 +6,7 @@ import { briefCacheKey, COURSE_ALGO_VERSION, resolveScope } from "@/lib/server/c
 import { INDEXED_COURSES } from "@/lib/indexedCourses";
 import { getCourseBuildStatus, computeWarmBudgetFit, expiringBeforeNextWarmWarning, indexedMissingWarning, warmBudgetWarning, zeroLandmarkWarning } from "@/lib/server/courseBuildStatus";
 import { getFlightsHealth } from "@/lib/server/flightPrices";
+import { featureEventWriteWarnings, getFeatureEventWrites } from "@/lib/server/featureEventWrites";
 import { getAffiliateClickStats } from "@/lib/server/affiliateClickStats";
 import { BLOB_ADVANCED_MONTHLY_LIMIT, getBlobAdvancedOps, isBlobLimitError } from "@/lib/server/blobBudget";
 
@@ -44,7 +45,7 @@ async function checkDb(): Promise<{ status: "ok" | "error"; message?: string }> 
 }
 
 export async function GET() {
-  const [blob, db, maps, affiliateClicks, flights, courseBuildBase] = await Promise.all([checkBlob(), checkDb(), getMapsUsage(), getAffiliateClickStats(), getFlightsHealth(), getCourseBuildStatus(
+  const [blob, db, maps, affiliateClicksBase, featureEventWrites, flights, courseBuildBase] = await Promise.all([checkBlob(), checkDb(), getMapsUsage(), getAffiliateClickStats(), getFeatureEventWrites(), getFlightsHealth(), getCourseBuildStatus(
       COURSE_ALGO_VERSION,
       new Date(),
       undefined,
@@ -70,6 +71,10 @@ export async function GET() {
   // 작업지시서 2026-12-19 — 색인 코스 최신 기록에 사전 대표 명소가 0곳인 코스가 있으면 한 줄로 알린다(ok 는 그대로).
   const zeroLandmarks = zeroLandmarkWarning(courseBuild.landmarksByRegion);
   if (zeroLandmarks) warnings.push(zeroLandmarks);
+  // 작업지시서 2026-12-19 — 이벤트 저장 실패·기록 멈춤(ok 는 그대로).
+  warnings.push(...featureEventWriteWarnings(featureEventWrites, courseBuild.visitsHumanToday));
+  // affiliateClicks 조회가 실패(null)해도 featureEventWrites 는 보이게 한다.
+  const affiliateClicks = { ...(affiliateClicksBase ?? {}), featureEventWrites };
   return NextResponse.json(
     {
       ok,

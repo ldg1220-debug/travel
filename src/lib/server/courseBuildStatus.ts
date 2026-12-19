@@ -147,7 +147,7 @@ export async function recordBlogLandingCourse(path: string, now = new Date()): P
 /** 이틀 넘은 User-Agent·코스 페이지 방문 카운터를 지운다(워밍 크론이 부른다). */
 export async function purgeOldUserAgents(): Promise<void> {
   try {
-    await pool.query(`delete from place_candidate_cache where (cache_key like 'course-ua:%' or cache_key like 'course-human-entry:%' or cache_key like 'course-page:%' or cache_key like 'course-human-outcome:%' or cache_key like 'course-missing:%' or cache_key like 'course-blog-page:%' or cache_key like 'course-sync-by:%') and created_at < now() - interval '2 days'`);
+    await pool.query(`delete from place_candidate_cache where (cache_key like 'course-ua:%' or cache_key like 'course-human-entry:%' or cache_key like 'course-page:%' or cache_key like 'course-human-outcome:%' or cache_key like 'course-missing:%' or cache_key like 'course-blog-page:%' or cache_key like 'course-sync-by:%' or cache_key like 'feature-event-write:%') and created_at < now() - interval '2 days'`);
   } catch (err) {
     console.error("[courseBuildStatus] ua purge failed:", err);
   }
