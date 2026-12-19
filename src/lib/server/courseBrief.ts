@@ -3,7 +3,7 @@ import { PLACES_CONTENT_TTL_MS, PLACES_LATLNG_TTL_MS } from "@/lib/server/places
 import { currentMapsSource, isBackgroundSource, isMapsBudgetExhausted, isMapsThrottled, reserveMapsOp, runWithMapsRoute, runWithMapsSource } from "@/lib/server/mapsBudget";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
-import { acquireSyncBuildLock, bumpCourseCounter, bumpHumanEntry, checkSyncBuildSkip, isSyncBuiltToday, releaseSyncBuildLock, recordSyncBuildResult, type HumanEntry, recordAnchorReport, recordLandmarkGuardSkip, recordLandmarkRegion, recordRebuildEvent, recordUserAgent } from "@/lib/server/courseBuildStatus";
+import { acquireSyncBuildLock, bumpCourseCounter, bumpHumanEntry, checkSyncBuildSkip, isSyncBuiltToday, releaseSyncBuildLock, recordSyncBuildResult, type HumanEntry, recordAnchorReport, recordLandmarkGuardSkip, recordLandmarkRegion, recordRebuildEvent, recordUserAgent, recordHumanUserAgent } from "@/lib/server/courseBuildStatus";
 import { recordDeferredRebuild } from "@/lib/server/courseVisits";
 import { isIndexedCourse } from "@/lib/indexedCourses";
 import type { Place } from "@/lib/types";
@@ -5591,6 +5591,7 @@ export async function getCourseBrief(
     await bumpCourseCounter(requestSource === "user" ? "human" : requestSource); // health courseBuild.visitsBySource
     if (requestSource === "user") await bumpHumanEntry(options.humanEntry ?? "other"); // health courseBuild.humanByEntryToday
     if (options.userAgent !== undefined) await recordUserAgent(options.userAgent); // health courseBuild.topUserAgents
+    if (requestSource === "user" && options.userAgent !== undefined) await recordHumanUserAgent(options.userAgent); // health courseBuild.topHumanUserAgentsToday
   }
   // 작업지시서 2026-09-30 "#287 검증" §2 — 요청이 어느 경로로 가는지 조건 없이
   // 로그로 남긴다(진입 → path=… 분기). 필터 문자열: "[courseBrief] enter" ·
