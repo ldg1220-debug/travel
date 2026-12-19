@@ -17,8 +17,12 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 /** 환경변수 읽기용 — process.env 와 테스트용 평범한 객체를 모두 받는다. */
 export type EnvRecord = Record<string, string | undefined>;
 
-/** Instagram Graph API 버전 — 올릴 때는 Meta 변경 로그의 만료일을 함께 확인한다. */
-export const GRAPH_API_VERSION = "v23.0";
+/**
+ * Instagram Graph API 버전 — 올릴 때는 Meta 변경 로그의 만료일을 함께 확인한다.
+ * 2026-12-20: Tradule Auto DM 앱이 Meta "Instagram API with Unified Login" 방식으로
+ * 동작하며(호스트 graph.facebook.com, 문서 예시 v27.0) v27.0 로 맞췄다.
+ */
+export const GRAPH_API_VERSION = "v27.0";
 
 /**
  * 답장 트리거 키워드 기본값. 배포 없이 바꿀 수 있게 INSTAGRAM_TRIGGER_KEYWORDS
@@ -380,7 +384,9 @@ export function collectTasks(body: unknown): NormalizedTask[] {
       if (!change || change.field !== "comments") continue;
       const value = asRecord(change.value);
       if (!value) continue;
-      const commentId = asString(value.id);
+      // Unified Login(구 Facebook Login for Business) 웹훅은 댓글 ID 를 `comment_id` 로 보낸다.
+      // 구 Instagram Login 방식은 `id` — 둘 다 읽어 어느 쪽이 와도 처리한다.
+      const commentId = asString(value.comment_id) ?? asString(value.id);
       if (!commentId) continue;
       const from = asRecord(value.from);
       const fromId = asString(from?.id) ?? "";

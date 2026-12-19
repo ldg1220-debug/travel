@@ -67,3 +67,31 @@
   `buildLinkMessage()` 순서를 바꿨다. 테스트로 문구와 순서를 고정했다.
 - **`.env.example` 오타** — `INSTAGRAM_TOKEN_TRAUDULE_OFFICIAL` → `INSTAGRAM_TOKEN_TRADULE_OFFICIAL`,
   기본 문구·예시 JSON도 새 문구로 맞췄다.
+
+## 후속 수정 (2026-12-20, 피클) — Instagram API with Unified Login 대응
+
+2026-12-20 배포 과정에서 확인된 사실: 이 앱(`Tradule Auto DM`, 2026-12-15 생성)은 Meta 최신
+**Instagram API with Unified Login** 방식만 쓸 수 있다. 대시보드에 "최신 앱에서는 Instagram
+로그인이 포함된 API 설정을 사용할 수 없습니다 — 대신 앱이 통합된 로그인이 포함된 API 설정을
+사용합니다."가 뜨고, 구 "Instagram API with Instagram Login" 탭이 없다.
+
+- **호스트** — Unified Login 의 API 호스트는 `graph.facebook.com` 이다(`graph.instagram.com` 은
+  이 앱의 토큰을 거부: `Invalid OAuth access token - Cannot parse access token`). `GRAPH_BASE` 를
+  `https://graph.facebook.com` 으로 바꿨다.
+- **API 버전** — 대시보드·문서 예시에 맞춰 `GRAPH_API_VERSION` 을 `v23.0` → `v27.0`.
+- **토큰** — Instagram User access token(60일) 대신 **Business Integration System User Access Token
+  (SUAT)**. 비즈니스 포트폴리오(트레쥴)의 Login URL 로 로그인 → `redirect_uri` 를 포함해
+  `graph.facebook.com/v27.0/oauth/access_token` 으로 code 교환. 구성의 토큰 유형이
+  "시스템 사용자 액세스 토큰 · 만료 안 됨"이라 갱신이 필요 없다.
+- **권한** — `instagram_basic` · `instagram_manage_messages` · `instagram_manage_comments`
+  (구 `instagram_business_*` 대신). 구성(Config ID `30205850565685822`)도 이 3개만 요청한다.
+- **계정 ID 확인** — `GET /v27.0/me/assigned_instagram_accounts?fields=id,username`.
+  계정별 구독은 `POST /v27.0/{ig-user-id}/subscribed_apps?subscribed_fields=comments,messages,messaging_postbacks`.
+- **웹훅 본문** — Unified Login 은 Facebook Login for Business 형식이라 댓글 ID 가
+  `value.comment_id` 로 온다(구 Instagram Login 은 `value.id`). `collectTasks` 가
+  `comment_id` 우선, 없으면 `id` 를 읽는다. DM·버튼 이벤트(`entry[].messaging[]`) 구조는 같다.
+- **테스터 초대** — 개발 모드에서 테스트 토큰을 만들려면 대시보드 "계정 추가"로 Facebook 개발자
+  계정을 Instagram 테스터로 초대하고, 같은 Meta 계정의 Instagram(웹 `accounts/manage_access/`
+  의 "테스터 초대")에서 수락해야 한다. 대신 앱을 게시하고 비즈니스 포트폴리오(트레쥴)에
+  Instagram 계정(`@tradule.official`)을 추가해 Login URL 로 연결할 수도 있다(2026-12-20 이 경로로
+  연결).

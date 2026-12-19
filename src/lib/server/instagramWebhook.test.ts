@@ -117,6 +117,41 @@ describe("웹훅 본문 정규화", () => {
       isOwn: false,
     });
   });
+  it("Unified Login 댓글 이벤트는 comment_id 를 댓글 ID 로 쓴다", () => {
+    const body = {
+      object: "instagram",
+      entry: [
+        {
+          id: "17841400000000000",
+          changes: [
+            {
+              field: "comments",
+              value: {
+                comment_id: "comment-9",
+                from: { id: "999", username: "foodlover" },
+                text: "링크 주세요",
+                media: { id: "media-9", media_product_type: "REELS" },
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const [task] = collectTasks(body);
+    expect(task).toMatchObject({
+      kind: "comment",
+      eventKey: "comment-9",
+      commentId: "comment-9",
+      fromId: "999",
+      username: "foodlover",
+      text: "링크 주세요",
+      mediaId: "media-9",
+    });
+  });
+  it("comment_id 와 id 가 모두 있으면 comment_id 를 쓴다", () => {
+    const [task] = collectTasks(commentEvent({ id: "old-id", comment_id: "new-id" }));
+    expect(task).toMatchObject({ eventKey: "new-id", commentId: "new-id" });
+  });
   it("우리 계정이 쓴 댓글은 isOwn 으로 표시한다", () => {
     const [task] = collectTasks(commentEvent({ from: { id: "17841400000000000", username: "tradule.official" } }));
     expect(task.kind).toBe("comment");
