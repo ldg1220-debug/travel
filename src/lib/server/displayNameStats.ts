@@ -33,7 +33,7 @@ export function displayNameBlockKey(placeId: string, now = new Date()): string {
   return `display-name-block:${kstDateString(now)}:${placeId}`;
 }
 
-async function bumpBy(key: string, n: number): Promise<void> {
+export async function bumpBy(key: string, n: number): Promise<void> {
   if (n <= 0) return;
   try {
     await pool.query(

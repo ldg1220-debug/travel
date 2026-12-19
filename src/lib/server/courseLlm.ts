@@ -10,6 +10,8 @@
  * llmVerifier.ts와 완전히 같은 "키 있으면 진짜 AI, 없으면 휴리스틱" 구조.
  */
 
+import { isTimeoutError, readAnthropicError, recordLlmResult } from "./llmStats";
+
 /** 한 후보 장소 — LLM에 넘기는 최소 정보. */
 export interface CourseCandidate {
   id: string;
@@ -107,9 +109,12 @@ export async function curateCourseWithLlm(
     if (!res.ok) {
       // 이전엔 여기서 그냥 return null이라 실패가 로그에 전혀 안 남았다
       // (모델 id 오타를 몇 달째 못 알아챈 원인) — 상태코드+본문을 남긴다.
-      console.error(`[courseLlm] anthropic ${res.status}: ${await res.text().catch(() => "")}`);
+      const info = await readAnthropicError(res);
+      console.error(`[courseLlm] anthropic ${info.status} ${info.type}: ${info.message}`);
+      await recordLlmResult("courseLlm", { kind: "http", ...info });
       return null;
     }
+    await recordLlmResult("courseLlm", { kind: "ok" });
     const data = (await res.json()) as { content?: { text?: string }[] };
     const text = data?.content?.[0]?.text ?? "";
     const parsed = extractJson(text) as { picks?: unknown } | null;
@@ -135,6 +140,7 @@ export async function curateCourseWithLlm(
     return picks.length > 0 ? picks : null;
   } catch (err) {
     console.error("[courseLlm] curateCourseWithLlm threw:", err);
+    await recordLlmResult("courseLlm", { kind: isTimeoutError(err) ? "timeout" : "other" });
     return null;
   }
 }

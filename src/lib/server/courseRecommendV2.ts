@@ -14,6 +14,7 @@
 // 영속 저장소로 옮겨야 한다(INTEGRATION.md도 "메모리 LRU 또는 Redis"로
 // 대안을 열어둠 — 이 프로젝트엔 Redis가 없어 우선 메모리를 택함).
 
+import { isTimeoutError, readAnthropicError, recordLlmResult } from "./llmStats";
 import { randomUUID } from "node:crypto";
 import { pool } from "@/lib/server/db";
 import { styleForCategory } from "@/lib/placeStyle";
@@ -83,7 +84,9 @@ const MODEL = "claude-haiku-4-5-20251001";
 
 async function callHaiku(prompt: string): Promise<string> {
   if (!process.env.LLM_API_KEY) throw new Error("no LLM_API_KEY");
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
+  let res: Response;
+  try {
+    res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     cache: "no-store",
     headers: {
@@ -98,14 +101,20 @@ async function callHaiku(prompt: string): Promise<string> {
       max_tokens: 2560,
       messages: [{ role: "user", content: prompt }],
     }),
-  });
+    });
+  } catch (err) {
+    await recordLlmResult("courseRecommendV2", { kind: isTimeoutError(err) ? "timeout" : "other" });
+    throw err;
+  }
   if (!res.ok) {
     // v1의 curateCourseWithLlm과 같은 문제(실패가 조용히 폴백돼 로그에
     // 안 남음)를 반복하지 않도록 던지기 전에 상태코드+본문을 남긴다.
-    const body = await res.text().catch(() => "");
-    console.error(`[courseRecommendV2] anthropic ${res.status}: ${body}`);
+    const info = await readAnthropicError(res);
+    console.error(`[courseRecommendV2] anthropic ${info.status} ${info.type}: ${info.message}`);
+    await recordLlmResult("courseRecommendV2", { kind: "http", ...info });
     throw new Error(`anthropic ${res.status}`);
   }
+  await recordLlmResult("courseRecommendV2", { kind: "ok" });
   const data = (await res.json()) as { content?: { text?: string }[] };
   return data?.content?.[0]?.text ?? "";
 }
