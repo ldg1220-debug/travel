@@ -6,7 +6,7 @@ import { getFlightCard, getLowestFare, parseFare, pickLowestFare, pickSpecialOff
 import { courseCanonicalPath } from "../coursePages";
 import type { CourseDays } from "./courseBrief";
 import { INDEXED_COURSES } from "../indexedCourses";
-import { FLIGHT_CITIES, flightCityFor } from "../flightCodes";
+import { FLIGHT_CITIES, cityByFlightCode, flightCityFor } from "../flightCodes";
 import { buildFlightLink, TRIP_FLIGHT_RESULTS_URL, TRIP_FLIGHT_SEARCH_URL } from "../flightLinks";
 import { flightDatesForPlan, parseFlightDates, planFlightDates } from "../flightDates";
 import { isTripComAffiliateUrl, normalizeTripSub1, tripComAffiliateUrl } from "../tripComAffiliate";
@@ -54,6 +54,17 @@ describe("도시 코드 표", () => {
     expect(flightCityFor("제주")?.domestic).toBe(true);
     expect(flightCityFor("오사카")?.code).toBe("OSA");
   });
+  it("색인 코스 지역은 전부 항공 도시표에 있거나 '공항 없음' 목록에 명시돼 있다 — 새 지역을 색인에 넣으면 여기서 걸린다", () => {
+    const NO_AIRPORT = ["경주"];
+    const missing = [...new Set(INDEXED_COURSES.map((c) => c.region))].filter((r) => !flightCityFor(r) && !NO_AIRPORT.includes(r));
+    expect(missing).toEqual([]);
+    for (const r of NO_AIRPORT) expect(flightCityFor(r)).toBeNull();
+  });
+  it("삿포로는 SPK(도시)·CTS(공항) 로 판정되고 인천 출발", () => {
+    expect(flightCityFor("삿포로")).toMatchObject({ code: "SPK", domestic: false });
+    expect(cityByFlightCode("CTS")).toBe("삿포로");
+    expect(cityByFlightCode("SPK")).toBe("삿포로");
+  });
 });
 
 describe("링크", () => {
@@ -69,6 +80,13 @@ describe("링크", () => {
     expect(u.pathname).not.toBe("/flights/showfare");
     expect(u.searchParams.get("triptype")).toBe("rt");
     expect(Object.fromEntries(u.searchParams)).toMatchObject({ dcity: "sel", acity: "osa", ddate: "2027-01-14", rdate: "2027-01-16", Allianceid: "9116976", SID: "323041300", trip_sub3: "D21724929", trip_sub1: "flight_course_osa" });
+  });
+  it("삿포로 항공 링크도 다른 도시와 같은 규칙 — acity=spk, trip_sub1=flight_course_spk", () => {
+    const l = buildFlightLink({ ...input, destCode: "SPK", subId: "tradule_flight_course_삿포로" }, env);
+    const u = new URL(l.url);
+    expect(u.searchParams.get("dcity")).toBe("sel");
+    expect(u.searchParams.get("acity")).toBe("spk");
+    expect(u.searchParams.get("trip_sub1")).toBe("flight_course_spk");
   });
   it("날짜가 없으면 /flights/ 에 dcity·acity 만", () => {
     const l = buildFlightLink({ ...input, departDate: "", returnDate: null, subId: "tradule_flight_special_오사카" }, env);
