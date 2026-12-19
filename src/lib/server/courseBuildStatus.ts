@@ -1,5 +1,6 @@
 import { expiresBeforeNextWarm } from "./warmPlan";
 import { pool } from "./db";
+import { getLlmFallbackToday } from "./llmStats";
 import { mapsRouteDayKey, ptDateString, readCounter, todayLimitFor, WARM_SHARE_OF_DAILY } from "./mapsBudget";
 import { daysToLabel } from "@/lib/coursePages";
 import { hasHangul } from "@/lib/placeDisplayName";
@@ -575,6 +576,8 @@ export interface CourseBuildHealth {
   topUserAgents: Array<{ userAgent: string; count: number }> | null;
   /** 색인 코스 페이지 실제 방문자 속도(작업지시서 2026-12-09) — 오늘·7일 표본 수와 LCP·INP(ms)·CLS p75. 표본 5 미만이면 samples 만. */
   webVitals: WebVitalsHealth | null;
+  /** 오늘(KST) 코스 생성에서 LLM 이 실패해 규칙 기반(휴리스틱)으로 폴백한 횟수 — 코스 키(`지역/일수`)별, 예: {"제주/2박3일": 1}. 충전 후 다시 만들 대상 확인용. 읽기 실패 시 null. */
+  llmFallbackToday: Record<string, number> | null;
 }
 
 export async function getCourseBuildStatus(currentVersion: number, now = new Date(), ttlMs = 26 * 60 * 60 * 1000, indexed: readonly IndexedCourseKey[] = []): Promise<CourseBuildHealth> {
@@ -687,7 +690,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     if (rows.some((p) => p == null)) return null;
     return rows.reduce((sum, p) => sum + (typeof p?.count === "number" ? p.count : 0), 0);
   };
-  const [status, stale, human, bot, sync, botRebuild, versionProgress, internal, api, blogLanding, topUserAgents, topCoursePagesToday, blogLanding7d, blogLandingByCourseToday, blogLandingSync, humanByEntryToday, humanByOutcomeToday, missingCoursePagesToday, syncBuildsTodayBy, landmarkGuardSkippedToday, syncSkipped, syncLocked, syncRepeatBlocked, indexedUnavailable, webVitals] = await Promise.all([
+  const [status, stale, human, bot, sync, botRebuild, versionProgress, internal, api, blogLanding, topUserAgents, topCoursePagesToday, blogLanding7d, blogLandingByCourseToday, blogLandingSync, humanByEntryToday, humanByOutcomeToday, missingCoursePagesToday, syncBuildsTodayBy, landmarkGuardSkippedToday, syncSkipped, syncLocked, syncRepeatBlocked, indexedUnavailable, webVitals, llmFallbackToday] = await Promise.all([
     read(STATUS_KEY),
     read(courseCounterKey("stale", now)),
     read(courseCounterKey("human", now)),
@@ -713,6 +716,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     read(courseCounterKey("syncRepeatBlocked", now)),
     read(courseCounterKey("indexedUnavailable", now)),
     getWebVitals(),
+    getLlmFallbackToday(now),
   ]);
   const str = (v: unknown) => (typeof v === "string" ? v : null);
   const count = (p: Record<string, unknown> | null) => (p == null ? null : typeof p.count === "number" ? p.count : 0);
@@ -759,6 +763,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     indexedUnavailableToday: count(indexedUnavailable),
     topUserAgents,
     webVitals,
+    llmFallbackToday,
   };
 }
 

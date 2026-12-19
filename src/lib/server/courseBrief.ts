@@ -42,6 +42,7 @@ import {
 import { liveCategoryBucket } from "@/lib/liveCategoryBucket";
 import { LANDMARK_ALIASES, aliasCanonical, complexOf, isCanonicalAliasName, isPartOfLandmark, isSameAliasGroup, matchesLandmarkName } from "@/lib/requiredLandmarkNames";
 import { daysToLabel, isCourseBriefThin } from "@/lib/coursePages";
+import { recordLlmFallback } from "./llmStats";
 import { courseSpotCategory } from "./courseSpotCategory";
 import { expiresBeforeNextWarm } from "./warmPlan";
 import { DOMESTIC_LOCALITY_NAMES, OVERSEAS_LOCALITY_NAMES, resolveRegionAlias, styleForRegion, type RegionStyle } from "@/lib/discoverData";
@@ -2949,6 +2950,7 @@ async function generateDay(
   priorDays: FinalStop[][],
   theme: CourseTheme,
   onCandidateFetchFailure?: (status: number) => void,
+  onLlmFallback?: () => void,
 ): Promise<FinalStop[]> {
   // 작업지시서 2026-09-26 "일수 확장 실측: 비단조 버그 + 휴양지 스팟 풀
   // 부족" §1 — 실측: 유후인 days=1(count=3, threshold=4)은 422인데
@@ -2970,7 +2972,7 @@ async function generateDay(
   try {
     result =
       priorDays.length === 0
-        ? await generateCourseV2(scope, region, theme, DEFAULT_RADIUS, { onCandidateFetchFailure })
+        ? await generateCourseV2(scope, region, theme, DEFAULT_RADIUS, { onCandidateFetchFailure, onLlmFallback })
         : await generateCourseV2(scope, region, theme, DEFAULT_RADIUS, {
             excludeIds: new Set(priorStops.map((s) => s.id)),
             excludeNames: priorStops.map((s) => s.name),
@@ -5131,11 +5133,17 @@ export async function buildBrief(
   // 그런데도 얇으면 422 대신 503을 내야 하는지 스스로 판단한다(작업지시서
   // 2026-09-27 "Places API 비용 절감" A-6).
   const dayStops: FinalStop[][] = [];
+  let llmFellBack = false;
   for (let i = 0; i < days; i++) {
-    const stops = await generateDay(scope, region, i, dayStops, theme, onCandidateFetchFailure);
+    const stops = await generateDay(scope, region, i, dayStops, theme, onCandidateFetchFailure, () => {
+      llmFellBack = true;
+    });
     if (stops.length === 0) break;
     dayStops.push(stops);
   }
+
+  // 작업지시서 2026-12-20 — LLM 이 실패해 규칙 기반으로 만든 코스는 오늘(KST) 코스 키별로 센다(충전 후 다시 만들 대상 — 자동 재생성은 하지 않는다).
+  if (llmFellBack) await recordLlmFallback(`${region}/${daysToLabel(days)}`);
 
   console.log(`[courseBrief] path=days-generated ${scope}/${region} counts=${counts(dayStops)}`);
   // 작업지시서 2026-09-29 §3-③·§4, "#277 검증" §3-② — 후보 "구성"을

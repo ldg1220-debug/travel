@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const queryMock = vi.fn();
 vi.mock("./db", () => ({ pool: { query: (...a: unknown[]) => queryMock(...a) } }));
 
-import { getLlmHealth, llmRejectWarnings, parseAnthropicError, readAnthropicError, recordLlmResult } from "./llmStats";
+import { getLlmFallbackToday, getLlmHealth, isCreditError, llmFallbackKey, LLM_CREDIT_WARNING, llmRejectWarnings, recordLlmFallback, parseAnthropicError, readAnthropicError, recordLlmResult } from "./llmStats";
 
 let cache: Map<string, Record<string, unknown>>;
 beforeEach(() => {
@@ -81,5 +81,43 @@ describe("llmRejectWarnings", () => {
   it("400 이 아닌 오류는 경고하지 않는다", () => {
     expect(llmRejectWarnings({ "529:overloaded_error": 5 })).toEqual([]);
     expect(llmRejectWarnings(undefined)).toEqual([]);
+  });
+});
+
+describe("크레딧 부족 분류·경고", () => {
+  const credit = { kind: "http" as const, status: 400, type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API." };
+  it("message 의 credit balance(대소문자 무시)를 credit 으로 분류 — type 은 그대로", async () => {
+    expect(isCreditError("Your Credit Balance is too low")).toBe(true);
+    expect(isCreditError("max_tokens too large")).toBe(false);
+    await recordLlmResult("displayNames", credit);
+    const h = await getLlmHealth();
+    expect(h?.creditErrors).toBe(1);
+    expect(h?.lastError).toMatchObject({ type: "invalid_request_error", reason: "credit" });
+  });
+  it("credit 1회 → 경고, 일반 invalid_request_error 1회 → 없음, 2회 → 기존 경고", () => {
+    expect(llmRejectWarnings({ "400:invalid_request_error": 1 }, 1)).toEqual([LLM_CREDIT_WARNING]);
+    expect(llmRejectWarnings({ "400:invalid_request_error": 1 }, 0)).toEqual([]);
+    expect(llmRejectWarnings({ "400:invalid_request_error": 2 }, 0)).toEqual(["LLM 호출 거절(400): invalid_request_error"]);
+    // credit 1 + 일반 1 = 일반은 1회라 기존 경고 없음, credit 1 + 일반 2 = 기존 경고도 함께.
+    expect(llmRejectWarnings({ "400:invalid_request_error": 2 }, 1)).toEqual([LLM_CREDIT_WARNING]);
+    expect(llmRejectWarnings({ "400:invalid_request_error": 3 }, 1)).toEqual([LLM_CREDIT_WARNING, "LLM 호출 거절(400): invalid_request_error"]);
+  });
+  it("일반 400 은 credit 으로 세지 않는다", async () => {
+    await recordLlmResult("courseLlm", { kind: "http", status: 400, type: "invalid_request_error", message: "max_tokens: too large" });
+    const h = await getLlmHealth();
+    expect(h?.creditErrors).toBe(0);
+    expect(h?.lastError?.reason).toBeUndefined();
+  });
+});
+
+describe("LLM 폴백 카운트", () => {
+  it("키 형식은 llm-fallback:{KST날짜}:{지역/일수} 이고 코스 키별로 센다", async () => {
+    const now = new Date("2026-12-19T16:00:00Z"); // KST 12-20 01:00
+    expect(llmFallbackKey("제주/2박3일", now)).toBe("llm-fallback:2026-12-20:제주/2박3일");
+    await recordLlmFallback("제주/2박3일", now);
+    await recordLlmFallback("제주/2박3일", now);
+    await recordLlmFallback("오사카/3박4일", now);
+    expect(cache.get("llm-fallback:2026-12-20:제주/2박3일")?.count).toBe(2);
+    expect(await getLlmFallbackToday(now)).toEqual({ "제주/2박3일": 2, "오사카/3박4일": 1 });
   });
 });

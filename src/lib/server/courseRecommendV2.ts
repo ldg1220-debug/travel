@@ -394,6 +394,8 @@ export interface GenerateCourseOptions {
    * ③ 같은 세부 유형 중복 교체 ④ 추천 이유 과장 표현 금지(프롬프트 + 검증). balanced·resort 와 국내는 변화 없음.
    */
   liveOverseasThemes?: boolean;
+  /** 작업지시서 2026-12-20 — LLM 취향 큐레이션을 시도했는데 실패해 결정론(휴리스틱) 폴백으로 만든 경우 호출된다(skipLlm 이면 호출 안 함). */
+  onLlmFallback?: () => void;
 }
 
 /** dayIndex가 이 값 이상이면 fetchSlotCandidates에 extraQuery(동의어 2차 검색)를 켠다 — 실측(오사카 3박4일)에서 정확히 3일차부터 슬롯 공백이 나 이 값으로 잡았다. */
@@ -526,6 +528,7 @@ export async function generateCourseV2(
         console.error("[courseRecommendV2] curateTaste threw:", err);
         return null;
       });
+  if (!options.skipLlm && llmShortlists == null) options.onLlmFallback?.();
   const shortlists = llmShortlists ?? tasteInputs.map((s) => deterministicShortlistForSlot(s, resolve));
 
   // 3. 브랜드 중복 사전 제거 — 앵커는 여기 절대 안 들어간다(브랜드 중복
