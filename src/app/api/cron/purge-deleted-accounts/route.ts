@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/lib/server/db";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
 import { purgeUserAccount, DELETION_GRACE_PERIOD_MS } from "@/lib/server/accountDeletion";
+import { purgeOldInstagramReplyLogs } from "@/lib/server/instagramReplyStore";
 
 /**
  * 매일 실행되는 Vercel Cron(vercel.json)이 유예기간(2주)이 지난 탈퇴
@@ -35,5 +36,10 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
     }
   }
 
-  return NextResponse.json({ ok: true, purged, candidates: result.rows.length });
+  // 2026-12-17 피클 지시 "Meta 자동 DM 웹훅" — 인스타그램 자동 안내 이벤트 기록은
+  // 개인정보처리방침(30일 보관)대로 지운다. 이 크론이 이미 매일 도는 자리라
+  // 별도 스케줄을 만들지 않았다(무료 플랜 크론 수 절약).
+  const instagramLogsPurged = await purgeOldInstagramReplyLogs();
+
+  return NextResponse.json({ ok: true, purged, candidates: result.rows.length, instagramLogsPurged });
 });
