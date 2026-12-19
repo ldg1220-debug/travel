@@ -48,7 +48,7 @@ export function expiresBeforeNextWarm(createdAtMs: number, nowMs: number, ttlMs:
  * 입력(expiring)은 이미 "오래된 순"(pickStaleTasks)이라 각 묶음 안의 순서는 입력 순서를 따른다.
  * indexedKeys 에 없는 것은 ④로 간다(지금은 색인 대상만 워밍하므로 사실상 빈 묶음).
  */
-export function orderWarmTasks<T extends PlanTask>(expiring: readonly T[], missingKeys: ReadonlySet<string>, indexedKeys?: ReadonlySet<string>, expiringSoonKeys?: ReadonlySet<string>, seasonalKeys?: ReadonlySet<string>): T[] {
+export function orderWarmTasks<T extends PlanTask>(expiring: readonly T[], missingKeys: ReadonlySet<string>, indexedKeys?: ReadonlySet<string>, expiringSoonKeys?: ReadonlySet<string>, seasonalKeys?: ReadonlySet<string>, frontKeys?: ReadonlySet<string>): T[] {
   const rank = (t: T): number => {
     const k = warmTaskKey(t);
     if (indexedKeys && !indexedKeys.has(k)) return 4;
@@ -56,10 +56,43 @@ export function orderWarmTasks<T extends PlanTask>(expiring: readonly T[], missi
     if (expiringSoonKeys?.has(k)) return 1;
     return seasonalKeys?.has(k) ? 2 : 3;
   };
+  // frontKeys(작업지시서 2026-12-19): 같은 순위 안에서만 앞으로 — 순위(rank)는 건드리지 않는다.
+  const front = (t: T): number => (frontKeys?.has(warmTaskKey(t)) ? 0 : 1);
   return expiring
-    .map((t, i) => ({ t, i, r: rank(t) }))
-    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((t, i) => ({ t, i, r: rank(t), f: front(t) }))
+    .sort((a, b) => a.r - b.r || a.f - b.f || a.i - b.i)
     .map((x) => x.t);
+}
+
+/** 대표 명소 풀 기록 중 순서 판단에 쓰는 부분(courseBuildStatus.LandmarkRegionRecord 의 일부). */
+export interface LandmarkOutcome {
+  fetchFailed?: boolean;
+  dictSize?: number;
+  placedDict?: readonly string[];
+}
+
+/**
+ * 같은 순위 안에서 앞당길 코스 키 — 작업지시서 2026-12-19 warm-landmark-failed-first.
+ * ① 지난 빌드에서 명소 풀 조회가 실패(fetchFailed)했거나 사전이 있는데 대표 명소가 0곳이라 저장을 건너뛴 코스,
+ * ② 지난 워밍에서 대상(lastTargets)이었는데 처리 목록(lastProcessed)에 못 든 코스(몫·시간 때문에 밀림).
+ * lastTargets 기록이 없으면(배포 직후) ②는 비운다. 워밍 몫·대상 수는 바꾸지 않는다 — 순서만.
+ */
+export function warmFrontKeys(
+  targets: readonly PlanTask[],
+  landmarks: Readonly<Record<string, LandmarkOutcome>> | null | undefined,
+  labelOf: (days: number) => string,
+  lastRun?: { targets?: readonly string[]; processed: readonly string[] } | null,
+): Set<string> {
+  const front = new Set<string>();
+  const processed = new Set(lastRun?.processed ?? []);
+  const lastTargets = new Set(lastRun?.targets ?? []);
+  for (const t of targets) {
+    const k = warmTaskKey(t);
+    const lm = landmarks?.[`${t.region}/${labelOf(t.days)}`];
+    if (lm && (lm.fetchFailed === true || ((lm.dictSize ?? 0) > 0 && (lm.placedDict?.length ?? 0) === 0))) front.add(k);
+    if (lastTargets.has(k) && !processed.has(k)) front.add(k);
+  }
+  return front;
 }
 
 /**

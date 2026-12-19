@@ -1,9 +1,10 @@
 import { purgeExpiredPlacesCache } from "@/lib/server/placesRetention";
 import { fetchRecentlyVisitedTasks, groupTasksByRegion } from "@/lib/server/courseVisits";
 import { INDEXED_COURSES } from "@/lib/indexedCourses";
-import { purgeOldUserAgents, recordWarmRun, recordWarmUsage, type WarmCourseUsage, warmErrorLabel, warmSourceFrom } from "@/lib/server/courseBuildStatus";
+import { daysToLabel } from "@/lib/coursePages";
+import { purgeOldUserAgents, readWarmCarryover, recordWarmRun, recordWarmUsage, type WarmCourseUsage, warmErrorLabel, warmSourceFrom } from "@/lib/server/courseBuildStatus";
 import { isMapsThrottled, runWithFullWarmShare, runWithMapsSource, runWithTextProTally, throttledSkus, type TextProTally } from "@/lib/server/mapsBudget";
-import { fullShareKind, fullShareSummary, orderWarmTasks, seasonalWarmKeys, selectWarmTargets, usesFullDailyShare, warmTaskKey, WARM_HUMAN_VISIT_WINDOW_MS, withTransientRetry } from "@/lib/server/warmPlan";
+import { fullShareKind, fullShareSummary, orderWarmTasks, seasonalWarmKeys, selectWarmTargets, usesFullDailyShare, warmFrontKeys, warmTaskKey, WARM_HUMAN_VISIT_WINDOW_MS, withTransientRetry } from "@/lib/server/warmPlan";
 import { NextRequest, NextResponse } from "next/server";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
 import { getCourseBrief, isFreshBriefPayload, mapWithConcurrency, pickStaleTasks, resolveScope, TransientApiFailureError, type CourseDays, type WarmTask } from "@/lib/server/courseBrief";
@@ -102,7 +103,10 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
   const expiringSoonTasks = await pickStaleTasks(warmTargets, warmTargets.length, { expiringBeforeNextWarmOnly: true }).catch(() => [] as WarmTask[]);
   const expiringSoonKeys = new Set(expiringSoonTasks.map(warmTaskKey));
   const indexedKeys = new Set(indexedTasks.map(warmTaskKey));
-  const regionGroups = groupTasksByRegion(orderWarmTasks(expiring, missingKeys, indexedKeys, expiringSoonKeys, seasonalWarmKeys(indexedTasks, Date.now())), warmDailyMax());
+  // 작업지시서 2026-12-19 — 같은 순위 안에서 ① 지난 빌드의 명소 풀 조회 실패·대표 명소 0곳 코스 ② 지난 워밍에서 밀린 코스를 앞으로(순위·몫·대상 수는 그대로).
+  const carry = await readWarmCarryover();
+  const frontKeys = warmFrontKeys(warmTargets, carry.landmarks, (d) => daysToLabel(d as CourseDays), carry.lastRun);
+  const regionGroups = groupTasksByRegion(orderWarmTasks(expiring, missingKeys, indexedKeys, expiringSoonKeys, seasonalWarmKeys(indexedTasks, Date.now()), frontKeys), warmDailyMax());
   const batch = regionGroups.flat();
 
   const startedAt = Date.now();
@@ -152,7 +156,7 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
     warmed.map((w) => `${w.region}(${w.days}일)${w.ok ? `✓ rated=${w.rated}/${w.spots}` : "✗"}`).join(", "),
   );
 
-  await recordWarmUsage(usage); // health courseBuild.warmRuns / warmTextProPerCourse
+  await recordWarmUsage(usage, new Date(), warmTargets.map(warmTaskKey)); // health courseBuild.warmRuns / warmTextProPerCourse
   await purgeOldUserAgents(); // 이틀 넘은 User-Agent 카운터 정리
   const source = warmSourceFrom(request.headers.get("user-agent"), request.headers.get("x-warm-source"));
   await recordWarmRun(`처리 ${warmed.length}건(성공 ${warmed.filter((w) => w.ok).length} · 저장대상 ${warmed.filter((w) => w.cacheable).length}) · 색인 대상 ${indexedTasks.length} · 워밍 대상 ${warmTargets.length} · 갱신 대상 ${expiring.length} · 지역 ${regionGroups.length}${fullShareSummary(warmed)}${warmFailureSummary(warmed)}`, new Date(), source); // health courseBuild.lastWarm*

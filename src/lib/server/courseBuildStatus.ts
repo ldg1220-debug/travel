@@ -303,6 +303,49 @@ export interface WarmCourseUsage {
 export interface WarmRunUsage {
   at: string;
   courses: WarmCourseUsage[];
+  /** 그 실행의 워밍 대상 키(`지역/일수`) — 대상인데 courses 에 없으면 밀린 코스(다음 워밍에서 같은 순위 안 앞당김, 작업지시서 2026-12-19). 옛 기록엔 없다. */
+  targets?: string[];
+}
+
+/** 코스별 Google(text-pro) 사용 이력 — health courseBuild.warmCourseState. 새 테이블 없이 상태 행 payload 에 합친다. */
+export interface WarmCourseState {
+  /** 마지막으로 text-pro 를 실제로 쓰고 성공한 워밍 시각. 아직 없으면 생략. */
+  lastGoogleAt?: string;
+  /** 그 뒤로 워밍에서 처리됐지만 text-pro 를 0회 쓴 연속 횟수(워밍은 하루 1회라 ≈ 연속 일수). */
+  zeroStreakRuns: number;
+  /** 마지막으로 워밍에서 처리된(성공·실패 무관) 시각. */
+  lastRunAt: string;
+}
+
+/** 이번 실행 결과를 코스별 상태에 반영한다 — 성공+text-pro>0 이면 시각 갱신·연속 0 으로, text-pro 0 이면 연속 +1. 처리되지 않은 코스는 그대로. */
+export function applyWarmCourseState(prev: unknown, courses: readonly WarmCourseUsage[], nowIso: string): Record<string, WarmCourseState> {
+  const next: Record<string, WarmCourseState> = prev && typeof prev === "object" ? { ...(prev as Record<string, WarmCourseState>) } : {};
+  for (const c of courses) {
+    const k = `${c.region}/${c.days}`;
+    const old = next[k];
+    if (c.ok && c.textPro > 0) next[k] = { lastGoogleAt: nowIso, zeroStreakRuns: 0, lastRunAt: nowIso };
+    else if (c.textPro > 0) next[k] = { ...(old?.lastGoogleAt ? { lastGoogleAt: old.lastGoogleAt } : {}), zeroStreakRuns: 0, lastRunAt: nowIso }; // 실패했지만 Google 을 쓰긴 함 — 갱신은 아니라 시각은 그대로
+    else next[k] = { ...(old?.lastGoogleAt ? { lastGoogleAt: old.lastGoogleAt } : {}), zeroStreakRuns: (old?.zeroStreakRuns ?? 0) + 1, lastRunAt: nowIso };
+  }
+  return next;
+}
+
+/** 다음 워밍의 같은 순위 앞당김 판단에 쓰는 지난 기록 — 상태 행에서 명소 풀 기록과 마지막 워밍 실행을 읽는다. 읽기 실패 시 빈 값(순서만 기존대로). */
+export async function readWarmCarryover(): Promise<{ landmarks: Record<string, LandmarkRegionRecord> | null; lastRun: { targets?: string[]; processed: string[] } | null }> {
+  try {
+    const r = await pool.query<{ payload: Record<string, unknown> }>(`select payload from place_candidate_cache where cache_key = $1`, [STATUS_KEY]);
+    const payload = r.rows[0]?.payload;
+    const lm = payload?.landmarksByRegion;
+    const runs = appendWarmRun(payload?.warmRuns, { at: "", courses: [] });
+    const last = runs[runs.length - 1];
+    return {
+      landmarks: lm && typeof lm === "object" ? (lm as Record<string, LandmarkRegionRecord>) : null,
+      lastRun: last ? { ...(Array.isArray(last.targets) ? { targets: last.targets } : {}), processed: last.courses.map((c) => `${c.region}/${c.days}`) } : null,
+    };
+  } catch (err) {
+    console.error("[courseBuildStatus] warm carryover read failed:", err);
+    return { landmarks: null, lastRun: null };
+  }
 }
 export const WARM_RUN_HISTORY = 7;
 
@@ -314,10 +357,14 @@ export function appendWarmRun(prev: unknown, run: WarmRunUsage): WarmRunUsage[] 
 }
 
 /** 워밍 실행별 코스 사용량을 상태 행에 남긴다(최근 7회). 쓰기 실패는 워밍을 막지 않는다. */
-export async function recordWarmUsage(courses: WarmCourseUsage[], now = new Date()): Promise<void> {
+export async function recordWarmUsage(courses: WarmCourseUsage[], now = new Date(), targets?: string[]): Promise<void> {
   try {
     const r = await pool.query<{ payload: Record<string, unknown> }>(`select payload from place_candidate_cache where cache_key = $1`, [STATUS_KEY]);
-    await mergeStatus({ warmRuns: appendWarmRun(r.rows[0]?.payload?.warmRuns, { at: now.toISOString(), courses }) });
+    const payload = r.rows[0]?.payload;
+    await mergeStatus({
+      warmRuns: appendWarmRun(payload?.warmRuns, { at: now.toISOString(), courses, ...(targets ? { targets } : {}) }),
+      warmCourseState: applyWarmCourseState(payload?.warmCourseState, courses, now.toISOString()),
+    });
   } catch (err) {
     console.error("[courseBuildStatus] warm usage record failed:", err);
   }
@@ -474,6 +521,8 @@ export interface CourseBuildHealth {
   warmDailyShare: number | null;
   warmSampleRuns: number;
   warmSampleBuilds: number;
+  /** 코스별(`지역/일수`) 마지막 Google(text-pro) 실사용 갱신 시각과 그 뒤 연속 0회 횟수(작업지시서 2026-12-19) — 같은 코스가 며칠째 새로 안 만들어지는지. 기록 전이면 null. */
+  warmCourseState: Record<string, WarmCourseState> | null;
   /** 색인 코스별(`지역:일수`) 마지막 빌드의 날별 식사 수·시설 날·식사 0 날(1-기반). */
   mealsByRegion: Record<string, MealsSummary> | null;
   /** 지역·일수별 명소 풀 기록(작업지시서 2026-12-19) — 풀 크기·사전 명소 실패 사유·조용한 조회 실패. */
@@ -680,6 +729,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     lastRebuildOkAt: str(status?.lastRebuildOkAt),
     lastWarmAt: str(status?.lastWarmAt),
     lastWarmResult: str(status?.lastWarmResult),
+    warmCourseState: ((v) => (v && typeof v === "object" ? (v as Record<string, WarmCourseState>) : null))(status?.warmCourseState),
     mealsByRegion: ((v) => (v && typeof v === "object" ? (v as Record<string, MealsSummary>) : null))(status?.mealsByRegion),
     landmarksByRegion: ((v) => (v && typeof v === "object" ? (v as Record<string, LandmarkRegionRecord>) : null))(status?.landmarksByRegion),
     lastAnchorReport: ((v) => (v && typeof v === "object" ? (v as AnchorReportRecord) : null))(status?.lastAnchorReport),

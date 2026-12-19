@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { expiresBeforeNextWarm, fullShareKind, fullShareSummary, nextWarmAt, orderWarmTasks, seasonalWarmKeys, selectWarmTargets, usesFullDailyShare, warmTaskKey, withTransientRetry } from "./warmPlan";
+import { expiresBeforeNextWarm, fullShareKind, fullShareSummary, nextWarmAt, orderWarmTasks, seasonalWarmKeys, selectWarmTargets, usesFullDailyShare, warmFrontKeys, warmTaskKey, withTransientRetry } from "./warmPlan";
 
 // 작업지시서 2026-12-08 "색인 코스 500" §1-1.
 const t = (region: string, days: number) => ({ region, days });
@@ -139,5 +139,53 @@ describe("selectWarmTargets — 해외는 최근 사람 방문이 있을 때만"
   });
   it("방문 기록이 있어도 색인 목록에 없는 코스는 만들지 않는다", () => {
     expect(selectWarmTargets(all, new Set(["다낭/4"]), overseas).map(warmTaskKey)).toEqual(["제주/3", "경주/3"]);
+  });
+});
+
+// 작업지시서 2026-12-19 warm-landmark-failed-first §4.
+describe("orderWarmTasks — frontKeys 는 같은 순위 안에서만 앞으로", () => {
+  const idx = new Set(["오사카/3", "도쿄/3", "세부/4", "경주/3", "부산/2"]);
+  const input = [t("오사카", 3), t("도쿄", 3), t("세부", 4), t("경주", 3), t("부산", 2)];
+  it("같은 순위(만료 임박)에서 front 코스가 다른 코스보다 앞", () => {
+    const soon = new Set(["오사카/3", "도쿄/3", "경주/3", "부산/2"]);
+    const order = orderWarmTasks(input, new Set(), idx, soon, undefined, new Set(["경주/3", "부산/2"]));
+    expect(order.map(warmTaskKey)).toEqual(["경주/3", "부산/2", "오사카/3", "도쿄/3", "세부/4"]);
+  });
+  it("missing 은 여전히 맨 앞 — front 라도 순위를 넘지 못한다", () => {
+    const order = orderWarmTasks(input, new Set(["세부/4"]), idx, new Set(["오사카/3", "경주/3"]), undefined, new Set(["경주/3", "부산/2"]));
+    expect(order.map(warmTaskKey)).toEqual(["세부/4", "경주/3", "오사카/3", "부산/2", "도쿄/3"]);
+  });
+  it("front 가 없으면 기존 순서", () => {
+    expect(orderWarmTasks(input, new Set(), idx).map(warmTaskKey)).toEqual(input.map(warmTaskKey));
+  });
+});
+
+describe("warmFrontKeys", () => {
+  const label = (d: number) => `${d - 1}박${d}일`;
+  const targets = [t("경주", 3), t("제주", 3), t("부산", 2), t("오사카", 3)];
+  const lm = {
+    "경주/2박3일": { fetchFailed: true, dictSize: 6, placedDict: [] as string[] },
+    "제주/2박3일": { fetchFailed: false, dictSize: 6, placedDict: ["성산일출봉"] },
+    "부산/1박2일": { fetchFailed: false, dictSize: 5, placedDict: [] as string[] }, // 가드로 저장 건너뜀
+    "오사카/2박3일": { fetchFailed: false, dictSize: 0, placedDict: [] as string[] }, // 사전 없는 지역은 해당 없음
+  };
+  it("① 조회 실패·대표 명소 0곳 코스", () => {
+    expect([...warmFrontKeys(targets, lm, label)].sort()).toEqual(["경주/3", "부산/2"]);
+  });
+  it("② 지난 워밍 대상이었는데 처리 목록에 없던 코스", () => {
+    const keys = warmFrontKeys(targets, null, label, { targets: ["경주/3", "제주/3", "오사카/3"], processed: ["오사카/3"] });
+    expect([...keys].sort()).toEqual(["경주/3", "제주/3"]);
+  });
+  it("지난 대상 기록이 없으면 ② 는 비움(배포 직후)", () => {
+    expect(warmFrontKeys(targets, null, label, { processed: ["오사카/3"] }).size).toBe(0);
+    expect(warmFrontKeys(targets, null, label, null).size).toBe(0);
+  });
+});
+
+describe("selectWarmTargets — 변경 없음", () => {
+  it("국내는 항상, 해외는 방문 있을 때만", () => {
+    const all = [t("경주", 3), t("오사카", 3), t("도쿄", 3)];
+    const out = selectWarmTargets(all, new Set(["도쿄/3"]), (r) => r !== "경주");
+    expect(out.map(warmTaskKey)).toEqual(["경주/3", "도쿄/3"]);
   });
 });
