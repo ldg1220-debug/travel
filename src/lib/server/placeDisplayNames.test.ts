@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const queryMock = vi.fn();
 vi.mock("./db", () => ({ pool: { query: (...a: unknown[]) => queryMock(...a) } }));
 
 import { resolveKoreanNames, displaySpot } from "./placeDisplayNames";
-import { displayNameBlockKey, displayNameCounterKey, getDisplayNameHealth } from "./displayNameStats";
+import { displayNameBlockKey, displayNameCounterKey, displayNameFailedDetailKey, getDisplayNameHealth } from "./displayNameStats";
 
 const PID_A = "ChIJ_aaaaaaaaaaaaaaaaaaaa";
 const PID_B = "ChIJ_bbbbbbbbbbbbbbbbbbbb";
@@ -36,6 +36,10 @@ beforeEach(() => {
       return { rows: [] };
     }
     if (q.includes("insert into place_candidate_cache")) { cache.set(params[0] as string, JSON.parse(params[1] as string)); return { rows: [] }; }
+    if (q.includes("from place_candidate_cache") && q.includes(" like ")) {
+      const prefix = String(params[0]).replace(/%$/, "");
+      return { rows: [...cache.keys()].filter((k) => k.startsWith(prefix)).map((k) => ({ cache_key: k, payload: cache.get(k) })) };
+    }
     if (q.includes("from place_candidate_cache")) {
       const keys = Array.isArray(params[0]) ? (params[0] as string[]) : [params[0] as string];
       return { rows: keys.filter((k) => cache.has(k)).map((k) => ({ cache_key: k, payload: cache.get(k) })) };
@@ -44,6 +48,7 @@ beforeEach(() => {
   });
 });
 
+const detailCount = (d: string) => Number(cache.get(displayNameFailedDetailKey(d))?.count ?? 0);
 const count = (r: "reused" | "saved" | "rejected" | "failed" | "notLive") => Number(cache.get(displayNameCounterKey(r))?.count ?? 0);
 
 describe("resolveKoreanNames — 사유별 카운트", () => {
@@ -65,14 +70,30 @@ describe("resolveKoreanNames — 사유별 카운트", () => {
     expect(saved.size).toBe(0);
   });
   it("호출 실패·시간초과 → failed", async () => {
-    fetchMock.mockRejectedValueOnce(new Error("timeout"));
+    fetchMock.mockRejectedValueOnce(new DOMException("timed out", "TimeoutError"));
     await resolveKoreanNames([{ placeId: PID_A, name: "Some Cafe" }]);
     expect(count("failed")).toBe(1);
+    expect(detailCount("timeout")).toBe(1);
+  });
+  it("그 밖의 네트워크 오류 → failed/network", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("boom"));
+    await resolveKoreanNames([{ placeId: PID_A, name: "Some Cafe" }]);
+    expect(detailCount("network")).toBe(1);
+  });
+  it("응답 해석 실패 → failed/parse", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ content: [{ text: "no json here" }] }) });
+    await resolveKoreanNames([{ placeId: PID_A, name: "Some Cafe" }]);
+    expect(count("failed")).toBe(1);
+    expect(detailCount("parse")).toBe(1);
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => { throw new SyntaxError("bad"); } });
+    await resolveKoreanNames([{ placeId: PID_B, name: "Other Cafe" }]);
+    expect(detailCount("parse")).toBe(2);
   });
   it("HTTP 오류 → failed", async () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 529 });
     await resolveKoreanNames([{ placeId: PID_A, name: "Some Cafe" }]);
     expect(count("failed")).toBe(1);
+    expect(detailCount("http:529")).toBe(1);
   });
   it("live placeId 아님 → notLive(호출 없음)", async () => {
     await resolveKoreanNames([{ placeId: "local-1", name: "Some Cafe" }]);
@@ -99,11 +120,60 @@ describe("같은 날 재호출 차단", () => {
     expect(out.has(PID_A)).toBe(false);
     expect(out.get(PID_B)).toBe("다른 카페");
   });
-  it("실패한 placeId 도 같은 날 재호출 안 함", async () => {
+  it("실패한 placeId 는 1시간 안에는 재호출 안 함", async () => {
     fetchMock.mockRejectedValueOnce(new Error("boom"));
     await resolveKoreanNames([{ placeId: PID_A, name: "Some Cafe" }]);
     await resolveKoreanNames([{ placeId: PID_A, name: "Some Cafe" }]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  describe("실패는 1시간 뒤 재호출 · 하루 3번 상한", () => {
+    beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-12-19T00:00:00Z")); }); // 09:00 KST
+    afterEach(() => vi.useRealTimers());
+    const item = [{ placeId: PID_A, name: "Koren bbq bar MYEONDAN" }];
+    it("1시간 뒤 다시 불러 한글로 저장", async () => {
+      fetchMock.mockResolvedValueOnce({ ok: false, status: 529 });
+      await resolveKoreanNames(item);
+      vi.setSystemTime(new Date("2026-12-19T00:59:00Z"));
+      await resolveKoreanNames(item);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(new Date("2026-12-19T01:01:00Z"));
+      fetchMock.mockResolvedValueOnce(llm([{ i: 0, ko: "코렌 바비큐 바 면단" }]));
+      const out = await resolveKoreanNames(item);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(out.get(PID_A)).toBe("코렌 바비큐 바 면단");
+      expect(saved.get(PID_A)).toBe("코렌 바비큐 바 면단");
+    });
+    it("하루 3번까지만 — 4번째는 시간이 지나도 부르지 않음", async () => {
+      fetchMock.mockResolvedValue({ ok: false, status: 500 });
+      for (let h = 0; h < 5; h++) {
+        vi.setSystemTime(new Date(Date.UTC(2026, 11, 19, 0, h * 61)));
+        await resolveKoreanNames(item);
+      }
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+    it("다음 날에는 횟수가 다시 시작", async () => {
+      fetchMock.mockResolvedValue({ ok: false, status: 500 });
+      for (let h = 0; h < 3; h++) {
+        vi.setSystemTime(new Date(Date.UTC(2026, 11, 19, 0, h * 61)));
+        await resolveKoreanNames(item);
+      }
+      vi.setSystemTime(new Date("2026-12-20T00:00:00Z"));
+      await resolveKoreanNames(item);
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+    });
+    it("거절(rejected)은 시간이 지나도 그날은 재호출 없음", async () => {
+      fetchMock.mockResolvedValueOnce(llm([{ i: 0, ko: "Koren bbq bar MYEONDAN" }]));
+      await resolveKoreanNames(item);
+      vi.setSystemTime(new Date("2026-12-19T05:00:00Z"));
+      await resolveKoreanNames(item);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+    it("until·count 없는 옛 failed 차단 행은 바로 다시 부른다", async () => {
+      cache.set(displayNameBlockKey(PID_A), { reason: "failed" });
+      fetchMock.mockResolvedValueOnce(llm([{ i: 0, ko: "코렌 바비큐 바 면단" }]));
+      await resolveKoreanNames(item);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
   });
   it("다음 날(KST)에는 다시 부른다", async () => {
     const tomorrow = new Date(Date.now() + 36 * 3600_000);
@@ -118,6 +188,14 @@ describe("health — 오늘 건수 + 못 만든 이름", () => {
     const h = await getDisplayNameHealth();
     expect(h?.today).toEqual({ reused: 0, saved: 0, rejected: 1, failed: 0, notLive: 1 });
     expect(h?.recentMisses).toEqual(expect.arrayContaining([{ name: "Some Cafe", reason: "rejected" }, { name: "Local Place", reason: "notLive" }]));
+    expect(h?.failedDetail).toEqual({});
+  });
+  it("failed 는 하위 사유 건수와 최근 목록 detail 에 나온다", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 529 });
+    await resolveKoreanNames([{ placeId: PID_A, name: "Koren bbq bar MYEONDAN" }]);
+    const h = await getDisplayNameHealth();
+    expect(h?.failedDetail).toEqual({ "http:529": 1 });
+    expect(h?.recentMisses).toEqual([{ name: "Koren bbq bar MYEONDAN", reason: "failed", detail: "http:529" }]);
   });
   it("최대 10개만 남긴다", async () => {
     const items = Array.from({ length: 14 }, (_, i) => ({ placeId: `local-${i}`, name: `Place ${String.fromCharCode(65 + i)}` }));
