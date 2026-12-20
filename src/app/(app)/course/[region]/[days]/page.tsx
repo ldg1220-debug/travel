@@ -11,7 +11,7 @@ import { preload } from "react-dom";
 import { courseCoverPhoto } from "@/lib/courseCoverPhotos";
 import CourseCover from "@/components/CourseCover";
 import { GoogleAttribution } from "@/components/GoogleAttribution";
-import { applyDisplayNames } from "@/lib/server/placeDisplayNames";
+import { applyDisplayNames, applyDisplayNamesStale } from "@/lib/server/placeDisplayNames";
 import { getCourseBrief, peekBrief, peekStaleBrief, resolveScope, SyncBuildSkippedError, UnsupportedRegionError, type CourseBrief, type CourseDays } from "@/lib/server/courseBrief";
 import { fetchRelatedTripPosts } from "@/lib/server/coursePageLinks";
 import { CoursePageUnavailableError, judgeCourseBrief, resolveCoursePageRoute } from "@/lib/server/coursePageGate";
@@ -208,7 +208,7 @@ const loadCoursePage = cache(async (region: string, daysSegment: string, fromBlo
         // TTL 을 넘긴 저장본이라도 있으면 그 코스를 그대로 보여주고, 갱신은 내일 워밍이 맡는다.
         const stale = await peekStaleBrief(route.region, route.days).catch(() => null);
         if (stale && judgeCourseBrief(stale, route.region, route.days) == null) {
-          return { kind: "ok", brief: stale, region: route.region, days: route.days, indexed, stale: true };
+          return { kind: "ok", brief: await applyDisplayNamesStale(stale), region: route.region, days: route.days, indexed, stale: true };
         }
         return { kind: "refreshing", region: route.region, days: route.days, reason: `sync-skipped(${err.skipReason})` };
       }
@@ -222,7 +222,7 @@ const loadCoursePage = cache(async (region: string, daysSegment: string, fromBlo
     if (indexed && !permanent) {
       const stale = await peekStaleBrief(route.region, route.days).catch(() => null);
       if (stale && judgeCourseBrief(stale, route.region, route.days) == null) {
-        return { kind: "ok", brief: stale, region: route.region, days: route.days, indexed, stale: true };
+        return { kind: "ok", brief: await applyDisplayNamesStale(stale), region: route.region, days: route.days, indexed, stale: true };
       }
       return { kind: "refreshing", region: route.region, days: route.days, reason: "brief-threw" };
     }

@@ -178,6 +178,19 @@ export async function applyDisplayNamesReadOnly<T extends { spots: CourseBriefSp
 }
 
 /**
+ * 지시서 2026-12-20 #751 — TTL 지난 저장본(stale)으로 코스 페이지를 보여줄 때도 표시 이름을 정리한다.
+ * 읽기 전용(applyDisplayNamesReadOnly: LLM·Google 호출·저장 없음)이고, 저장분 조회가 실패해도
+ * 꼬리 정리·확인 표기 사전·대표 명소 사전("Dragon Bridge" → "드래곤 브리지")은 그대로 적용한다.
+ */
+export async function applyDisplayNamesStale<T extends { spots: CourseBriefSpot[]; region?: string }>(brief: T): Promise<T> {
+  try {
+    return await applyDisplayNamesReadOnly(brief);
+  } catch {
+    return { ...brief, spots: brief.spots.map((s) => displaySpot(s, undefined, brief.region)) };
+  }
+}
+
+/**
  * 실시간 코스(AI 코스 만들기) 응답의 장소 이름 정리 — 작업지시서 2026-12-01 §1-5. 홈 인기 코스와 같은 규칙(꼬리 정리 + 저장된 한글 표기 병기)이되
  * 읽기만 한다: 저장분(place_display_names)이 없으면 꼬리 정리만 하고, LLM·Google 호출·저장(insert)은 없다. 바뀐 이름은 원문을 originalName 에 둔다.
  */

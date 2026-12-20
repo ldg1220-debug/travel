@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const queryMock = vi.fn();
 vi.mock("./db", () => ({ pool: { query: (...a: unknown[]) => queryMock(...a) } }));
 
-import { resolveKoreanNames, displaySpot } from "./placeDisplayNames";
+import { resolveKoreanNames, displaySpot, applyDisplayNamesStale } from "./placeDisplayNames";
 import { displayNameBlockKey, displayNameCounterKey, displayNameFailedDetailKey, getDisplayNameHealth } from "./displayNameStats";
 
 const PID_A = "ChIJ_aaaaaaaaaaaaaaaaaaaa";
@@ -216,5 +216,27 @@ describe("색인 코스 4곳 표시 결과", () => {
     const s = displaySpot({ name: en, originalName: undefined }, undefined);
     expect(s.name).toBe(ko);
     expect(s.originalName).toBe(en);
+  });
+});
+
+describe("applyDisplayNamesStale — 지시서 2026-12-20 #751 (TTL 지난 저장본 표시)", () => {
+  const spot = (name: string, placeId = PID_A) => ({ name, placeId }) as unknown as import("./courseBrief").CourseBriefSpot;
+
+  it("저장본(stale)으로 보여줄 때도 사전 별칭 영문 이름을 한글 대표 이름으로 바꾸고 원문은 originalName 에 둔다(LLM 호출 없음)", async () => {
+    const out = await applyDisplayNamesStale({ region: "다낭", spots: [spot("Dragon Bridge"), spot("린응사", PID_B)] });
+    expect(out.spots[0]).toMatchObject({ name: "드래곤 브리지", originalName: "Dragon Bridge", placeId: PID_A });
+    expect(out.spots[1].name).toBe("린응사");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("다른 지역에서는 바꾸지 않는다", async () => {
+    const out = await applyDisplayNamesStale({ region: "도쿄", spots: [spot("Dragon Bridge")] });
+    expect(out.spots[0].name).toBe("Dragon Bridge");
+  });
+
+  it("저장분 조회가 실패해도 사전 한글 이름은 적용한다", async () => {
+    queryMock.mockImplementation(async () => { throw new Error("db down"); });
+    const out = await applyDisplayNamesStale({ region: "다낭", spots: [spot("Dragon Bridge")] });
+    expect(out.spots[0].name).toBe("드래곤 브리지");
   });
 });

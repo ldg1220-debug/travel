@@ -115,4 +115,11 @@ describe("다낭·방콕·하노이 대표 명소 별칭(2026-12-20)", () => {
     expect(landmarkKoreanName("하노이", "Hoan Kiem Lake")).toBe("호안끼엠 호수");
     expect(landmarkKoreanName("도쿄", "시부야 스크램블 스퀘어")).toBeNull();
   });
+  it("다른 지역에서는 별칭이 번지지 않고, 이미 한글인 이름은 그대로다", () => {
+    expect(landmarkKoreanName("도쿄", "Dragon Bridge")).toBeNull();
+    expect(landmarkKoreanName("방콕", "Dragon Bridge")).toBeNull();
+    expect(landmarkKoreanName("다낭", "Khaosan Road")).toBeNull();
+    expect(landmarkKoreanName("다낭", "드래곤 브리지")).toBeNull();
+    expect(landmarkKoreanName("다낭", "용다리")).toBeNull();
+  });
 });
