@@ -83,3 +83,36 @@ describe("오사카 대표 명소 별칭(2026-12-09)", () => {
     expect(matchesLandmarkName("도톤보리", "쓰텐카쿠")).toBe(false);
   });
 });
+
+describe("다낭·방콕·하노이 대표 명소 별칭(2026-12-20)", () => {
+  const cases: [string, string][] = [
+    ["My Khe Beach", "미케 해변"],
+    ["미케비치", "미케 해변"],
+    ["핑크성당", "다낭 대성당"],
+    ["Da Nang Cathedral", "다낭 대성당"],
+    ["Dragon Bridge", "드래곤 브리지"],
+    ["용다리", "드래곤 브리지"],
+    ["Khaosan Road", "카오산로드"],
+    ["Khao San Road", "카오산로드"],
+    ["카오산 로드", "카오산로드"],
+    ["호안끼엠 호", "호안끼엠 호수"],
+    ["Hoan Kiem Lake", "호안끼엠 호수"],
+  ];
+  it.each(cases)("%s ↔ %s", (name, dict) => {
+    expect(matchesLandmarkName(name, dict)).toBe(true);
+  });
+  it("다른 장소·부분 지점은 잡히지 않는다", () => {
+    expect(matchesLandmarkName("시부야 스크램블 스퀘어", "시부야 스크램블 교차로")).toBe(false);
+    expect(matchesLandmarkName("호안끼엠 호수 입구", "호안끼엠 호수")).toBe(false);
+    expect(matchesLandmarkName("호안끼엠 호수 주차장", "호안끼엠 호수")).toBe(false);
+    expect(matchesLandmarkName("호안끼엠 호 입구", "호안끼엠 호수")).toBe(false);
+  });
+  it("영문 별칭 매칭 명소는 한글 사전 이름으로 표시된다", () => {
+    expect(landmarkKoreanName("다낭", "My Khe Beach")).toBe("미케 해변");
+    expect(landmarkKoreanName("다낭", "Dragon Bridge")).toBe("드래곤 브리지");
+    expect(landmarkKoreanName("다낭", "Da Nang Cathedral")).toBe("다낭 대성당");
+    expect(landmarkKoreanName("방콕", "Khaosan Road")).toBe("카오산로드");
+    expect(landmarkKoreanName("하노이", "Hoan Kiem Lake")).toBe("호안끼엠 호수");
+    expect(landmarkKoreanName("도쿄", "시부야 스크램블 스퀘어")).toBeNull();
+  });
+});
