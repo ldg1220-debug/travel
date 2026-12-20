@@ -92,6 +92,59 @@ export async function recordHumanUserAgent(userAgent: string | null | undefined,
   }
 }
 
+/** 작업지시서 2026-12-21 "human-ua-course-spread" — 오늘 사람 방문의 UA(120자) × 코스 경로(80자) 조합 카운터 키. 구분자 | 는 양쪽에서 뺀다. */
+export function humanUaCourseKey(userAgent: string | null | undefined, path: string, now = new Date()): string {
+  const ua = (userAgent ?? "(none)").trim().replace(/\|/g, "").slice(0, UA_PREFIX_LEN) || "(none)";
+  return `course-ua-course:${ptDateString(now)}:${path.trim().replace(/\|/g, "").slice(0, 80)}|${ua}`;
+}
+
+export async function recordHumanUaCourse(userAgent: string | null | undefined, path: string, now = new Date()): Promise<void> {
+  try {
+    await pool.query(
+      `insert into place_candidate_cache (cache_key, payload) values ($1, jsonb_build_object('count', 1))
+       on conflict (cache_key) do update
+         set payload = jsonb_build_object('count', coalesce((place_candidate_cache.payload->>'count')::int, 0) + 1), created_at = now()`,
+      [humanUaCourseKey(userAgent, path, now)],
+    );
+  } catch (err) {
+    console.error("[courseBuildStatus] human ua course counter failed:", err);
+  }
+}
+
+export interface UaCourseSpread { userAgent: string; visits: number; distinctCourses: number }
+/** (경로|UA, 횟수) 행들을 UA 별 {visits, distinctCourses} 로 모아 방문 많은 순 상위 limit 개. */
+export function aggregateUaCourseSpread(rows: Array<{ key: string; n: number }>, limit = 10): UaCourseSpread[] {
+  const by = new Map<string, { visits: number; courses: Set<string> }>();
+  for (const { key, n } of rows) {
+    const bar = key.indexOf("|");
+    if (bar < 0) continue;
+    const path = key.slice(0, bar);
+    const ua = key.slice(bar + 1);
+    const e = by.get(ua) ?? { visits: 0, courses: new Set<string>() };
+    e.visits += n;
+    e.courses.add(path);
+    by.set(ua, e);
+  }
+  return [...by.entries()]
+    .map(([userAgent, e]) => ({ userAgent, visits: e.visits, distinctCourses: e.courses.size }))
+    .sort((a, b) => b.visits - a.visits || b.distinctCourses - a.distinctCourses)
+    .slice(0, limit);
+}
+
+export const CRAWLER_SPREAD_MIN_COURSES = 8;
+export const CRAWLER_SPREAD_COURSE_SHARE = 0.6;
+export const CRAWLER_SPREAD_MAX_VISITS_PER_COURSE = 1.5;
+/** distinctCourses ≥ max(8, 색인 코스 수 × 0.6) 이고 visits ≤ distinctCourses × 1.5 인 UA 수(코스를 1~2번씩 훑는 수집기 의심). */
+export function crawlerSpreadSuspects(spread: UaCourseSpread[] | null | undefined, indexedCount: number | null | undefined): number {
+  if (!spread) return 0;
+  const minCourses = Math.max(CRAWLER_SPREAD_MIN_COURSES, (indexedCount ?? 0) * CRAWLER_SPREAD_COURSE_SHARE);
+  return spread.filter((u) => u.distinctCourses >= minCourses && u.visits <= u.distinctCourses * CRAWLER_SPREAD_MAX_VISITS_PER_COURSE).length;
+}
+export function crawlerSpreadWarning(spread: UaCourseSpread[] | null | undefined, indexedCount: number | null | undefined): string | null {
+  const n = crawlerSpreadSuspects(spread, indexedCount);
+  return n >= 1 ? `사람 UA 중 코스 순회 수집기 의심 ${n}개` : null;
+}
+
 export interface HumanJsConfirmed { humanVisits: number | null; pageLoads: number | null; ratio: number | null }
 /** 사람 방문 대비 브라우저 페이지 로드(web vitals direct+soft) 비율 — humanVisits 0·null 이면 ratio null, 소수 둘째 자리. */
 export function humanJsConfirmed(humanVisits: number | null, pageLoads: { direct: number; soft: number } | null | undefined): HumanJsConfirmed {
@@ -182,7 +235,7 @@ export async function recordBlogLandingCourse(path: string, now = new Date()): P
 /** 이틀 넘은 User-Agent·코스 페이지 방문 카운터를 지운다(워밍 크론이 부른다). */
 export async function purgeOldUserAgents(): Promise<void> {
   try {
-    await pool.query(`delete from place_candidate_cache where (cache_key like 'course-ua:%' or cache_key like 'course-ua-human:%' or cache_key like 'course-human-entry:%' or cache_key like 'course-page:%' or cache_key like 'course-human-outcome:%' or cache_key like 'course-missing:%' or cache_key like 'course-blog-page:%' or cache_key like 'course-sync-by:%' or cache_key like 'feature-event-write:%') and created_at < now() - interval '2 days'`);
+    await pool.query(`delete from place_candidate_cache where (cache_key like 'course-ua:%' or cache_key like 'course-ua-human:%' or cache_key like 'course-ua-course:%' or cache_key like 'course-human-entry:%' or cache_key like 'course-page:%' or cache_key like 'course-human-outcome:%' or cache_key like 'course-missing:%' or cache_key like 'course-blog-page:%' or cache_key like 'course-sync-by:%' or cache_key like 'feature-event-write:%') and created_at < now() - interval '2 days'`);
   } catch (err) {
     console.error("[courseBuildStatus] ua purge failed:", err);
   }
@@ -634,6 +687,8 @@ export interface CourseBuildHealth {
   topHumanUserAgentsToday: Array<{ userAgent: string; count: number }> | null;
   /** 사람 방문 수 대비 브라우저 페이지 로드(webVitals 오늘 direct+soft) 비율 — 낮으면 수집기 의심(작업지시서 2026-12-20). */
   humanJsConfirmedToday: HumanJsConfirmed;
+  /** 오늘 사람 UA 상위 10 별 방문 수·본 코스 수(작업지시서 2026-12-21). 읽기 실패 시 null. */
+  humanUaCourseSpreadToday: UaCourseSpread[] | null;
   /** 색인 코스 페이지 실제 방문자 속도(작업지시서 2026-12-09) — 오늘·7일 표본 수와 LCP·INP(ms)·CLS p75. 표본 5 미만이면 samples 만. */
   webVitals: WebVitalsHealth | null;
   /** 오늘(KST) 코스 생성에서 LLM 이 실패해 규칙 기반(휴리스틱)으로 폴백한 횟수 — 코스 키(`지역/일수`)별, 예: {"제주/2박3일": 1}. 충전 후 다시 만들 대상 확인용. 읽기 실패 시 null. */
@@ -697,6 +752,19 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
       return null;
     }
   };
+  const humanUaCourseSpread = async (): Promise<UaCourseSpread[] | null> => {
+    try {
+      const prefix = `course-ua-course:${ptDateString(now)}:`;
+      const r = await pool.query<{ cache_key: string; n: number | null }>(
+        `select cache_key, (payload->>'count')::int as n from place_candidate_cache where cache_key like $1 limit 5000`,
+        [`${prefix}%`],
+      );
+      return aggregateUaCourseSpread(r.rows.map((row) => ({ key: row.cache_key.slice(prefix.length), n: row.n ?? 0 })));
+    } catch (err) {
+      console.error("[courseBuildStatus] human ua course spread failed:", err);
+      return null;
+    }
+  };
   const humanByEntry = async (): Promise<CourseBuildHealth["humanByEntryToday"]> => {
     const rows = await Promise.all(HUMAN_ENTRIES.map((e) => read(humanEntryKey(e, now))));
     if (rows.some((p) => p == null)) return null;
@@ -750,7 +818,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     if (rows.some((p) => p == null)) return null;
     return rows.reduce((sum, p) => sum + (typeof p?.count === "number" ? p.count : 0), 0);
   };
-  const [status, stale, human, bot, sync, botRebuild, versionProgress, internal, api, blogLanding, topUserAgents, topHumanUserAgentsToday, topCoursePagesToday, blogLanding7d, blogLandingByCourseToday, blogLandingSync, humanByEntryToday, humanByOutcomeToday, missingCoursePagesToday, syncBuildsTodayBy, landmarkGuardSkippedToday, syncSkipped, syncLocked, syncRepeatBlocked, indexedUnavailable, webVitals, llmFallbackToday] = await Promise.all([
+  const [status, stale, human, bot, sync, botRebuild, versionProgress, internal, api, blogLanding, topUserAgents, topHumanUserAgentsToday, topCoursePagesToday, blogLanding7d, blogLandingByCourseToday, blogLandingSync, humanByEntryToday, humanByOutcomeToday, missingCoursePagesToday, syncBuildsTodayBy, landmarkGuardSkippedToday, syncSkipped, syncLocked, syncRepeatBlocked, indexedUnavailable, webVitals, llmFallbackToday, humanUaCourseSpreadToday] = await Promise.all([
     read(STATUS_KEY),
     read(courseCounterKey("stale", now)),
     read(courseCounterKey("human", now)),
@@ -778,6 +846,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     read(courseCounterKey("indexedUnavailable", now)),
     getWebVitals(),
     getLlmFallbackToday(now),
+    humanUaCourseSpread(),
   ]);
   const str = (v: unknown) => (typeof v === "string" ? v : null);
   const count = (p: Record<string, unknown> | null) => (p == null ? null : typeof p.count === "number" ? p.count : 0);
@@ -825,6 +894,7 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     topUserAgents,
     topHumanUserAgentsToday,
     humanJsConfirmedToday: humanJsConfirmed(count(human), webVitals?.today.pageLoads),
+    humanUaCourseSpreadToday,
     webVitals,
     llmFallbackToday,
   };

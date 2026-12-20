@@ -5,7 +5,7 @@ import { getCourseMapRenderHealth } from "@/lib/server/courseMapRenderStats";
 import { getMapsUsage, PACED_SKUS } from "@/lib/server/mapsBudget";
 import { briefCacheKey, COURSE_ALGO_VERSION, resolveScope } from "@/lib/server/courseBrief";
 import { INDEXED_COURSES } from "@/lib/indexedCourses";
-import { getCourseBuildStatus, computeWarmBudgetFit, expiringBeforeNextWarmWarning, humanJsConfirmedWarning, indexedMissingWarning, warmBudgetWarning, zeroLandmarkWarning } from "@/lib/server/courseBuildStatus";
+import { getCourseBuildStatus, computeWarmBudgetFit, expiringBeforeNextWarmWarning, humanJsConfirmedWarning, crawlerSpreadWarning, indexedMissingWarning, warmBudgetWarning, zeroLandmarkWarning } from "@/lib/server/courseBuildStatus";
 import { getFlightsHealth } from "@/lib/server/flightPrices";
 import { featureEventWriteWarnings, getFeatureEventWrites } from "@/lib/server/featureEventWrites";
 import { getDisplayNameHealth } from "@/lib/server/displayNameStats";
@@ -77,6 +77,9 @@ export async function GET() {
   // 작업지시서 2026-12-20 — 사람 방문 대비 브라우저 확인 비율이 낮으면(수집기 의심) 한 줄.
   const humanJsWarning = humanJsConfirmedWarning(courseBuild.humanJsConfirmedToday);
   if (humanJsWarning) warnings.push(humanJsWarning);
+  // 작업지시서 2026-12-21 — 사람 UA 가 색인 코스 대부분을 1~2번씩 훑으면(순회 수집기 의심) 한 줄. 판정은 바꾸지 않는다.
+  const spreadWarning = crawlerSpreadWarning(courseBuild.humanUaCourseSpreadToday, courseBuild.indexed?.total);
+  if (spreadWarning) warnings.push(spreadWarning);
   // 작업지시서 2026-12-19 — 이벤트 저장 실패·기록 멈춤(ok 는 그대로).
   warnings.push(...featureEventWriteWarnings(featureEventWrites, courseBuild.visitsHumanToday));
   // 작업지시서 2026-12-19 — 오늘 같은 400 거절이 2회 이상이면 한 줄 경고(ok 는 그대로).
