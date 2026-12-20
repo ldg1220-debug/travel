@@ -45,6 +45,8 @@ import {
   makeLandmarkTrace,
   ensureMinLandmarks,
   ensureDayMeals,
+  seedMealPool,
+  makeMealFetchTracker,
   preferHangulMeals,
   type MealDiag,
   mealSearchCenter,
@@ -3815,6 +3817,62 @@ describe("색인 코스 마무리", () => {
     const pool = new Map<string, Place>([["r", place("r", { name: "이치란 라멘", lat: 34.669, lng: 135.502, category: "ramen_restaurant", searchRank: 0 })]]);
     const out = await ensureDayMeals([[plain("a", "도톤보리", 34.6687, 135.5013)]], "오사카", 8, async () => [], undefined, { overseas: true, pool });
     expect(out[0].find((x) => x.meal)?.name).toBe("이치란 라멘");
+  });
+
+  it("ensureDayMeals(방콕 4일차형): 보강 검색이 503 으로 실패해도 미리 채운 풀의 반경 안 식당으로 식사 1곳을 넣는다", async () => {
+    const days = [[plain("a", "아룬 사원", 13.7437, 100.4889), plain("b", "딸랏 너이", 13.7326, 100.5105)]];
+    const seeded = place("s", { name: "낀롬 촘싸판", lat: 13.742, lng: 100.495, category: "thai_restaurant", searchRank: 0 });
+    const pool = new Map<string, Place>();
+    seedMealPool(pool, [seeded, plain("x", "왓포", 13.746, 100.493)]);
+    expect(pool.size).toBe(1); // 식당만
+    const tracker = makeMealFetchTracker();
+    const diag = { gaps: [], facilityMealDays: [] } as MealDiag;
+    const out = await ensureDayMeals(days, "방콕", 8, async () => {
+      tracker.onFailure(503);
+      return [];
+    }, diag, { overseas: true, pool, takeFetchFailure: tracker.take });
+    expect(out[0].find((x) => x.meal)?.name).toBe("낀롬 촘싸판");
+    expect(diag.gaps).toEqual([]);
+  });
+
+  it("ensureDayMeals: 보강 검색 실패(503·예외)는 mealGapReasons 에 fetchFailed/failStatus 분류 문자열로만 남는다", async () => {
+    const day = () => [[plain("a", "아룬 사원", 13.7437, 100.4889)]];
+    const tracker = makeMealFetchTracker();
+    const paced = { gaps: [], facilityMealDays: [] } as MealDiag;
+    await ensureDayMeals(day(), "방콕", 8, async () => {
+      tracker.onFailure(503);
+      return [];
+    }, paced, { overseas: true, takeFetchFailure: tracker.take });
+    expect(paced.gaps[0]).toMatchObject({ day: 1, poolSize: 0, fetchFailed: true, failStatus: "paced" });
+    const s500 = { gaps: [], facilityMealDays: [] } as MealDiag;
+    await ensureDayMeals(day(), "방콕", 8, async () => {
+      tracker.onFailure(500);
+      return [];
+    }, s500, { overseas: true, takeFetchFailure: tracker.take });
+    expect(s500.gaps[0].failStatus).toBe("status-500");
+    const thrown = { gaps: [], facilityMealDays: [] } as MealDiag;
+    await ensureDayMeals(day(), "방콕", 8, async () => {
+      throw new Error("secret-body");
+    }, thrown, { overseas: true });
+    expect(thrown.gaps[0]).toMatchObject({ fetchFailed: true, failStatus: "exception" });
+    expect(JSON.stringify(thrown.gaps)).not.toContain("secret-body");
+    const ok = { gaps: [], facilityMealDays: [] } as MealDiag;
+    await ensureDayMeals(day(), "방콕", 8, async () => [], ok, { overseas: true });
+    expect(ok.gaps[0].fetchFailed).toBeUndefined();
+  });
+
+  it("ensureDayMeals: 미리 채운 풀의 한식당·카페는 해외에서 여전히 제외된다(국내는 한식당 허용)", async () => {
+    const korean = place("k", { name: "서울 한식당", lat: 13.743, lng: 100.49, category: "korean_restaurant", searchRank: 0 });
+    const cafe = place("c", { name: "Blue Cafe", lat: 13.743, lng: 100.49, category: "cafe", searchRank: 1 });
+    const pool = new Map<string, Place>();
+    seedMealPool(pool, [korean, cafe]);
+    const diag = { gaps: [], facilityMealDays: [] } as MealDiag;
+    const out = await ensureDayMeals([[plain("a", "아룬 사원", 13.7437, 100.4889)]], "방콕", 8, async () => [], diag, { overseas: true, pool });
+    expect(out[0].some((x) => x.meal)).toBe(false);
+    expect(diag.gaps[0]).toMatchObject({ eligible: 0 });
+    expect(diag.gaps[0].excluded?.korean).toBe(1);
+    const dom = await ensureDayMeals([[plain("a", "아룬 사원", 13.7437, 100.4889)]], "방콕", 8, async () => [], undefined, { overseas: false, pool: new Map(pool) });
+    expect(dom[0].find((x) => x.meal)?.name).toBe("서울 한식당");
   });
 
   it("ensureDayMeals: 식당이 없는 날(종일시설 날 제외)에 그 날 권역 식당 1곳을 넣는다", async () => {

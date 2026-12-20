@@ -3,7 +3,7 @@ import { PLACES_CONTENT_TTL_MS, PLACES_LATLNG_TTL_MS } from "@/lib/server/places
 import { currentMapsSource, isBackgroundSource, isMapsBudgetExhausted, isMapsThrottled, reserveMapsOp, runWithMapsRoute, runWithMapsSource } from "@/lib/server/mapsBudget";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
-import { acquireSyncBuildLock, bumpCourseCounter, bumpHumanEntry, checkSyncBuildSkip, isSyncBuiltToday, releaseSyncBuildLock, recordSyncBuildResult, type HumanEntry, recordAnchorReport, recordLandmarkGuardSkip, recordLandmarkRegion, recordRebuildEvent, recordUserAgent, recordHumanUserAgent } from "@/lib/server/courseBuildStatus";
+import { acquireSyncBuildLock, bumpCourseCounter, bumpHumanEntry, checkSyncBuildSkip, isSyncBuiltToday, releaseSyncBuildLock, recordSyncBuildResult, type HumanEntry, recordAnchorReport, classifyLandmarkFailure, recordLandmarkGuardSkip, recordLandmarkRegion, recordRebuildEvent, recordUserAgent, recordHumanUserAgent } from "@/lib/server/courseBuildStatus";
 import { recordDeferredRebuild } from "@/lib/server/courseVisits";
 import { isIndexedCourse } from "@/lib/indexedCourses";
 import type { Place } from "@/lib/types";
@@ -3771,6 +3771,41 @@ export function dropOverseasKoreanMeals(dayGroups: FinalStop[][]): FinalStop[][]
   return dayGroups.map((d) => d.filter((s) => !(isRestaurantStop(s) && isKoreanRestaurant(s))));
 }
 
+/** 식당 후보 판정 — 영문 primaryType 뿐 아니라 한글 분류("음식점")·이름 음식 신호도 식당으로 본다(ensureDayMeals·풀 미리 채우기 공통). */
+const isFoodPlace = (p: Place) =>
+  isEatingPlaceType((p.category ?? "").toLowerCase()) || liveCategoryBucket(p.category ?? "") === "음식점" || courseSpotCategory({ category: p.category ?? "", name: p.name ?? "" }) === "음식점";
+
+const mealPoolKey = (p: Place) => p.id ?? `${p.name}|${p.lat}|${p.lng}`;
+
+/**
+ * 식사 후보 풀을 처음 코스 생성 단계에서 이미 받은 후보(메모리에 있는 스톱) 중 식당으로 미리 채운다 — 새 Places 호출 없음.
+ * 식사 보강 검색이 하루 몫(503)에 막혀 풀이 비어도 보강 단계가 이 후보를 쓴다(작업지시서 2026-12-21, 방콕 4일차 식당 0곳).
+ * 한식당·카페 제외는 ensureDayMeals 의 eligible 필터가 그대로 맡는다.
+ */
+export function seedMealPool(pool: Map<string, Place>, candidates: readonly Place[]): void {
+  for (const p of candidates) {
+    if (!isFoodPlace(p) || isLodging(p)) continue;
+    const key = mealPoolKey(p);
+    if (!pool.has(key)) pool.set(key, p);
+  }
+}
+
+/** 식사 보강 검색의 실패 상태를 onCandidateFetchFailure 콜백에서 받아 ensureDayMeals 가 읽어 가게 한다(상태 코드만 — 본문·키 없음). */
+export function makeMealFetchTracker(onFailure?: (status: number) => void): { onFailure: (status: number) => void; take: () => number | undefined } {
+  let last: number | undefined;
+  return {
+    onFailure: (status) => {
+      last = status;
+      onFailure?.(status);
+    },
+    take: () => {
+      const s = last;
+      last = undefined;
+      return s;
+    },
+  };
+}
+
 /**
  * 하루 식사 최소 1 — 식당이 없는 날(종일시설 날 제외)은 그 날 권역 후보(#344 권역 검색)에서 가까운 식당 1곳을 넣는다. 섬 날도 섬 근처 1곳. 날이 가득(5곳)이면 앵커·사전이 아닌 가장 인기 낮은 명소를
  * 대신 뺀다(명소가 2곳 이하면 넣지 않는다). 작업지시서 2026-10-30 §3⑥.
@@ -3781,7 +3816,7 @@ export async function ensureDayMeals(
   maxKm: number,
   fetchArea: (center: { lat: number; lng: number }, kind: "restaurant") => Promise<Place[]>,
   diag?: MealDiag,
-  opts?: { overseas?: boolean; pool?: Map<string, Place> },
+  opts?: { overseas?: boolean; pool?: Map<string, Place>; /** 직전 fetchArea 가 콜백으로 알린 실패 상태(없으면 undefined) — 읽으면 비운다. */ takeFetchFailure?: () => number | undefined },
 ): Promise<FinalStop[][]> {
   const days = dayGroups.map((d) => [...d]);
   const seenPool = opts?.pool ?? new Map<string, Place>(); // 이미 받은 식당 후보 — 다른 날·앞선 단계 검색 결과도 재사용한다(새 검색 없음)
@@ -3792,12 +3827,17 @@ export async function ensureDayMeals(
     const radiusKm = facility ? FACILITY_COMPANION_MAX_KM : maxKm;
     const all = days.flat();
     const center = facility ? { lat: facility.lat, lng: facility.lng } : mealSearchCenter(day, maxKm);
-    const fetched = await fetchArea(center, "restaurant").catch(() => []);
-    for (const p of fetched) seenPool.set(p.id ?? `${p.name}|${p.lat}|${p.lng}`, p);
+    // 실패(503 등)를 삼키지 않고 분류 문자열로 진단에 남긴다 — 풀에 이미 받은 후보가 있으면 그걸로 계속 채운다.
+    let failStatus: string | undefined;
+    opts?.takeFetchFailure?.(); // 이전 호출의 잔여 상태 비우기
+    const fetched = await fetchArea(center, "restaurant").catch(() => {
+      failStatus = classifyLandmarkFailure(null);
+      return [] as Place[];
+    });
+    const failedCode = opts?.takeFetchFailure?.();
+    if (failedCode !== undefined && !failStatus) failStatus = classifyLandmarkFailure(failedCode);
+    for (const p of fetched) seenPool.set(mealPoolKey(p), p);
     const list = [...seenPool.values()];
-    // 영문 primaryType 뿐 아니라 한글 분류("음식점")·이름 음식 신호도 식당 후보로 본다(분류가 비어 후보가 전부 탈락해 코스 전체가 식당 0곳이 되는 것을 막는다).
-    const isFoodPlace = (p: Place) =>
-      isEatingPlaceType((p.category ?? "").toLowerCase()) || liveCategoryBucket(p.category ?? "") === "음식점" || courseSpotCategory({ category: p.category ?? "", name: p.name ?? "" }) === "음식점";
     // 해외는 현지 음식이 목적 — 한식당은 후보에서 뺀다(capOverseasKoreanRestaurants 뒤에 도는 이 단계가 한식당을 다시 들이던 문제, 작업지시서 2026-12-08). 국내는 그대로.
     const eligible = list.filter((p) => isFoodPlace(p) && !(opts?.overseas && isKoreanRestaurant(p)) && !isCafePlace(p) &&!isAlreadyInCourse(p, all) && !all.some((o) => isDuplicateStop(o, p as FinalStop, region)));
     // 해외는 같은 반경 안 후보끼리 한글 이름이 있는 쪽을 먼저(영문뿐인 후보는 한글 후보가 없을 때만 — 식사 0끼 방지, 작업지시서 2026-12-08). 추가 호출 없음.
@@ -3849,6 +3889,7 @@ export async function ensureDayMeals(
           donorDays: days.filter((d) => d !== day && d.filter(isRestaurantStop).length >= 2).length,
           poolSize: list.length,
           eligible: eligible.length,
+          ...(failStatus ? { fetchFailed: true, failStatus } : {}),
           excluded: {
             notFood: list.filter((p) => !isFoodPlace(p)).length,
             korean: list.filter((p) => isFoodPlace(p) && !!opts?.overseas && isKoreanRestaurant(p)).length,
@@ -3923,6 +3964,10 @@ export interface MealGapReason {
   excluded?: { notFood: number; korean: number; cafe: number; inCourse: number };
   /** 후보 문제가 아니라 자리 문제로 못 넣은 경우("full-few-sights": 하루가 가득인데 뺄 명소가 2곳 이하). */
   reason?: string;
+  /** 식사 보강 검색(fetchArea)이 실패(한도·페이싱 503 등)했는지 — 작업지시서 2026-12-21. */
+  fetchFailed?: boolean;
+  /** 분류 문자열만("paced"·"status-500"·"exception") — 응답 본문·키는 싣지 않는다. */
+  failStatus?: string;
 }
 export interface MealDiag {
   gaps: MealGapReason[];
@@ -5247,6 +5292,8 @@ export async function buildBrief(
   landmarkTrace.stage("day-rules(dedupe·compactness·composition)", capped.flat().map((x) => x.name ?? ""), "dedupe|compactness|composition");
   let lmFetch: LandmarkPoolFetch | null = null; // 작업지시서 2026-12-19 — health landmarksByRegion 용
   const mealPool = new Map<string, Place>(); // 식당 후보 공유 풀 — 식사 보강 단계들이 같은 후보를 다시 쓴다(새 유료 호출 없음)
+  seedMealPool(mealPool, dayStops.flat()); // 처음 생성 단계에서 이미 받은 식당 후보로 미리 채운다(2026-12-21) — 보강 검색이 503 으로 막혀도 쓸 후보가 남는다
+  const mealTracker = makeMealFetchTracker(onCandidateFetchFailure);
   if (indexedCourse) {
     // 색인 코스 마무리 — 대표 명소 최소 보장(도시형) → 하루 식사 최소 1. 라우팅 전 마지막 단계다.
     if (style !== "resort") {
@@ -5263,9 +5310,9 @@ export async function buildBrief(
     }
     if (scope === "overseas") capped = dropOverseasKoreanMeals(capped);
     capped = await ensureDayMeals(capped, region, scope === "domestic" ? spreadKm : 8, (center, kind) =>
-      fetchAreaCandidates(region, center, ((scope === "domestic" ? spreadKm : 8) * 1000) / 2, kind, onCandidateFetchFailure),
+      fetchAreaCandidates(region, center, ((scope === "domestic" ? spreadKm : 8) * 1000) / 2, kind, mealTracker.onFailure),
       undefined,
-      { overseas: scope === "overseas", pool: mealPool },
+      { overseas: scope === "overseas", pool: mealPool, takeFetchFailure: mealTracker.take },
     );
     if (scope === "overseas") capped = preferHangulMeals(capped, [...mealPool.values()], region);
   }
@@ -5301,7 +5348,7 @@ export async function buildBrief(
     if (indexedCourse) {
       if (scope === "overseas") rebalanced = dropOverseasKoreanMeals(rebalanced);
       rebalanced = markNightViewStops(
-        await ensureDayMeals(rebalanced, region, scope === "domestic" ? spreadKm : 8, (center, kind) => fetchAreaCandidates(region, center, ((scope === "domestic" ? spreadKm : 8) * 1000) / 2, kind, onCandidateFetchFailure), mealDiag, { overseas: scope === "overseas", pool: mealPool }),
+        await ensureDayMeals(rebalanced, region, scope === "domestic" ? spreadKm : 8, (center, kind) => fetchAreaCandidates(region, center, ((scope === "domestic" ? spreadKm : 8) * 1000) / 2, kind, mealTracker.onFailure), mealDiag, { overseas: scope === "overseas", pool: mealPool, takeFetchFailure: mealTracker.take }),
         region,
       );
       if (scope === "overseas") rebalanced = preferHangulMeals(rebalanced, [...mealPool.values()], region);
@@ -5321,8 +5368,13 @@ export async function buildBrief(
   // 마지막 안전망(작업지시서 2026-12-09) — 라우팅이 식당을 빼 종일시설 아닌 날이 식사 0끼가 됐으면, 이미 받아 둔 후보 풀(새 검색 없음)로 한 번 더 채우고 바뀐 날만 다시 라우팅한다.
   if (indexedCourse && zeroMealDayIndexes(routedDays.map((d) => d.stops.filter(isRestaurantStop).length), routedDays.map((d) => d.stops.some(isDayFacility))).length > 0) {
     const before = routedDays.map((d) => d.stops);
+    const earlierFailures = new Map(mealDiag.gaps.filter((g) => g.fetchFailed).map((g) => [g.day, g.failStatus]));
     mealDiag.gaps = [];
     let repaired = await ensureDayMeals(scope === "overseas" ? dropOverseasKoreanMeals(before) : before, region, scope === "domestic" ? spreadKm : 8, async () => [...mealPool.values()], mealDiag, { overseas: scope === "overseas", pool: mealPool });
+    for (const g of mealDiag.gaps) {
+      const st = earlierFailures.get(g.day); // 이 안전망은 이미 받은 풀만 쓰므로, 앞 단계의 검색 실패 사유를 이어 붙인다
+      if (st && !g.fetchFailed) Object.assign(g, { fetchFailed: true, failStatus: st });
+    }
     repaired = dedupeFinalDayGroupsByDictionary(repaired, region);
     const sameIds = (a: FinalStop[], b: FinalStop[]) => a.length === b.length && a.every((s, k) => s.id === b[k].id);
     const changedDays = repaired.map((stops, i) => !sameIds(stops, before[i]));

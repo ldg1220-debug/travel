@@ -230,7 +230,7 @@ export interface AnchorReportRecord {
   zeroMealDays?: number[];
   /** 해외 색인 코스 식사 장소별 유형(Google primaryType) — 한식당 판정이 왜 걸렸는지/안 걸렸는지 확인용(작업지시서 2026-12-08). */
   mealPlaces?: MealPlaceRecord[];
-  mealGapReasons?: Array<{ day: number; facility: boolean; candidatesWithin3km: number; nearestRestaurantKm: number | null; donorDays: number }>;
+  mealGapReasons?: Array<{ day: number; facility: boolean; candidatesWithin3km: number; nearestRestaurantKm: number | null; donorDays: number; fetchFailed?: boolean; failStatus?: string }>;
 }
 export interface MealPlaceRecord {
   day: number;
