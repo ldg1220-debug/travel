@@ -862,3 +862,6 @@ CREATE TABLE IF NOT EXISTS instagram_opt_outs (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE instagram_opt_outs ENABLE ROW LEVEL SECURITY;
+
+-- 2026-12-20 임시 진단용으로 만들었던 웹훅 원문 표본 테이블 — 2026-12-20 진단 종료로 정리한다.
+DROP TABLE IF EXISTS instagram_webhook_samples;

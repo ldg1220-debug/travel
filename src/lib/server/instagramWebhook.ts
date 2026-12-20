@@ -7,8 +7,13 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
  *
  * 2026-12-18 확장(피클 지시): 인포크링크식 2단계 팔로우 유도 DM + 다중 계정 분기.
  *   - 계정(@k.secret.sauce / @tradule.official)별 키워드·링크·토큰·모드 설정
- *   - 1단계: 키워드 댓글 → 팔로우 후 버튼을 누르라는 안내 DM + Quick Reply 버튼
- *   - 2단계: 버튼 클릭(postback / quick_reply 웹훅) → 실제 링크 + 대가성 안내 DM
+ *   - 1단계: 키워드 댓글 → 팔로우 여부를 확인하는 버튼 템플릿 카드
+ *   - 2단계: 버튼 클릭(postback / quick_reply 웹훅) → 링크 버튼 카드 + 대가성 안내
+ * 2026-12-20 개편(피클 지시): Quick Reply 칩 대신 Meta Instagram Messaging API의
+ *   버튼 템플릿(attachment.type="template", template_type="button") 카드로 보낸다.
+ *   - 1단계 버튼: postback "팔로우 확인" → payload "ig_follow_v1:<키워드>"
+ *   - 2단계·instant 버튼: web_url "{topic} 바로가기" → linkHubUrl
+ *   버튼 템플릿은 모바일 인스타 앱에서만 렌더된다(웹 버전 미지원 — Meta 문서).
  *
  * 이 파일은 서명 검증·이벤트 정규화·키워드 판정·계정 설정 파싱·문구 생성만 한다.
  * Graph API 호출은 instagramReply.ts, 중복·수신거부 기록은 instagramReplyStore.ts.
@@ -36,9 +41,17 @@ export const SEND_WINDOW_START_HOUR_KST = 8;
 export const SEND_WINDOW_END_HOUR_KST = 21;
 
 /** 2단계 팔로우 게이트 버튼 기본 문구와 버튼 payload 접두어. */
-export const DEFAULT_FOLLOW_BUTTON_LABEL = "팔로우 완료! 링크 받기";
+export const DEFAULT_FOLLOW_BUTTON_LABEL = "팔로우 확인";
 export const DEFAULT_FOLLOW_TOPIC = "레시피·재료";
 export const FOLLOW_GATE_PAYLOAD_PREFIX = "ig_follow_v1:";
+
+/** 버튼 템플릿(template_type="button") 제약 — Meta Instagram Messaging 문서 기준. */
+export const BUTTON_TITLE_MAX_LENGTH = 20;
+export const BUTTON_TEMPLATE_TEXT_MAX_LENGTH = 640;
+export const BUTTON_TEMPLATE_MAX_BUTTONS = 3;
+export const POSTBACK_PAYLOAD_MAX_LENGTH = 1000;
+/** 계정에 topic 이 없을 때 링크 버튼 제목에 쓸 기본 주제. */
+export const DEFAULT_LINK_BUTTON_TOPIC = "링크";
 /**
  * 대가성 안내 기본 문구 — 제휴(affiliate) 링크일 때만 붙인다.
  * 쿠팡 파트너스 권장 문구(공정위 추천·보증 등에 관한 표시·광고 심사지침)를 그대로 쓴다.
@@ -53,6 +66,18 @@ export type ReplyMode = "instant" | "follow_gate";
 
 /** 키워드별 링크. affiliate=true 면 최종 DM 에 대가성 안내를 붙인다. */
 export type KeywordLink = { url: string; affiliate?: boolean };
+
+/** 버튼 템플릿 버튼 — Instagram 은 postback 과 web_url 만 지원한다. */
+export type TemplateButton =
+  | { type: "postback"; title: string; payload: string }
+  | { type: "web_url"; title: string; url: string };
+
+/** message.attachment.payload — template_type="button" 카드. */
+export type ButtonTemplatePayload = {
+  template_type: "button";
+  text: string;
+  buttons: TemplateButton[];
+};
 
 /** 인스타그램 계정(전문 계정) 1개의 설정. 웹훅 entry.id = igUserId 로 찾는다. */
 export type InstagramAccountConfig = {
@@ -363,8 +388,12 @@ export function buildFollowGateCompleteEventKey(
 
 /**
  * 웹훅 본문을 처리 단위로 편다. Meta 는 댓글을 `changes[field=comments]`,
- * DM·버튼 클릭을 `messaging[]` 로 보낸다. 읽을 수 없는 항목은 조용히 버린다 —
- * 형식이 조금 달라도 500 으로 재시도를 유발하지 않는 쪽이 안전하다.
+ * DM·버튼 클릭을 `messaging[]` 로 보내거나(Instagram Login),
+ * Unified Login(Facebook Login for Business)은 모든 필드를 `changes[field=...]`
+ * (`messages`·`messaging_postbacks`)로 보낸다(2026-12-20 실측 — 버튼 클릭이
+ * `changes[field=messaging_postbacks]` 로 오는데 `messaging[]` 만 읽고 있어 놓쳤다).
+ * 두 모양을 모두 읽는다. 읽을 수 없는 항목은 조용히 버린다 — 형식이 조금 달라도
+ * 500 으로 재시도를 유발하지 않는 쪽이 안전하다.
  */
 export function collectTasks(body: unknown): NormalizedTask[] {
   const root = asRecord(body);
@@ -379,66 +408,39 @@ export function collectTasks(body: unknown): NormalizedTask[] {
     const igUserId = asString(entry.id);
     if (!igUserId) continue;
 
-    for (const changeRaw of asArray(entry.changes)) {
-      const change = asRecord(changeRaw);
-      if (!change || change.field !== "comments") continue;
-      const value = asRecord(change.value);
-      if (!value) continue;
-      // Unified Login(구 Facebook Login for Business) 웹훅은 댓글 ID 를 `comment_id` 로 보낸다.
-      // 구 Instagram Login 방식은 `id` — 둘 다 읽어 어느 쪽이 와도 처리한다.
-      const commentId = asString(value.comment_id) ?? asString(value.id);
-      if (!commentId) continue;
-      const from = asRecord(value.from);
-      const fromId = asString(from?.id) ?? "";
-      const media = asRecord(value.media);
-      tasks.push({
-        kind: "comment",
-        eventKey: commentId,
-        igUserId,
-        commentId,
-        fromId,
-        username: asString(from?.username),
-        text: asString(value.text) ?? "",
-        mediaId: asString(media?.id),
-        isOwn: fromId !== "" && fromId === igUserId,
-      });
-    }
+    // messaging[] 항목 · changes[field=messages|messaging_postbacks].value 둘 다 같은 모양이다.
+    const parseMessagingItem = (item: Record<string, unknown>): NormalizedTask | undefined => {
+      const senderId = asString(asRecord(item.sender)?.id);
 
-    for (const messagingRaw of asArray(entry.messaging)) {
-      const messaging = asRecord(messagingRaw);
-      if (!messaging) continue;
-      const senderId = asString(asRecord(messaging.sender)?.id);
-
-      // 버튼(postback) 클릭 — 2단계 "팔로우 완료! 링크 받기" 버튼이 이 이벤트로 온다.
-      const postback = asRecord(messaging.postback);
+      // 버튼(postback) 클릭 — 2단계 · 팔로우 확인 버튼이 이 이벤트로 온다.
+      const postback = asRecord(item.postback);
       if (postback) {
         const payload = asString(postback.payload);
-        if (!senderId || !payload) continue;
+        if (!senderId || !payload) return undefined;
         const mid = asString(postback.mid);
         const timestamp =
-          typeof messaging.timestamp === "number" || typeof messaging.timestamp === "string"
-            ? String(messaging.timestamp)
+          typeof item.timestamp === "number" || typeof item.timestamp === "string"
+            ? String(item.timestamp)
             : undefined;
-        tasks.push({
+        return {
           kind: "postback",
           eventKey: mid ?? buildPostbackEventKey(igUserId, senderId, timestamp, payload),
           igUserId,
           senderId,
           payload,
           isOwn: senderId === igUserId,
-        });
-        continue;
+        };
       }
 
-      const message = asRecord(messaging.message);
-      if (!message) continue;
+      const message = asRecord(item.message);
+      if (!message) return undefined;
       // is_echo = 우리가 보낸 메시지가 되돌아온 것. 여기에 답하면 무한 루프가 된다.
-      if (message.is_echo === true) continue;
+      if (message.is_echo === true) return undefined;
       const mid = asString(message.mid);
-      if (!mid || !senderId) continue;
+      if (!mid || !senderId) return undefined;
       const quickReply = asRecord(message.quick_reply);
       const quickReplyPayload = asString(quickReply?.payload);
-      tasks.push({
+      return {
         kind: "message",
         eventKey: mid,
         igUserId,
@@ -446,10 +448,69 @@ export function collectTasks(body: unknown): NormalizedTask[] {
         text: asString(message.text) ?? "",
         ...(quickReplyPayload ? { quickReplyPayload } : {}),
         isOwn: senderId === igUserId,
-      });
+      };
+    };
+
+    for (const changeRaw of asArray(entry.changes)) {
+      const change = asRecord(changeRaw);
+      if (!change) continue;
+      if (change.field === "comments") {
+        const value = asRecord(change.value);
+        if (!value) continue;
+        // Unified Login(구 Facebook Login for Business) 웹훅은 댓글 ID 를 `comment_id` 로 보낸다.
+        // 구 Instagram Login 방식은 `id` — 둘 다 읽어 어느 쪽이 와도 처리한다.
+        const commentId = asString(value.comment_id) ?? asString(value.id);
+        if (!commentId) continue;
+        const from = asRecord(value.from);
+        const fromId = asString(from?.id) ?? "";
+        const media = asRecord(value.media);
+        tasks.push({
+          kind: "comment",
+          eventKey: commentId,
+          igUserId,
+          commentId,
+          fromId,
+          username: asString(from?.username),
+          text: asString(value.text) ?? "",
+          mediaId: asString(media?.id),
+          isOwn: fromId !== "" && fromId === igUserId,
+        });
+        continue;
+      }
+      if (change.field === "messages" || change.field === "messaging_postbacks") {
+        const value = change.value;
+        for (const itemRaw of Array.isArray(value) ? value : [value]) {
+          const item = asRecord(itemRaw);
+          const task = item ? parseMessagingItem(item) : undefined;
+          if (task) tasks.push(task);
+        }
+      }
+    }
+
+    for (const messagingRaw of asArray(entry.messaging)) {
+      const messaging = asRecord(messagingRaw);
+      if (!messaging) continue;
+      const task = parseMessagingItem(messaging);
+      if (task) tasks.push(task);
     }
   }
   return tasks;
+}
+
+/**
+ * 팔로우 확인 버튼을 누를 때 생기는 메시지 제목인지 — 버튼 템플릿의 postback 클릭이
+ * 일부 클라이언트(2026-12-20 실측: 인스타그램 웹)에서 payload 없이 버튼 제목만 담은
+ * 일반 메시지로 오기도 해서, 그 제목을 2단계 버튼 클릭으로 이어 준다.
+ */
+export function isFollowGateButtonText(text: string | undefined, account: InstagramAccountConfig): boolean {
+  if (!text) return false;
+  const label = trimmed(account.followButtonLabel) ?? DEFAULT_FOLLOW_BUTTON_LABEL;
+  return text.trim().toLowerCase() === label.trim().toLowerCase();
+}
+
+/** payload 없는 버튼 클릭 메시지에 쓸 기본 키워드 — 계정에서 follow_gate 인 첫 키워드. */
+export function defaultFollowGateKeyword(account: InstagramAccountConfig): string | undefined {
+  return account.keywords.find((keyword) => resolveReplyMode(account, keyword) === "follow_gate");
 }
 
 /** 댓글·DM 본문에서 트리거 키워드를 찾는다. 없으면 undefined. */
@@ -483,28 +544,89 @@ export type LinkMessageOptions = {
   affiliateDisclosure?: string;
 };
 
-/** 최종 링크 DM 본문 — 첫 줄 자동 안내 고지, (제휴 시) 대가성 안내, 링크, 끝에 수신거부 안내. */
-export function buildLinkMessage(linkHubUrl: string, options: LinkMessageOptions = {}): string {
+/**
+ * 최종 링크 버튼 카드의 본문 — 첫 줄 자동 안내 고지, (제휴 시) 대가성 안내,
+ * 버튼 안내, 끝에 수신거부 안내. 링크 주소는 본문이 아니라 web_url 버튼이 연다.
+ */
+export function buildLinkMessage(options: LinkMessageOptions = {}): string {
   const lines = ["자동 안내로 답장드려요. 요청하신 링크예요."];
   if (options.affiliate) {
     // 공정위 심사지침은 대가성 안내를 "제목 또는 첫 부분"에 표시하라고 한다 —
-    // 링크 뒤(맨 아래)에 묻는 표시는 인정되지 않으므로 링크보다 먼저 보낸다.
+    // 버튼(링크)보다 위, 본문 첫 부분에 온다.
     lines.push(trimmed(options.affiliateDisclosure) ?? DEFAULT_AFFILIATE_DISCLOSURE);
   }
-  lines.push(linkHubUrl, "", '그만 받으시려면 "그만"이라고 답장해 주세요.');
+  lines.push("아래 버튼을 눌러 링크를 확인해 주세요.", "", '그만 받으시려면 "그만"이라고 답장해 주세요.');
   return lines.join("\n");
 }
 
 /**
- * 1단계 팔로우 유도 DM 본문 — 링크는 아직 넣지 않는다(버튼을 눌러야 링크가 간다).
- * 버튼(Quick Reply)은 호출측이 이 문구와 함께 붙인다.
+ * 1단계 팔로우 확인 버튼 카드의 본문 — 링크는 아직 넣지 않는다(버튼을 눌러야 링크가 간다).
+ * 버튼(postback)은 buildFollowGateButtonTemplate 이 붙인다.
  */
-export function buildFollowGatePrompt(topic?: string): string {
-  const subject = trimmed(topic);
-  const line = subject
-    ? `팔로우 후 아래 버튼을 누르시면 바로 ${subject} 링크를 보내드려요!`
-    : "팔로우 후 아래 버튼을 누르시면 바로 링크를 보내드려요!";
-  return ["자동 안내로 답장드려요.", line, "", '그만 받으시려면 "그만"이라고 답장해 주세요.'].join("\n");
+export function buildFollowGatePrompt(): string {
+  return [
+    "아래 버튼을 눌러 팔로우 여부를 확인해주세요. 확인 후 요청하신 정보를 보내드릴게요.",
+    "",
+    '그만 받으시려면 "그만"이라고 답장해 주세요.',
+  ].join("\n");
+}
+
+const clampText = (value: string, max: number): string => (value.length > max ? value.slice(0, max) : value);
+
+/** 링크 버튼 제목 — "{topic} 바로가기"(20자 제한). topic 이 없으면 계정 이름으로 고른다. */
+export function buildLinkButtonTitle(
+  account: Pick<InstagramAccountConfig, "topic" | "key" | "username">,
+): string {
+  let subject = trimmed(account.topic);
+  if (!subject) {
+    const hint = `${account.key} ${account.username ?? ""}`.toLowerCase();
+    // @tradule.official 설정에는 topic 이 없다 — 브랜드명으로 "트레쥴 바로가기".
+    subject = hint.includes("tradule") ? "트레쥴" : DEFAULT_LINK_BUTTON_TOPIC;
+  }
+  const suffix = " 바로가기";
+  return `${clampText(subject, BUTTON_TITLE_MAX_LENGTH - suffix.length)}${suffix}`;
+}
+
+/** 버튼 템플릿 payload — 제목 20자·본문 640자·버튼 3개 제한을 지켜 만든다. */
+export function buildButtonTemplate(text: string, buttons: TemplateButton[]): ButtonTemplatePayload {
+  return {
+    template_type: "button",
+    text: clampText(text, BUTTON_TEMPLATE_TEXT_MAX_LENGTH),
+    buttons: buttons.slice(0, BUTTON_TEMPLATE_MAX_BUTTONS).map((button) =>
+      button.type === "web_url"
+        ? { type: "web_url", title: clampText(button.title, BUTTON_TITLE_MAX_LENGTH), url: button.url }
+        : {
+            type: "postback",
+            title: clampText(button.title, BUTTON_TITLE_MAX_LENGTH),
+            payload: clampText(button.payload, POSTBACK_PAYLOAD_MAX_LENGTH),
+          },
+    ),
+  };
+}
+
+/** 1단계 팔로우 확인 버튼 카드 — 버튼 하나(postback), payload 에 키워드를 싣는다. */
+export function buildFollowGateButtonTemplate(
+  keyword: string,
+  buttonLabel?: string,
+): ButtonTemplatePayload {
+  const label = trimmed(buttonLabel) ?? DEFAULT_FOLLOW_BUTTON_LABEL;
+  return buildButtonTemplate(buildFollowGatePrompt(), [
+    { type: "postback", title: label, payload: buildFollowGatePayload(keyword) },
+  ]);
+}
+
+export type LinkButtonTemplateOptions = LinkMessageOptions & {
+  /** 버튼 제목. 없으면 계정 topic 없이 기본 "링크 바로가기" 로 만든다. */
+  buttonTitle?: string;
+};
+
+/** 2단계(또는 instant) 링크 버튼 카드 — 본문 아래 web_url 버튼이 링크를 연다. */
+export function buildLinkButtonTemplate(
+  linkHubUrl: string,
+  options: LinkButtonTemplateOptions = {},
+): ButtonTemplatePayload {
+  const title = trimmed(options.buttonTitle) ?? `${DEFAULT_LINK_BUTTON_TOPIC} 바로가기`;
+  return buildButtonTemplate(buildLinkMessage(options), [{ type: "web_url", title, url: linkHubUrl }]);
 }
 
 /** 댓글에 남기는 공개 답글 — 링크는 DM 으로만 보낸다(공개 댓글에 홍보 링크를 붙이지 않는다). */

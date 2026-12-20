@@ -1,17 +1,26 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildButtonTemplate,
   buildCommentReply,
+  buildFollowGateButtonTemplate,
   buildFollowGateCompleteEventKey,
   buildFollowGatePayload,
   buildFollowGatePrompt,
+  buildLinkButtonTemplate,
+  buildLinkButtonTitle,
   buildLinkMessage,
   buildPostbackEventKey,
   buildStopConfirmation,
+  BUTTON_TEMPLATE_MAX_BUTTONS,
+  BUTTON_TITLE_MAX_LENGTH,
   collectTasks,
   DEFAULT_AFFILIATE_DISCLOSURE,
+  DEFAULT_FOLLOW_BUTTON_LABEL,
+  defaultFollowGateKeyword,
   detectKeyword,
   findAccountForIgUser,
   hashRecipient,
+  isFollowGateButtonText,
   isStopRequest,
   isWithinSendWindow,
   parseFollowGatePayload,
@@ -202,6 +211,29 @@ describe("웹훅 본문 정규화", () => {
   });
 });
 
+describe("버튼 클릭이 제목 메시지로 오는 경우(웹)", () => {
+  const account = {
+    key: "zoop_deal",
+    keywords: ["특가", "정보", "링크"],
+    replyMode: "follow_gate" as const,
+  };
+  it("버튼 문구와 같은 메시지만 2단계 트리거로 본다(공백·대소문자 무시)", () => {
+    expect(isFollowGateButtonText("팔로우 확인", account)).toBe(true);
+    expect(isFollowGateButtonText("  팔로우 확인  ", account)).toBe(true);
+    expect(isFollowGateButtonText("팔로우 확인 했어요", account)).toBe(false);
+    expect(isFollowGateButtonText("특가", account)).toBe(false);
+    expect(isFollowGateButtonText(undefined, account)).toBe(false);
+  });
+  it("계정 버튼 문구(followButtonLabel)를 따르고, follow_gate 키워드가 없으면 기본 키워드도 없다", () => {
+    expect(isFollowGateButtonText("링크 받기", { ...account, followButtonLabel: "링크 받기" })).toBe(true);
+    expect(defaultFollowGateKeyword(account)).toBe("특가");
+    expect(defaultFollowGateKeyword({ ...account, replyMode: "instant" })).toBeUndefined();
+    expect(
+      defaultFollowGateKeyword({ ...account, replyMode: "instant", keywordModes: { 정보: "follow_gate" } }),
+    ).toBe("정보");
+  });
+});
+
 describe("키워드 판정", () => {
   it("기본 키워드(레시피·정보·링크)를 포함하면 잡는다", () => {
     const keywords = parseTriggerKeywords(undefined);
@@ -251,11 +283,12 @@ describe("발송 시간대(08:00~21:00 KST)", () => {
 });
 
 describe("발송 문구", () => {
-  it("DM 첫 줄에 자동 안내 고지, 링크, 수신거부 안내가 들어간다", () => {
-    const text = buildLinkMessage("https://k-secret-sauce.pages.dev/");
+  it("링크 카드 본문에 자동 안내 고지·버튼 안내·수신거부 안내가 들어가고 링크 주소는 없다", () => {
+    const text = buildLinkMessage();
     expect(text.split("\n")[0]).toContain("자동");
-    expect(text).toContain("https://k-secret-sauce.pages.dev/");
+    expect(text).toContain("아래 버튼을 눌러 링크를 확인해 주세요.");
     expect(text).toContain("그만");
+    expect(text).not.toContain("http"); // 링크 주소는 web_url 버튼이 연다
   });
   it("공개 답글은 링크를 담지 않고 사용자 이름을 붙인다", () => {
     expect(buildCommentReply("foodlover")).toBe("@foodlover님, 요청하신 링크를 DM으로 보내드렸어요.");
@@ -349,6 +382,80 @@ describe("2단계 버튼 클릭 웹훅 정규화", () => {
     const [task] = collectTasks(body);
     expect(task).toMatchObject({ kind: "message", eventKey: "mid-qr-1", quickReplyPayload: payload, isOwn: false });
   });
+
+  it("Unified Login 형식 — changes[field=messaging_postbacks].value 의 postback 을 꺼낸다", () => {
+    const payload = buildFollowGatePayload("특가");
+    const body = {
+      object: "instagram",
+      entry: [
+        {
+          id: "17841441415635452",
+          time: 1766200000000,
+          changes: [
+            {
+              field: "messaging_postbacks",
+              value: {
+                sender: { id: "1178433524544218" },
+                recipient: { id: "17841441415635452" },
+                timestamp: 1766200000000,
+                postback: { mid: "pb-mid-changes-1", title: "팔로우 확인", payload },
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const [task] = collectTasks(body);
+    expect(task).toMatchObject({
+      kind: "postback",
+      eventKey: "pb-mid-changes-1",
+      igUserId: "17841441415635452",
+      senderId: "1178433524544218",
+      payload,
+      isOwn: false,
+    });
+  });
+
+  it("Unified Login 형식 — changes[field=messages].value 의 DM · Quick Reply 를 꺼내고 echo 는 버린다", () => {
+    const payload = buildFollowGatePayload("레시피");
+    const body = {
+      object: "instagram",
+      entry: [
+        {
+          id: "17841400000000000",
+          changes: [
+            {
+              field: "messages",
+              value: {
+                sender: { id: "999" },
+                recipient: { id: "17841400000000000" },
+                timestamp: 1766200000000,
+                message: { mid: "mid-changes-1", text: "레시피", quick_reply: { payload } },
+              },
+            },
+            {
+              field: "messages",
+              value: {
+                sender: { id: "17841400000000000" },
+                recipient: { id: "999" },
+                timestamp: 1766200000001,
+                message: { mid: "mid-changes-echo", text: "자동 안내", is_echo: true },
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const tasks = collectTasks(body);
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]).toMatchObject({
+      kind: "message",
+      eventKey: "mid-changes-1",
+      senderId: "999",
+      text: "레시피",
+      quickReplyPayload: payload,
+    });
+  });
 });
 
 describe("팔로우 게이트 payload", () => {
@@ -369,21 +476,77 @@ describe("팔로우 게이트 payload", () => {
 });
 
 describe("1단계 팔로우 안내 문구", () => {
-  it("팔로우 후 버튼을 누르라는 문구와 주제가 들어가고, 링크 주소는 들어가지 않는다", () => {
-    const text = buildFollowGatePrompt("레시피·재료");
-    expect(text).toContain("팔로우 후 아래 버튼을 누르시면 바로 레시피·재료 링크를 보내드려요!");
+  it("요청한 문구 그대로이고 링크 주소는 들어가지 않는다", () => {
+    const text = buildFollowGatePrompt();
+    expect(text).toContain(
+      "아래 버튼을 눌러 팔로우 여부를 확인해주세요. 확인 후 요청하신 정보를 보내드릴게요.",
+    );
     expect(text).toContain("그만");
-    expect(text.split("\n")[0]).toContain("자동");
     expect(text).not.toContain("http");
-  });
-  it("주제가 없으면 자연스러운 기본 문구로 대체한다", () => {
-    expect(buildFollowGatePrompt()).toContain("바로 링크를 보내드려요!");
   });
   it("공개 답글은 모드에 따라 버튼을 안내한다(링크는 여전히 없다)", () => {
     const reply = buildCommentReply("foodlover", "follow_gate");
     expect(reply).toContain("@foodlover");
     expect(reply).toContain("버튼");
     expect(reply).not.toContain("http");
+  });
+});
+
+describe("버튼 템플릿 카드(template_type=button)", () => {
+  it("1단계: 기본 버튼은 postback '팔로우 확인' + ig_follow_v1:<키워드>", () => {
+    expect(DEFAULT_FOLLOW_BUTTON_LABEL).toBe("팔로우 확인");
+    const template = buildFollowGateButtonTemplate("레시피");
+    expect(template.template_type).toBe("button");
+    expect(template.text).toContain(
+      "아래 버튼을 눌러 팔로우 여부를 확인해주세요. 확인 후 요청하신 정보를 보내드릴게요.",
+    );
+    expect(template.text).not.toContain("http");
+    expect(template.buttons).toEqual([
+      { type: "postback", title: "팔로우 확인", payload: buildFollowGatePayload("레시피") },
+    ]);
+    expect(parseFollowGatePayload((template.buttons[0] as { payload: string }).payload)).toBe("레시피");
+  });
+  it("1단계: 계정 버튼 문구(followButtonLabel)가 있으면 그걸 쓰고 20자로 자른다", () => {
+    const template = buildFollowGateButtonTemplate("특가", "이것은 스무 글자가 넘는 아주 긴 팔로우 확인 버튼 문구입니다");
+    const button = template.buttons[0] as { type: string; title: string };
+    expect(button.type).toBe("postback");
+    expect(button.title.length).toBeLessThanOrEqual(BUTTON_TITLE_MAX_LENGTH);
+  });
+  it("2단계·instant: web_url 버튼은 '{topic} 바로가기' 와 linkHubUrl", () => {
+    const template = buildLinkButtonTemplate("https://zoop-deal.pages.dev/", {
+      affiliate: true,
+      affiliateDisclosure: DEFAULT_AFFILIATE_DISCLOSURE,
+      buttonTitle: buildLinkButtonTitle({ key: "zoop_deal", topic: "특가" }),
+    });
+    expect(template.template_type).toBe("button");
+    expect(template.buttons).toEqual([
+      { type: "web_url", title: "특가 바로가기", url: "https://zoop-deal.pages.dev/" },
+    ]);
+    expect(template.text).toContain(DEFAULT_AFFILIATE_DISCLOSURE);
+    expect(template.text.indexOf(DEFAULT_AFFILIATE_DISCLOSURE)).toBeLessThan(template.text.indexOf("아래 버튼을 눌러"));
+    expect(template.text).not.toContain("https://");
+  });
+  it("링크 버튼 제목 — topic 예시(특가·레시피·재료·트레쥴)와 20자 제한", () => {
+    expect(buildLinkButtonTitle({ key: "zoop_deal", topic: "특가" })).toBe("특가 바로가기");
+    expect(buildLinkButtonTitle({ key: "k_secret_sauce", topic: "레시피·재료" })).toBe("레시피·재료 바로가기");
+    expect(buildLinkButtonTitle({ key: "tradule_official", username: "tradule.official" })).toBe("트레쥴 바로가기");
+    expect(buildLinkButtonTitle({ key: "unknown" })).toBe("링크 바로가기");
+    const longTitle = buildLinkButtonTitle({ key: "x", topic: "아주아주아주아주아주아주 긴 주제 이름입니다" });
+    expect(longTitle.length).toBeLessThanOrEqual(BUTTON_TITLE_MAX_LENGTH);
+    expect(longTitle.endsWith(" 바로가기")).toBe(true);
+  });
+  it("버튼 템플릿 제한 — 본문 640자, 제목 20자, 버튼 3개", () => {
+    const template = buildButtonTemplate("가".repeat(700), Array.from({ length: 5 }, (_, index) => ({
+      type: "postback" as const,
+      title: `버튼 제목 ${index} `.repeat(5),
+      payload: "p".repeat(1500),
+    })));
+    expect(template.text.length).toBe(640);
+    expect(template.buttons).toHaveLength(BUTTON_TEMPLATE_MAX_BUTTONS);
+    for (const button of template.buttons) {
+      expect(button.title.length).toBeLessThanOrEqual(BUTTON_TITLE_MAX_LENGTH);
+      if (button.type === "postback") expect(button.payload.length).toBeLessThanOrEqual(1000);
+    }
   });
 });
 
@@ -394,24 +557,22 @@ describe("대가성 안내(제휴 링크)", () => {
       "이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.",
     );
   });
-  it("제휴 링크면 기본 안내 문구가 링크보다 먼저 붙고, 아니면 붙지 않는다", () => {
-    const affiliateText = buildLinkMessage("https://k-secret-sauce.pages.dev/", { affiliate: true });
+  it("제휴 링크면 기본 안내 문구가 버튼 안내보다 먼저 붙고, 아니면 붙지 않는다", () => {
+    const affiliateText = buildLinkMessage({ affiliate: true });
     expect(affiliateText).toContain("쿠팡 파트너스");
     expect(affiliateText).toContain("일정액의 수수료를 제공받습니다");
     expect(affiliateText).not.toContain("포함될 수 있어요");
-    // 공정위 심사지침 — 대가성 안내는 링크보다 앞(첫 부분)에 와야 한다.
+    // 공정위 심사지침 — 대가성 안내는 링크(버튼)보다 앞(첫 부분)에 와야 한다.
     expect(affiliateText.indexOf(DEFAULT_AFFILIATE_DISCLOSURE)).toBeLessThan(
-      affiliateText.indexOf("https://k-secret-sauce.pages.dev/"),
+      affiliateText.indexOf("아래 버튼을 눌러"),
     );
-    const customText = buildLinkMessage("https://k-secret-sauce.pages.dev/", {
+    const customText = buildLinkMessage({
       affiliate: true,
       affiliateDisclosure: "이 링크는 제휴 링크예요.",
     });
     expect(customText).toContain("이 링크는 제휴 링크예요.");
-    expect(customText.indexOf("이 링크는 제휴 링크예요.")).toBeLessThan(
-      customText.indexOf("https://k-secret-sauce.pages.dev/"),
-    );
-    const plainText = buildLinkMessage("https://www.tradule.co.kr/", { affiliate: false });
+    expect(customText.indexOf("이 링크는 제휴 링크예요.")).toBeLessThan(customText.indexOf("아래 버튼을 눌러"));
+    const plainText = buildLinkMessage({ affiliate: false });
     expect(plainText).not.toContain("수수료");
     expect(plainText).toContain("그만");
   });

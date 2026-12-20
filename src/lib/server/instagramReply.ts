@@ -1,22 +1,24 @@
 import {
   buildCommentReply,
+  buildFollowGateButtonTemplate,
   buildFollowGateCompleteEventKey,
-  buildFollowGatePayload,
-  buildFollowGatePrompt,
-  buildLinkMessage,
+  buildLinkButtonTemplate,
+  buildLinkButtonTitle,
   buildStopConfirmation,
   collectTasks,
-  DEFAULT_FOLLOW_BUTTON_LABEL,
+  defaultFollowGateKeyword,
   detectKeyword,
   findAccountForIgUser,
   GRAPH_API_VERSION,
   hashRecipient,
+  isFollowGateButtonText,
   isStopRequest,
   isWithinSendWindow,
   parseFollowGatePayload,
   readInstagramEnv,
   resolveAccountLink,
   resolveReplyMode,
+  type ButtonTemplatePayload,
   type EnvRecord,
   type InstagramAccountConfig,
   type InstagramEnv,
@@ -28,6 +30,8 @@ import { getInstagramReplyStore, type ReplyStore } from "@/lib/server/instagramR
  * Instagram 자동 안내 처리기 — 웹훅 본문을 받아 "정확히 한 번" 답한다.
  * 등록: 2026-12-17 피클 지시. 근거: dossier §2.2(동작 흐름) §2.4(권한↔기능).
  * 2026-12-18 확장: 계정별 설정 분기 + 2단계 팔로우 유도 DM(버튼 클릭 후 링크 발송).
+ * 2026-12-20 개편: Quick Reply 대신 버튼 템플릿 카드(attachment.type="template")로
+ *   1단계 postback "팔로우 확인" · 2단계 web_url "{topic} 바로가기" 를 보낸다.
  *
  * Graph API 호출부를 GraphClient 로 분리해 두어, 단위 테스트에서 네트워크 없이
  * "무엇을 어떤 순서로 보냈는지"를 볼 수 있다.
@@ -35,22 +39,20 @@ import { getInstagramReplyStore, type ReplyStore } from "@/lib/server/instagramR
 
 export type SendResult = { ok: true; id?: string } | { ok: false; error: string };
 
-export type QuickReply = { title: string; payload: string };
-
 export type GraphClient = {
   /** 댓글 → 비공개 답장(DM). Meta private reply: 댓글 1개당 1회·7일 이내. */
   sendPrivateReply(input: {
     igUserId: string;
     commentId: string;
-    text: string;
-    quickReplies?: QuickReply[];
+    text?: string;
+    template?: ButtonTemplatePayload;
   }): Promise<SendResult>;
   /** 인바운드 DM 에 대한 답장(24시간 표준 창 안에서만 온다). */
   sendDirectMessage(input: {
     igUserId: string;
     recipientId: string;
-    text: string;
-    quickReplies?: QuickReply[];
+    text?: string;
+    template?: ButtonTemplatePayload;
   }): Promise<SendResult>;
   /** 댓글에 남기는 공개 답글. */
   replyToComment(input: { commentId: string; text: string }): Promise<SendResult>;
@@ -61,17 +63,20 @@ export type GraphClient = {
 // 구 Instagram Login(graph.instagram.com / instagram_business_*)은 이 앱에서 쓸 수 없다.
 const GRAPH_BASE = "https://graph.facebook.com";
 
-/** Instagram 메시지 본문 — text + (있으면) Quick Reply 버튼. Meta Quick Reply 제한에 맞춰 자른다. */
-function buildMessagePayload(text: string, quickReplies?: QuickReply[]): Record<string, unknown> {
-  const message: Record<string, unknown> = { text };
-  if (quickReplies && quickReplies.length > 0) {
-    message.quick_replies = quickReplies.slice(0, 13).map((reply) => ({
-      content_type: "text",
-      title: reply.title.slice(0, 20),
-      payload: reply.payload.slice(0, 1000),
-    }));
+/**
+ * Instagram 메시지 본문 — 버튼 템플릿 카드(attachment.type="template", template_type="button")
+ * 또는 일반 텍스트. 버튼 템플릿은 모바일 인스타 앱에서만 렌더된다(Meta 문서).
+ */
+function buildMessagePayload(input: { text?: string; template?: ButtonTemplatePayload }): Record<string, unknown> {
+  if (input.template) {
+    return {
+      attachment: {
+        type: "template",
+        payload: input.template,
+      },
+    };
   }
-  return message;
+  return { text: input.text ?? "" };
 }
 
 async function postGraph(
@@ -112,15 +117,15 @@ async function postGraph(
 
 export function createGraphClient(token: string, fetchImpl: typeof fetch = fetch): GraphClient {
   return {
-    sendPrivateReply: ({ igUserId, commentId, text, quickReplies }) =>
+    sendPrivateReply: ({ igUserId, commentId, text, template }) =>
       postGraph(fetchImpl, token, `${igUserId}/messages`, {
         recipient: { comment_id: commentId },
-        message: buildMessagePayload(text, quickReplies),
+        message: buildMessagePayload({ text, template }),
       }),
-    sendDirectMessage: ({ igUserId, recipientId, text, quickReplies }) =>
+    sendDirectMessage: ({ igUserId, recipientId, text, template }) =>
       postGraph(fetchImpl, token, `${igUserId}/messages`, {
         recipient: { id: recipientId },
-        message: buildMessagePayload(text, quickReplies),
+        message: buildMessagePayload({ text, template }),
       }),
     replyToComment: ({ commentId, text }) =>
       postGraph(fetchImpl, token, `${commentId}/replies`, { message: text }),
@@ -248,11 +253,21 @@ export async function processInstagramWebhook(body: unknown, deps: ProcessDeps):
         intent = "follow_gate_complete";
       } else {
         keyword = detectKeyword(task.text, account.keywords);
-        if (!keyword) {
-          skip("트리거 키워드 없음");
-          continue;
+        if (keyword) {
+          intent = resolveReplyMode(account, keyword) === "follow_gate" ? "follow_gate_prompt" : "instant";
+        } else {
+          // 버튼 템플릿의 postback 클릭이 payload 없이 버튼 제목만 일반 메시지로 오는
+          // 경우(인스타그램 웹) — 제목이 계정의 팔로우 확인 버튼 문구와 같으면 2단계로 본다.
+          const fallbackKeyword = isFollowGateButtonText(task.text, account)
+            ? defaultFollowGateKeyword(account)
+            : undefined;
+          if (!fallbackKeyword) {
+            skip("트리거 키워드 없음");
+            continue;
+          }
+          keyword = fallbackKeyword;
+          intent = "follow_gate_complete";
         }
-        intent = resolveReplyMode(account, keyword) === "follow_gate" ? "follow_gate_prompt" : "instant";
       }
     }
 
@@ -295,25 +310,19 @@ export async function processInstagramWebhook(body: unknown, deps: ProcessDeps):
       summary.failed += 1;
       await deps.store.mark(eventKey, "failed", detail);
     };
-    const linkText = buildLinkMessage(link.url, {
+    const linkTemplate = buildLinkButtonTemplate(link.url, {
       affiliate: link.affiliate,
       affiliateDisclosure: account.affiliateDisclosure,
+      buttonTitle: buildLinkButtonTitle(account),
     });
 
     if (task.kind === "comment") {
       // 1) 댓글 답장은 항상 DM(비공개 답장)으로 — 공개 댓글에는 홍보 링크를 달지 않는다.
       if (intent === "follow_gate_prompt") {
-        const prompt = buildFollowGatePrompt(account.topic);
         const dm = await graph.sendPrivateReply({
           igUserId: task.igUserId,
           commentId: task.commentId,
-          text: prompt,
-          quickReplies: [
-            {
-              title: account.followButtonLabel ?? DEFAULT_FOLLOW_BUTTON_LABEL,
-              payload: buildFollowGatePayload(keyword ?? ""),
-            },
-          ],
+          template: buildFollowGateButtonTemplate(keyword ?? "", account.followButtonLabel),
         });
         if (!dm.ok) {
           // DM 이 실패했으면 "DM 보냈다"는 공개 답글도 남기지 않는다.
@@ -336,7 +345,7 @@ export async function processInstagramWebhook(body: unknown, deps: ProcessDeps):
       const dm = await graph.sendPrivateReply({
         igUserId: task.igUserId,
         commentId: task.commentId,
-        text: linkText,
+        template: linkTemplate,
       });
       if (!dm.ok) {
         // DM 이 실패했으면 "DM 보냈다"는 공개 답글도 남기지 않는다.
@@ -362,13 +371,7 @@ export async function processInstagramWebhook(body: unknown, deps: ProcessDeps):
       const dm = await graph.sendDirectMessage({
         igUserId: task.igUserId,
         recipientId,
-        text: buildFollowGatePrompt(account.topic),
-        quickReplies: [
-          {
-            title: account.followButtonLabel ?? DEFAULT_FOLLOW_BUTTON_LABEL,
-            payload: buildFollowGatePayload(keyword ?? ""),
-          },
-        ],
+        template: buildFollowGateButtonTemplate(keyword ?? "", account.followButtonLabel),
       });
       if (!dm.ok) {
         await markFailed(dm.error);
@@ -382,11 +385,11 @@ export async function processInstagramWebhook(body: unknown, deps: ProcessDeps):
     }
 
     if (intent === "follow_gate_complete") {
-      // 2단계 — 버튼 클릭에 대한 응답으로 실제 링크(+ 대가성 안내) DM 발송.
+      // 2단계 — 버튼 클릭에 대한 응답으로 실제 링크 버튼 카드(+ 대가성 안내) DM 발송.
       const dm = await graph.sendDirectMessage({
         igUserId: task.igUserId,
         recipientId,
-        text: linkText,
+        template: linkTemplate,
       });
       if (!dm.ok) {
         await markFailed(dm.error);
@@ -402,7 +405,7 @@ export async function processInstagramWebhook(body: unknown, deps: ProcessDeps):
     const dm = await graph.sendDirectMessage({
       igUserId: task.igUserId,
       recipientId,
-      text: linkText,
+      template: linkTemplate,
     });
     if (!dm.ok) {
       await markFailed(dm.error);
