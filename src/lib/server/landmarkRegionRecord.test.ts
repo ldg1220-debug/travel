@@ -50,6 +50,35 @@ describe("landmarksByRegion 기록", () => {
     expect(zeroLandmarkWarning({ "삿포로/2박3일": rec({ dictSize: 0, placedDict: [] }) })).toBeNull();
   });
 
+  it("(2026-12-21 a) paced 실패는 직전 기록을 덮어쓰지 않고 lastPacedAt 만 덧붙인다", async () => {
+    queryMock.mockResolvedValue({ rows: [] });
+    await recordLandmarkRegion("경주/2박3일", rec({ at: "2026-12-20T14:56:00.000Z", poolSize: 0, placedDict: [], fetchFailed: true, failStatus: "paced" }));
+    const [sql, params] = queryMock.mock.calls[0];
+    expect(sql).toContain("|| $2::jsonb->$3::text");
+    expect(JSON.parse(params[1])).toEqual({ "경주/2박3일": { lastPacedAt: "2026-12-20T14:56:00.000Z" } });
+    expect(params[2]).toBe("경주/2박3일");
+  });
+
+  it("(2026-12-21 a) paced 기록·lastPacedAt 만 있는 기록은 경고 없음", () => {
+    expect(zeroLandmarkWarning({ "경주/2박3일": rec({ placedDict: [], fetchFailed: true, failStatus: "paced" }) })).toBeNull();
+    expect(zeroLandmarkWarning({ "경주/2박3일": { lastPacedAt: "2026-12-20T14:56:00.000Z" } as unknown as LandmarkRegionRecord })).toBeNull();
+    expect(zeroLandmarkWarning({ "경주/2박3일": rec({ lastPacedAt: "2026-12-20T14:56:00.000Z" }) })).toBeNull();
+  });
+
+  it("(2026-12-21 b) 저장된 빌드에서 placedDict 0 이면 경고 유지(다른 실패 포함)", () => {
+    expect(zeroLandmarkWarning({ "경주/2박3일": rec({ placedDict: [] }) })).toBe("대표 명소 0곳 코스: 경주/2박3일");
+    expect(zeroLandmarkWarning({ "제주/2박3일": rec({ placedDict: [], fetchFailed: true, failStatus: "status-500" }) })).toBe("대표 명소 0곳 코스: 제주/2박3일");
+  });
+
+  it("(2026-12-21 c) status-500·exception 실패는 지금처럼 전체 기록", async () => {
+    queryMock.mockResolvedValue({ rows: [] });
+    for (const failStatus of ["status-500", "exception"]) await recordLandmarkRegion("경주/2박3일", rec({ placedDict: [], fetchFailed: true, failStatus }));
+    for (const i of [0, 1]) {
+      expect(JSON.parse(queryMock.mock.calls[i][1][1])["경주/2박3일"]).toMatchObject({ placedDict: [], fetchFailed: true });
+      expect(queryMock.mock.calls[i][1]).toHaveLength(2);
+    }
+  });
+
   it("실패 사유는 분류 문자열만", () => {
     expect(classifyLandmarkFailure(503)).toBe("paced");
     expect(classifyLandmarkFailure(500)).toBe("status-500");

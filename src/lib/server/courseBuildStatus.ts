@@ -293,6 +293,8 @@ export interface LandmarkRegionRecord {
   fetchFailed: boolean;
   /** 분류 문자열만("paced"·"status-500"·"exception") — 응답 본문·키는 싣지 않는다. */
   failStatus?: string;
+  /** 하루 몫·페이싱(503)에 막혀 풀 조회가 실패한 마지막 시각 — 직전 정상 기록을 덮어쓰지 않고 이 필드만 덧붙는다. */
+  lastPacedAt?: string;
 }
 
 /** 실패 사유를 분류 문자열로만 줄인다(503 = 한도·페이싱으로 건너뜀). */
@@ -301,9 +303,23 @@ export function classifyLandmarkFailure(status: number | null | undefined): stri
   return status === 503 ? "paced" : `status-${status}`;
 }
 
-/** 명소 풀 기록을 `${지역}/${일수}` 키로 합쳐 저장한다(다른 지역 값은 지우지 않고, 같은 키는 덮어쓴다). 기록 실패는 빌드를 막지 않는다. */
+/**
+ * 명소 풀 기록을 `${지역}/${일수}` 키로 합쳐 저장한다(다른 지역 값은 지우지 않고, 같은 키는 덮어쓴다). 기록 실패는 빌드를 막지 않는다.
+ * 작업지시서 2026-12-21 — 페이싱(paced)으로 풀 조회가 막힌 빌드는 직전 기록을 덮어쓰지 않고 `lastPacedAt` 만 덧붙인다(거짓 "대표 명소 0곳" 경고 방지).
+ */
 export async function recordLandmarkRegion(course: string, rec: LandmarkRegionRecord): Promise<void> {
   try {
+    if (rec.fetchFailed && rec.failStatus === "paced") {
+      await pool.query(
+        `insert into place_candidate_cache (cache_key, payload) values ($1, jsonb_build_object('landmarksByRegion', $2::jsonb))
+         on conflict (cache_key) do update set payload = place_candidate_cache.payload
+           || jsonb_build_object('landmarksByRegion', coalesce(place_candidate_cache.payload->'landmarksByRegion', '{}'::jsonb)
+             || jsonb_build_object($3::text, coalesce(place_candidate_cache.payload->'landmarksByRegion'->$3::text, '{}'::jsonb) || $2::jsonb->$3::text)),
+           created_at = now()`,
+        [STATUS_KEY, JSON.stringify({ [course]: { lastPacedAt: rec.at } }), course],
+      );
+      return;
+    }
     await pool.query(
       `insert into place_candidate_cache (cache_key, payload) values ($1, jsonb_build_object('landmarksByRegion', $2::jsonb))
        on conflict (cache_key) do update set payload = place_candidate_cache.payload
@@ -316,10 +332,10 @@ export async function recordLandmarkRegion(course: string, rec: LandmarkRegionRe
   }
 }
 
-/** `대표 명소 0곳 코스: 경주/2박3일, 제주/2박3일` — 최신 기록의 placedDict 가 0개이고 사전이 있는 코스만. 없으면 null. */
+/** `대표 명소 0곳 코스: 경주/2박3일, 제주/2박3일` — 저장된 빌드 기록의 placedDict 가 0개이고 사전이 있는 코스만(페이싱 실패 기록·lastPacedAt 만 있는 기록 제외). 없으면 null. */
 export function zeroLandmarkWarning(byRegion: Record<string, LandmarkRegionRecord> | null | undefined): string | null {
   const zero = Object.entries(byRegion ?? {})
-    .filter(([, r]) => r && r.dictSize > 0 && (r.placedDict?.length ?? 0) === 0)
+    .filter(([, r]) => r && !(r.fetchFailed && r.failStatus === "paced") && r.dictSize > 0 && Array.isArray(r.placedDict) && r.placedDict.length === 0)
     .map(([k]) => k);
   return zero.length > 0 ? `대표 명소 0곳 코스: ${zero.join(", ")}` : null;
 }
