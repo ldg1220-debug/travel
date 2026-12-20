@@ -862,3 +862,11 @@ CREATE TABLE IF NOT EXISTS instagram_opt_outs (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE instagram_opt_outs ENABLE ROW LEVEL SECURITY;
+
+-- 임시 진단용(2026-12-20): 인스타 웹훅 원문 최근 100건 보관 — 원인 확인 후 제거.
+CREATE TABLE IF NOT EXISTS instagram_webhook_samples (
+  id BIGSERIAL PRIMARY KEY,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  body TEXT NOT NULL
+);
+ALTER TABLE instagram_webhook_samples ENABLE ROW LEVEL SECURITY;
