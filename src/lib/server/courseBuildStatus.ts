@@ -325,7 +325,7 @@ export function zeroLandmarkWarning(byRegion: Record<string, LandmarkRegionRecor
 }
 
 export async function recordWarmRun(summary: string, now = new Date(), source: WarmSource = "manual"): Promise<void> {
-  await mergeStatus({ lastWarmAt: now.toISOString(), lastWarmResult: summary.slice(0, 200), lastWarmSource: source });
+  await mergeStatus({ lastWarmAt: now.toISOString(), lastWarmResult: summary.slice(0, 400), lastWarmSource: source });
 }
 
 /** 워밍 1회에서 색인 코스 한 건이 쓴 text-pro(워밍 출처 예약 − 환불). ok=false 면 중간에 멈춘 부분 사용량이라 평균에서 뺀다. */
@@ -334,6 +334,10 @@ export interface WarmCourseUsage {
   days: number;
   textPro: number;
   ok: boolean;
+  /** 이번 실행에서 현재 버전 캐시가 실제로 저장됐는지(place_candidate_cache.created_at). 성공 건만, 확인 못 하면 생략. */
+  saved?: boolean;
+  /** saved:false 일 때 쓰기 경로가 거른 이유 라벨. */
+  unsavedReason?: string;
 }
 export interface WarmRunUsage {
   at: string;

@@ -6,7 +6,7 @@ vi.mock("./server/db", () => ({ pool: { query: vi.fn() } }));
 import { courseSitemapPriority, distanceFromSeoulKm, maxDaysForRegion, regionTypicalDays, sortByTypicalDays, splitTypicalPages } from "./regionTypicalDays";
 import { styleForRegion } from "./discoverData";
 import { pickPopularCourses, groupConfirmedForHub, regionMeta, type ConfirmedCoursePage } from "./server/coursePageIndex";
-import { courseCanonicalPath, dayDisplayLabel, daysToLabel } from "./coursePages";
+import { courseCanonicalPath, dayDisplayLabel, daysToLabel, publicCourseCounts } from "./coursePages";
 import type { CourseDays } from "./server/courseBrief";
 
 const page = (region: string, days: number): ConfirmedCoursePage => ({ region, days: days as CourseDays, lastModified: new Date() });
@@ -154,5 +154,24 @@ describe("pickPopularCourses 다양성", () => {
   it("나라 라운드로빈 — 처음 세 칸은 서로 다른 나라, 같은 지역은 한 번만", () => {
     expect(new Set(picked.slice(0, 3).map((p) => country(p.region))).size).toBe(3);
     expect(new Set(picked.map((p) => p.region)).size).toBe(picked.length);
+  });
+});
+
+// 작업지시서 2026-12-20 popular-course-count — 일본 4곳(도쿄·삿포로·오사카·후쿠오카)이 나라당 3개 상한에 걸려 1곳이 잘렸다.
+describe("pickPopularCourses allRegions — 확인된 코스 13개 → 카드 13장", () => {
+  const confirmed = [
+    ...["도쿄", "삿포로", "오사카", "후쿠오카"].map((r) => page(r, 3)),
+    ...["다낭", "하노이"].map((r) => page(r, 4)), page("방콕", 4), page("홍콩", 3), page("타이베이", 3), page("세부", 4),
+    page("경주", 2), page("부산", 2), page("제주", 3),
+  ];
+  it("기본은 나라당 3개 상한, allRegions 는 전부", () => {
+    expect(pickPopularCourses(confirmed, 24)).toHaveLength(12);
+    const all = pickPopularCourses(confirmed, 24, { allRegions: true });
+    expect(all).toHaveLength(13);
+    expect(all.map((p) => p.region)).toContain("후쿠오카");
+    expect(publicCourseCounts(confirmed).courses).toBe(all.length); // 버튼 숫자 = 카드(칩 전체) 수
+  });
+  it("상한(limit)은 그대로 적용", () => {
+    expect(pickPopularCourses(confirmed, 5, { allRegions: true })).toHaveLength(5);
   });
 });

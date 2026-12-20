@@ -248,7 +248,8 @@ const DOMESTIC_ROUND_RANK = 3.5; // 라운드로빈에서 해외 인기 상위 3
  * 나라(국내는 한 묶음) 라운드로빈 — 일본1 → 베트남1 → 태국1 → 국내1 → … — 로 나라당 최대 3개, 그중 국내 2개와
  * 해외 휴양지 2개는 (후보가 있으면) 반드시 넣는다. 확인된 조합만 건다(사이트맵과 같은 소스).
  */
-export function pickPopularCourses(confirmed: readonly ConfirmedCoursePage[], limit = 12): ConfirmedCoursePage[] {
+export function pickPopularCourses(confirmed: readonly ConfirmedCoursePage[], limit = 12, opts: { /** 나라당 3개 상한을 풀어 확인된 지역을 모두 카드로 낸다(상한 `limit` 만 적용). */ allRegions?: boolean } = {}): ConfirmedCoursePage[] {
+  const perCountryMax = opts.allRegions ? Number.POSITIVE_INFINITY : POPULAR_PER_COUNTRY_MAX;
   const pagesByRegion = new Map<string, ConfirmedCoursePage[]>();
   for (const p of confirmed) pagesByRegion.set(p.region, [...(pagesByRegion.get(p.region) ?? []), p]);
   interface Cand { page: ConfirmedCoursePage; group: string; groupRank: number; domestic: boolean; resort: boolean; count: number }
@@ -266,11 +267,12 @@ export function pickPopularCourses(confirmed: readonly ConfirmedCoursePage[], li
     groups.set(group, [...(groups.get(group) ?? []), cand]);
   }
   const ordered = [...groups.entries()]
-    .map(([name, cands]) => ({ name, rank: cands[0].groupRank, cands: cands.sort((a, b) => b.count - a.count || a.page.region.localeCompare(b.page.region, "ko")).slice(0, POPULAR_PER_COUNTRY_MAX) }))
+    .map(([name, cands]) => ({ name, rank: cands[0].groupRank, cands: cands.sort((a, b) => b.count - a.count || a.page.region.localeCompare(b.page.region, "ko")).slice(0, perCountryMax) }))
     .sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name, "ko"));
   // 라운드로빈 순서열
   const seq: Cand[] = [];
-  for (let round = 0; round < POPULAR_PER_COUNTRY_MAX; round++) for (const g of ordered) if (g.cands[round]) seq.push(g.cands[round]);
+  const rounds = Math.max(0, ...ordered.map((g) => g.cands.length));
+  for (let round = 0; round < Math.min(rounds, perCountryMax); round++) for (const g of ordered) if (g.cands[round]) seq.push(g.cands[round]);
   // 필수 몫(국내·해외 휴양지)을 먼저 확보하고 나머지는 라운드로빈 순서로 채운 뒤, 출력은 라운드로빈 순서로.
   const chosen = new Set<Cand>();
   for (const c of seq.filter((c) => c.domestic).slice(0, POPULAR_MIN_DOMESTIC)) chosen.add(c);

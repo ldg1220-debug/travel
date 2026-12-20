@@ -119,6 +119,21 @@ export function fullShareSummary(warmed: ReadonlyArray<{ ok: boolean; share?: "m
   return ` · 전체 몫 사용 ${ok.length}건(missing ${missing} · 만료 임박 ${ok.length - missing})`;
 }
 
+/** lastWarmResult 용 — ` · 미저장 다낭4일(landmark), …`(최대 3건). 성공했는데 저장 안 된 코스(saved === false)만. 없으면 빈 문자열. */
+export function unsavedSummary(warmed: ReadonlyArray<{ region: string; days: number; ok: boolean; saved?: boolean; unsavedReason?: string }>): string {
+  const unsaved = warmed.filter((w) => w.ok && w.saved === false);
+  if (unsaved.length === 0) return "";
+  return ` · 미저장 ${unsaved.slice(0, 3).map((w) => `${w.region}${w.days}일(${w.unsavedReason ?? "unknown"})`).join(", ")}`;
+}
+
+/** 지역 상한에 밀려 처리 안 된 색인 코스 — ` · 상한 밀림 경주3일, …`(최대 3건). ordered 중 처리 목록(processed)에 없는 것. 없으면 빈 문자열. */
+export function cappedSummary(ordered: readonly PlanTask[], processed: readonly PlanTask[]): string {
+  const done = new Set(processed.map(warmTaskKey));
+  const capped = ordered.filter((t) => !done.has(warmTaskKey(t)));
+  if (capped.length === 0) return "";
+  return ` · 상한 밀림 ${capped.slice(0, 3).map((t) => `${t.region}${t.days}일`).join(", ")}`;
+}
+
 /**
  * 일시 실패(transient)면 같은 실행 안에서 1회만 다시 시도한다. canRetry 가 false 면(시간 예산 소진 · 하루 몫 소진 등) 바로 실패로 둔다.
  */

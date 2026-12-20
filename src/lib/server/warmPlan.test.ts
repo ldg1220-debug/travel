@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { expiresBeforeNextWarm, fullShareKind, fullShareSummary, nextWarmAt, orderWarmTasks, seasonalWarmKeys, selectWarmTargets, usesFullDailyShare, warmFrontKeys, warmTaskKey, withTransientRetry } from "./warmPlan";
+import { cappedSummary, unsavedSummary, expiresBeforeNextWarm, fullShareKind, fullShareSummary, nextWarmAt, orderWarmTasks, seasonalWarmKeys, selectWarmTargets, usesFullDailyShare, warmFrontKeys, warmTaskKey, withTransientRetry } from "./warmPlan";
 
 // 작업지시서 2026-12-08 "색인 코스 500" §1-1.
 const t = (region: string, days: number) => ({ region, days });
@@ -187,5 +187,23 @@ describe("selectWarmTargets — 변경 없음", () => {
     const all = [t("경주", 3), t("오사카", 3), t("도쿄", 3)];
     const out = selectWarmTargets(all, new Set(["도쿄/3"]), (r) => r !== "경주");
     expect(out.map(warmTaskKey)).toEqual(["경주/3", "도쿄/3"]);
+  });
+});
+
+describe("unsavedSummary · cappedSummary — 저장 안 된 코스·상한 밀림 이름 (2026-12-20)", () => {
+  it("저장됨이면 붙지 않는다", () => {
+    expect(unsavedSummary([{ region: "다낭", days: 4, ok: true, saved: true }])).toBe("");
+    expect(unsavedSummary([{ region: "세부", days: 4, ok: false }, { region: "다낭", days: 4, ok: true }])).toBe("");
+  });
+  it("미저장은 이름과 이유, 최대 3건", () => {
+    expect(unsavedSummary([{ region: "다낭", days: 4, ok: true, saved: false, unsavedReason: "landmark" }])).toBe(" · 미저장 다낭4일(landmark)");
+    const four = ["a", "b", "c", "d"].map((region) => ({ region, days: 2, ok: true, saved: false, unsavedReason: "beach" }));
+    expect(unsavedSummary(four)).toBe(" · 미저장 a2일(beach), b2일(beach), c2일(beach)");
+    expect(unsavedSummary([{ region: "x", days: 1, ok: true, saved: false }])).toBe(" · 미저장 x1일(unknown)");
+  });
+  it("상한 밀림은 처리 안 된 색인 코스 이름만", () => {
+    const ordered = [{ region: "다낭", days: 4 }, { region: "경주", days: 3 }];
+    expect(cappedSummary(ordered, [{ region: "다낭", days: 4 }])).toBe(" · 상한 밀림 경주3일");
+    expect(cappedSummary(ordered, ordered)).toBe("");
   });
 });

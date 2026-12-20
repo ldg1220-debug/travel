@@ -66,6 +66,8 @@ import {
   fetchLegRoute,
   insertBeforeDinner,
   isCacheableBrief,
+  briefUnsavedReason,
+  isSavedSince,
   meetsLandmarkRequirement,
   moveLodgingLast,
   isEstimatedLeg,
@@ -4301,5 +4303,31 @@ describe("meetsLandmarkRequirement · isCacheableBrief(region) — 명소 0곳 �
     expect(meetsLandmarkRequirement(spots, "사전없는지역")).toBe(true);
     expect(isCacheableBrief(spots, "city", 3, "사전없는지역")).toBe(true);
     expect(isCacheableBrief(spots, "city", 3)).toBe(true); // region 을 안 넘기면(동기 빌드 실패 판정 등) 기존 동작
+  });
+});
+
+describe("briefUnsavedReason · isSavedSince — 워밍 미저장 이유 라벨 (작업지시서 2026-12-20 warm-unsaved-course)", () => {
+  const spot = (name: string, extra: Partial<CourseBriefSpot> = {}): CourseBriefSpot => ({ name, category: "x", lat: 0, lng: 0, order: 1, day: 1, toNextMinutes: null, toNextMode: "walk", ...extra });
+  const brief = (spots: CourseBriefSpot[]) => ({ spots }) as unknown as Parameters<typeof briefUnsavedReason>[0];
+  const filler = (n: number) => Array.from({ length: n }, (_, i) => spot(`장소${i}`));
+
+  it("스팟 수 미달 → spots(n<min)", () => {
+    expect(briefUnsavedReason(brief(filler(5)), "city", 3, "오사카")).toBe("spots(5<9)");
+  });
+  it("휴양형인데 해변 없음 → beach", () => {
+    expect(briefUnsavedReason(brief(filler(20)), "resort", 4, "세부")).toBe("beach");
+  });
+  it("사전 명소 0곳 → landmark", () => {
+    expect(briefUnsavedReason(brief([spot("제주시민속오일시장"), spot("자매국수"), spot("쇠소깍"), ...filler(12)]), "city", 3, "제주")).toBe("landmark");
+  });
+  it("기준은 통과했는데 필수 필드가 없으면 format, 아니면 unknown", () => {
+    const r = briefUnsavedReason(brief(filler(12)), "city", 3, "사전없는지역");
+    expect(["format", "unknown"]).toContain(r);
+  });
+  it("isSavedSince — created_at 이 실행 시작 이후여야 저장됨", () => {
+    expect(isSavedSince(new Date(2000), 1000)).toBe(true);
+    expect(isSavedSince(new Date(1000), 1000)).toBe(true);
+    expect(isSavedSince(new Date(999), 1000)).toBe(false);
+    expect(isSavedSince(null, 1000)).toBe(false);
   });
 });
