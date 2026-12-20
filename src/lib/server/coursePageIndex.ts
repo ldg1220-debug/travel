@@ -1,11 +1,11 @@
 import { PLACES_CONTENT_TTL_MS } from "./placesRetention";
 import { pool } from "./db";
-import { COURSE_ALGO_VERSION, isSupportedRegion, resolveScope, type CourseBrief, type CourseDays } from "./courseBrief";
+import { briefCacheKey, COURSE_ALGO_VERSION, isFreshBriefPayload, isSupportedRegion, normalizeBriefPayload, resolveScope, STALE_BRIEF_MAX_AGE_MS, type CourseBrief, type CourseDays } from "./courseBrief";
 import { judgeCourseBrief } from "./coursePageGate";
 import { flatRegions, styleForRegion } from "@/lib/discoverData";
 import { pickRepresentativeSpotObjects } from "@/lib/coursePages";
 import { hasHangul } from "@/lib/placeDisplayName";
-import { displaySpot, resolveKoreanNames } from "./placeDisplayNames";
+import { applyDisplayNamesStale, displaySpot, resolveKoreanNames } from "./placeDisplayNames";
 import { regionTypicalDays, typicalDayRank } from "@/lib/regionTypicalDays";
 import { isIndexedCourse } from "@/lib/indexedCourses";
 
@@ -85,12 +85,43 @@ export async function fetchConfirmedCoursePages(): Promise<ConfirmedCoursePage[]
       if (!prev) byKey.set(key, { region: row.region, days: days as CourseDays, lastModified: at });
       else if (prev.lastModified < at) byKey.set(key, { ...prev, lastModified: at }); // 요약(info)은 유지
     }
+    // 2026-12-21 — 26시간 안 브리프가 없어 info 가 빠진 색인 코스는 코스 페이지와 같은 기준의 저장본(72시간)으로 카드 요약만 채운다.
+    // 새 Google·LLM 호출 없음(읽기 전용 표시 이름). lastModified 는 그대로 둔다(사이트맵 불변).
+    const missing = [...byKey.entries()].filter(([, p]) => !p.info);
+    const filled = await Promise.all(missing.map(([, p]) => staleInfoFor(p.region, p.days)));
+    missing.forEach(([key, p], i) => {
+      if (filled[i]) byKey.set(key, { ...p, info: filled[i]! });
+    });
     const merged = [...byKey.values()];
     memo = { at: Date.now(), value: merged };
     return merged;
   } catch (err) {
     console.error("[course-index] failed to load confirmed course pages:", err);
     return [];
+  }
+}
+
+/**
+ * 72시간(STALE_BRIEF_MAX_AGE_MS) 안 저장본으로 만든 카드 요약 — 코스 페이지 stale 경로와 같은 기준(isFreshBriefPayload·judgeCourseBrief)이되,
+ * 현재 알고리즘 버전 키만 읽는다(peekStaleBrief 는 옛 버전 행도 훑는다). 없거나 기준 미달이면 undefined. 새 Google·LLM 호출 없음.
+ */
+async function staleInfoFor(region: string, days: CourseDays): Promise<ConfirmedCoursePage["info"] | undefined> {
+  try {
+    if (!isSupportedRegion(region)) return undefined;
+    const result = await pool.query<{ payload: CourseBrief }>(
+      `select payload from place_candidate_cache where cache_key = $1 and created_at > now() - ($2 || ' milliseconds')::interval`,
+      [briefCacheKey(resolveScope(region), region, days), String(STALE_BRIEF_MAX_AGE_MS)],
+    );
+    const raw = result.rows[0]?.payload;
+    if (!raw || !isFreshBriefPayload(raw)) return undefined;
+    const stale = normalizeBriefPayload(raw);
+    if (judgeCourseBrief(stale, region, days) != null) return undefined;
+    const named = await applyDisplayNamesStale({ spots: pickRepresentativeSpotObjects(stale.spots, 6, { region }), region });
+    const reps = named.spots.map((s) => s.name).filter(hasHangul).slice(0, 2);
+    const km = stale.totalDistanceKm != null ? Number(stale.totalDistanceKm) : null;
+    return { spotCount: stale.spots.length, totalDistanceKm: km != null && Number.isFinite(km) ? km : null, imageUrl: stale.imageUrl || null, reps };
+  } catch {
+    return undefined;
   }
 }
 

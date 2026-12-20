@@ -161,3 +161,56 @@ describe("버전 무관 사이트맵 기록", () => {
     expect(queryMock).not.toHaveBeenCalled();
   });
 });
+
+// 2026-12-21 — 26시간 안 브리프가 없는 색인 코스의 카드 요약을 72시간 저장본으로 채운다(코스 페이지 stale 경로와 같은 기준).
+describe("fetchConfirmedCoursePages — 72시간 저장본으로 카드 요약 채우기", () => {
+  beforeEach(() => {
+    queryMock.mockReset();
+    resetConfirmedCoursePagesMemo();
+  });
+
+  const recordedAt = new Date("2026-12-20T00:00:00Z");
+  const names = ["린응사", "오행산", "미케 해변", "다낭 대성당", "한시장", "드래곤 브리지", "a1", "a2", "a3", "a4", "a5", "a6"];
+  const staleSpots = names.map((name, i) => ({ name, category: "관광지", rating: 4.4, order: i + 1, day: 1, lat: 0, lng: 0, beach: name === "미케 해변" }));
+  const stalePayload = { region: "다낭", days: 4, ratingPolicy: "on-click", distanceSource: "haversine", spots: staleSpots, dayTotals: [], dayImageUrls: [], totalDistanceKm: 12.5, imageUrl: "https://img/x" };
+
+  /** 26시간 안 브리프는 없고(첫 쿼리 빈 결과), 지역·일수 기록만 있다. 저장본은 prefix(버전)가 맞을 때만 돌려준다. */
+  const mockDb = (stale: { cacheKeyVersion: number; payload: object } | null) =>
+    queryMock.mockImplementation(async (sql: string, params: unknown[]) => {
+      const q = String(sql);
+      if (q.includes("course-sitemap")) return { rows: [{ region: "다낭", days: "4", created_at: recordedAt }] };
+      if (q.includes("cache_key = $1")) {
+        return { rows: stale && String(params[0]).endsWith(`:v${stale.cacheKeyVersion}`) ? [{ payload: stale.payload }] : [] };
+      }
+      return { rows: [] };
+    });
+
+  it("(a) 저장본이 있으면 한글 대표 명소 2곳·스팟 수로 info 를 채우고 lastModified 는 그대로", async () => {
+    mockDb({ cacheKeyVersion: COURSE_ALGO_VERSION, payload: stalePayload });
+    const [page] = await fetchConfirmedCoursePages();
+    expect(page.region).toBe("다낭");
+    expect(page.lastModified).toEqual(recordedAt);
+    expect(page.info?.reps).toHaveLength(2);
+    expect(page.info!.reps.every((r) => /[가-힣]/.test(r))).toBe(true);
+    expect(page.info!.spotCount).toBe(staleSpots.length);
+    expect(page.info!.totalDistanceKm).toBe(12.5);
+  });
+
+  it("(b) 72시간 저장본도 없으면 info 없이 링크만(카드는 표지 사진 폴백)", async () => {
+    mockDb(null);
+    const [page] = await fetchConfirmedCoursePages();
+    expect(page.info).toBeUndefined();
+  });
+
+  it("(c) 버전이 다른 저장본은 쓰지 않는다", async () => {
+    mockDb({ cacheKeyVersion: COURSE_ALGO_VERSION - 1, payload: stalePayload });
+    const [page] = await fetchConfirmedCoursePages();
+    expect(page.info).toBeUndefined();
+  });
+
+  it("필수 필드가 빠진 저장본(isFreshBriefPayload 미통과)은 쓰지 않는다", async () => {
+    mockDb({ cacheKeyVersion: COURSE_ALGO_VERSION, payload: { ...stalePayload, dayTotals: undefined } });
+    const [page] = await fetchConfirmedCoursePages();
+    expect(page.info).toBeUndefined();
+  });
+});
