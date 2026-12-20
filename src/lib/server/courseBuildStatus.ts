@@ -306,6 +306,7 @@ export function classifyLandmarkFailure(status: number | null | undefined): stri
 /**
  * 명소 풀 기록을 `${지역}/${일수}` 키로 합쳐 저장한다(다른 지역 값은 지우지 않고, 같은 키는 덮어쓴다). 기록 실패는 빌드를 막지 않는다.
  * 작업지시서 2026-12-21 — 페이싱(paced)으로 풀 조회가 막힌 빌드는 직전 기록을 덮어쓰지 않고 `lastPacedAt` 만 덧붙인다(거짓 "대표 명소 0곳" 경고 방지).
+ * `($2::jsonb->$3::text)` 괄호 필수 — Postgres 에서 `||` 와 `->` 는 같은 우선순위(왼쪽 결합)라 괄호가 없으면 직전 기록 전체가 `{lastPacedAt}` 로 덮인다.
  */
 export async function recordLandmarkRegion(course: string, rec: LandmarkRegionRecord): Promise<void> {
   try {
@@ -314,7 +315,7 @@ export async function recordLandmarkRegion(course: string, rec: LandmarkRegionRe
         `insert into place_candidate_cache (cache_key, payload) values ($1, jsonb_build_object('landmarksByRegion', $2::jsonb))
          on conflict (cache_key) do update set payload = place_candidate_cache.payload
            || jsonb_build_object('landmarksByRegion', coalesce(place_candidate_cache.payload->'landmarksByRegion', '{}'::jsonb)
-             || jsonb_build_object($3::text, coalesce(place_candidate_cache.payload->'landmarksByRegion'->$3::text, '{}'::jsonb) || $2::jsonb->$3::text)),
+             || jsonb_build_object($3::text, coalesce(place_candidate_cache.payload->'landmarksByRegion'->$3::text, '{}'::jsonb) || ($2::jsonb->$3::text))),
            created_at = now()`,
         [STATUS_KEY, JSON.stringify({ [course]: { lastPacedAt: rec.at } }), course],
       );

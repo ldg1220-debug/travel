@@ -54,7 +54,7 @@ describe("landmarksByRegion 기록", () => {
     queryMock.mockResolvedValue({ rows: [] });
     await recordLandmarkRegion("경주/2박3일", rec({ at: "2026-12-20T14:56:00.000Z", poolSize: 0, placedDict: [], fetchFailed: true, failStatus: "paced" }));
     const [sql, params] = queryMock.mock.calls[0];
-    expect(sql).toContain("|| $2::jsonb->$3::text");
+    expect(sql).toContain("|| ($2::jsonb->$3::text)");
     expect(JSON.parse(params[1])).toEqual({ "경주/2박3일": { lastPacedAt: "2026-12-20T14:56:00.000Z" } });
     expect(params[2]).toBe("경주/2박3일");
   });
