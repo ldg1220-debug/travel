@@ -79,6 +79,9 @@ function warmFailureSummary(warmed: Array<{ region: string; days: number; ok: bo
   return ` · 실패 ${failed.slice(0, 3).map((w) => `${w.region}${w.days}일(${w.error ?? "?"})`).join(", ")}`;
 }
 
+/** 저장 확인 시 DB now() 와 서버 시계 차이로 방금 저장한 행을 놓치지 않게 두는 여유(직전 저장은 ~24h 전이라 1분 여유는 판정에 영향 없음). */
+const WARM_SAVED_CLOCK_SKEW_MS = 60_000;
+
 export const GET = withApiErrorHandling(async (request: NextRequest) => {
   const secret = process.env.CRON_SECRET;
   if (!secret) {
@@ -135,7 +138,7 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
             onRetry: (e) => console.warn(`[warm-course-brief] ${region}(${days}일) transient → 1회 재시도:`, e instanceof Error ? e.message : e),
           });
           // 작업지시서 2026-12-20 warm-unsaved-course — 이번 실행에서 실제로 저장됐는지(created_at ≥ 이 코스 시작) 확인한다. 읽기 1회, 실패해도 워밍 결과엔 영향 없다(측정 전용).
-          const check = await checkWarmSaved(region, days, brief, courseStartedAt).catch((e) => {
+          const check = await checkWarmSaved(region, days, brief, courseStartedAt - WARM_SAVED_CLOCK_SKEW_MS).catch((e) => {
             console.error(`[warm-course-brief] ${region}(${days}일) 저장 확인 실패:`, e);
             return null;
           });
