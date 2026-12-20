@@ -388,8 +388,12 @@ export function buildFollowGateCompleteEventKey(
 
 /**
  * 웹훅 본문을 처리 단위로 편다. Meta 는 댓글을 `changes[field=comments]`,
- * DM·버튼 클릭을 `messaging[]` 로 보낸다. 읽을 수 없는 항목은 조용히 버린다 —
- * 형식이 조금 달라도 500 으로 재시도를 유발하지 않는 쪽이 안전하다.
+ * DM·버튼 클릭을 `messaging[]` 로 보내거나(Instagram Login),
+ * Unified Login(Facebook Login for Business)은 모든 필드를 `changes[field=...]`
+ * (`messages`·`messaging_postbacks`)로 보낸다(2026-12-20 실측 — 버튼 클릭이
+ * `changes[field=messaging_postbacks]` 로 오는데 `messaging[]` 만 읽고 있어 놓쳤다).
+ * 두 모양을 모두 읽는다. 읽을 수 없는 항목은 조용히 버린다 — 형식이 조금 달라도
+ * 500 으로 재시도를 유발하지 않는 쪽이 안전하다.
  */
 export function collectTasks(body: unknown): NormalizedTask[] {
   const root = asRecord(body);
@@ -404,66 +408,39 @@ export function collectTasks(body: unknown): NormalizedTask[] {
     const igUserId = asString(entry.id);
     if (!igUserId) continue;
 
-    for (const changeRaw of asArray(entry.changes)) {
-      const change = asRecord(changeRaw);
-      if (!change || change.field !== "comments") continue;
-      const value = asRecord(change.value);
-      if (!value) continue;
-      // Unified Login(구 Facebook Login for Business) 웹훅은 댓글 ID 를 `comment_id` 로 보낸다.
-      // 구 Instagram Login 방식은 `id` — 둘 다 읽어 어느 쪽이 와도 처리한다.
-      const commentId = asString(value.comment_id) ?? asString(value.id);
-      if (!commentId) continue;
-      const from = asRecord(value.from);
-      const fromId = asString(from?.id) ?? "";
-      const media = asRecord(value.media);
-      tasks.push({
-        kind: "comment",
-        eventKey: commentId,
-        igUserId,
-        commentId,
-        fromId,
-        username: asString(from?.username),
-        text: asString(value.text) ?? "",
-        mediaId: asString(media?.id),
-        isOwn: fromId !== "" && fromId === igUserId,
-      });
-    }
+    // messaging[] 항목 · changes[field=messages|messaging_postbacks].value 둘 다 같은 모양이다.
+    const parseMessagingItem = (item: Record<string, unknown>): NormalizedTask | undefined => {
+      const senderId = asString(asRecord(item.sender)?.id);
 
-    for (const messagingRaw of asArray(entry.messaging)) {
-      const messaging = asRecord(messagingRaw);
-      if (!messaging) continue;
-      const senderId = asString(asRecord(messaging.sender)?.id);
-
-      // 버튼(postback) 클릭 — 2단계 "팔로우 완료! 링크 받기" 버튼이 이 이벤트로 온다.
-      const postback = asRecord(messaging.postback);
+      // 버튼(postback) 클릭 — 2단계 · 팔로우 확인 버튼이 이 이벤트로 온다.
+      const postback = asRecord(item.postback);
       if (postback) {
         const payload = asString(postback.payload);
-        if (!senderId || !payload) continue;
+        if (!senderId || !payload) return undefined;
         const mid = asString(postback.mid);
         const timestamp =
-          typeof messaging.timestamp === "number" || typeof messaging.timestamp === "string"
-            ? String(messaging.timestamp)
+          typeof item.timestamp === "number" || typeof item.timestamp === "string"
+            ? String(item.timestamp)
             : undefined;
-        tasks.push({
+        return {
           kind: "postback",
           eventKey: mid ?? buildPostbackEventKey(igUserId, senderId, timestamp, payload),
           igUserId,
           senderId,
           payload,
           isOwn: senderId === igUserId,
-        });
-        continue;
+        };
       }
 
-      const message = asRecord(messaging.message);
-      if (!message) continue;
+      const message = asRecord(item.message);
+      if (!message) return undefined;
       // is_echo = 우리가 보낸 메시지가 되돌아온 것. 여기에 답하면 무한 루프가 된다.
-      if (message.is_echo === true) continue;
+      if (message.is_echo === true) return undefined;
       const mid = asString(message.mid);
-      if (!mid || !senderId) continue;
+      if (!mid || !senderId) return undefined;
       const quickReply = asRecord(message.quick_reply);
       const quickReplyPayload = asString(quickReply?.payload);
-      tasks.push({
+      return {
         kind: "message",
         eventKey: mid,
         igUserId,
@@ -471,10 +448,69 @@ export function collectTasks(body: unknown): NormalizedTask[] {
         text: asString(message.text) ?? "",
         ...(quickReplyPayload ? { quickReplyPayload } : {}),
         isOwn: senderId === igUserId,
-      });
+      };
+    };
+
+    for (const changeRaw of asArray(entry.changes)) {
+      const change = asRecord(changeRaw);
+      if (!change) continue;
+      if (change.field === "comments") {
+        const value = asRecord(change.value);
+        if (!value) continue;
+        // Unified Login(구 Facebook Login for Business) 웹훅은 댓글 ID 를 `comment_id` 로 보낸다.
+        // 구 Instagram Login 방식은 `id` — 둘 다 읽어 어느 쪽이 와도 처리한다.
+        const commentId = asString(value.comment_id) ?? asString(value.id);
+        if (!commentId) continue;
+        const from = asRecord(value.from);
+        const fromId = asString(from?.id) ?? "";
+        const media = asRecord(value.media);
+        tasks.push({
+          kind: "comment",
+          eventKey: commentId,
+          igUserId,
+          commentId,
+          fromId,
+          username: asString(from?.username),
+          text: asString(value.text) ?? "",
+          mediaId: asString(media?.id),
+          isOwn: fromId !== "" && fromId === igUserId,
+        });
+        continue;
+      }
+      if (change.field === "messages" || change.field === "messaging_postbacks") {
+        const value = change.value;
+        for (const itemRaw of Array.isArray(value) ? value : [value]) {
+          const item = asRecord(itemRaw);
+          const task = item ? parseMessagingItem(item) : undefined;
+          if (task) tasks.push(task);
+        }
+      }
+    }
+
+    for (const messagingRaw of asArray(entry.messaging)) {
+      const messaging = asRecord(messagingRaw);
+      if (!messaging) continue;
+      const task = parseMessagingItem(messaging);
+      if (task) tasks.push(task);
     }
   }
   return tasks;
+}
+
+/**
+ * 팔로우 확인 버튼을 누를 때 생기는 메시지 제목인지 — 버튼 템플릿의 postback 클릭이
+ * 일부 클라이언트(2026-12-20 실측: 인스타그램 웹)에서 payload 없이 버튼 제목만 담은
+ * 일반 메시지로 오기도 해서, 그 제목을 2단계 버튼 클릭으로 이어 준다.
+ */
+export function isFollowGateButtonText(text: string | undefined, account: InstagramAccountConfig): boolean {
+  if (!text) return false;
+  const label = trimmed(account.followButtonLabel) ?? DEFAULT_FOLLOW_BUTTON_LABEL;
+  return text.trim().toLowerCase() === label.trim().toLowerCase();
+}
+
+/** payload 없는 버튼 클릭 메시지에 쓸 기본 키워드 — 계정에서 follow_gate 인 첫 키워드. */
+export function defaultFollowGateKeyword(account: InstagramAccountConfig): string | undefined {
+  return account.keywords.find((keyword) => resolveReplyMode(account, keyword) === "follow_gate");
 }
 
 /** 댓글·DM 본문에서 트리거 키워드를 찾는다. 없으면 undefined. */

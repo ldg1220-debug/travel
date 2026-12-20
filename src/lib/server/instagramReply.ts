@@ -6,10 +6,12 @@ import {
   buildLinkButtonTitle,
   buildStopConfirmation,
   collectTasks,
+  defaultFollowGateKeyword,
   detectKeyword,
   findAccountForIgUser,
   GRAPH_API_VERSION,
   hashRecipient,
+  isFollowGateButtonText,
   isStopRequest,
   isWithinSendWindow,
   parseFollowGatePayload,
@@ -251,11 +253,21 @@ export async function processInstagramWebhook(body: unknown, deps: ProcessDeps):
         intent = "follow_gate_complete";
       } else {
         keyword = detectKeyword(task.text, account.keywords);
-        if (!keyword) {
-          skip("트리거 키워드 없음");
-          continue;
+        if (keyword) {
+          intent = resolveReplyMode(account, keyword) === "follow_gate" ? "follow_gate_prompt" : "instant";
+        } else {
+          // 버튼 템플릿의 postback 클릭이 payload 없이 버튼 제목만 일반 메시지로 오는
+          // 경우(인스타그램 웹) — 제목이 계정의 팔로우 확인 버튼 문구와 같으면 2단계로 본다.
+          const fallbackKeyword = isFollowGateButtonText(task.text, account)
+            ? defaultFollowGateKeyword(account)
+            : undefined;
+          if (!fallbackKeyword) {
+            skip("트리거 키워드 없음");
+            continue;
+          }
+          keyword = fallbackKeyword;
+          intent = "follow_gate_complete";
         }
-        intent = resolveReplyMode(account, keyword) === "follow_gate" ? "follow_gate_prompt" : "instant";
       }
     }
 

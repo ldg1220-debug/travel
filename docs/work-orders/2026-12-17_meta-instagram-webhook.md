@@ -117,3 +117,11 @@ Quick Reply 칩은 데스크톱 웹·메시지 요청함에서 보이지 않아(
   버튼 제목 20자 · 본문 640자 · 버튼 3개 · postback payload 1000자 제한을 코드에서 지킨다.
 - **`instant` 모드도 같은 카드** — 댓글 비공개 답장·DM 답장 모두 링크 버튼 카드로 보낸다.
   수신거부 확인·공개 답글만 기존처럼 일반 텍스트다.
+- **Unified Login 메시징 웹훅 모양** — 2026-12-20 실측에서 Unified Login(Facebook Login for
+  Business)은 버튼 클릭(postback)을 `entry[].messaging[]` 이 아니라
+  `entry[].changes[field=messaging_postbacks].value` 로 보냈다(`messages` 도 같은 `changes` 형식).
+  `collectTasks` 가 `messaging[]`(Instagram Login 형식)와 `changes[field=messages|messaging_postbacks]`
+  두 모양을 모두 읽고, 앱 대시보드의 `messaging_postbacks` Webhook 필드 구독도 켜 두었다.
+- **웹 버튼 클릭 추락 처리** — 인스타그램 웹에서 버튼을 누르면 postback payload 없이
+  버튼 제목(`팔로우 확인`)만 일반 메시지로 오는 경우가 있어, 계정의 `followButtonLabel`(기본
+  `팔로우 확인`)과 같은 메시지도 2단계 완료로 본다(기본 키워드는 계정에서 follow_gate 인 첫 키워드).

@@ -16,9 +16,11 @@ import {
   collectTasks,
   DEFAULT_AFFILIATE_DISCLOSURE,
   DEFAULT_FOLLOW_BUTTON_LABEL,
+  defaultFollowGateKeyword,
   detectKeyword,
   findAccountForIgUser,
   hashRecipient,
+  isFollowGateButtonText,
   isStopRequest,
   isWithinSendWindow,
   parseFollowGatePayload,
@@ -209,6 +211,29 @@ describe("웹훅 본문 정규화", () => {
   });
 });
 
+describe("버튼 클릭이 제목 메시지로 오는 경우(웹)", () => {
+  const account = {
+    key: "zoop_deal",
+    keywords: ["특가", "정보", "링크"],
+    replyMode: "follow_gate" as const,
+  };
+  it("버튼 문구와 같은 메시지만 2단계 트리거로 본다(공백·대소문자 무시)", () => {
+    expect(isFollowGateButtonText("팔로우 확인", account)).toBe(true);
+    expect(isFollowGateButtonText("  팔로우 확인  ", account)).toBe(true);
+    expect(isFollowGateButtonText("팔로우 확인 했어요", account)).toBe(false);
+    expect(isFollowGateButtonText("특가", account)).toBe(false);
+    expect(isFollowGateButtonText(undefined, account)).toBe(false);
+  });
+  it("계정 버튼 문구(followButtonLabel)를 따르고, follow_gate 키워드가 없으면 기본 키워드도 없다", () => {
+    expect(isFollowGateButtonText("링크 받기", { ...account, followButtonLabel: "링크 받기" })).toBe(true);
+    expect(defaultFollowGateKeyword(account)).toBe("특가");
+    expect(defaultFollowGateKeyword({ ...account, replyMode: "instant" })).toBeUndefined();
+    expect(
+      defaultFollowGateKeyword({ ...account, replyMode: "instant", keywordModes: { 정보: "follow_gate" } }),
+    ).toBe("정보");
+  });
+});
+
 describe("키워드 판정", () => {
   it("기본 키워드(레시피·정보·링크)를 포함하면 잡는다", () => {
     const keywords = parseTriggerKeywords(undefined);
@@ -356,6 +381,80 @@ describe("2단계 버튼 클릭 웹훅 정규화", () => {
     };
     const [task] = collectTasks(body);
     expect(task).toMatchObject({ kind: "message", eventKey: "mid-qr-1", quickReplyPayload: payload, isOwn: false });
+  });
+
+  it("Unified Login 형식 — changes[field=messaging_postbacks].value 의 postback 을 꺼낸다", () => {
+    const payload = buildFollowGatePayload("특가");
+    const body = {
+      object: "instagram",
+      entry: [
+        {
+          id: "17841441415635452",
+          time: 1766200000000,
+          changes: [
+            {
+              field: "messaging_postbacks",
+              value: {
+                sender: { id: "1178433524544218" },
+                recipient: { id: "17841441415635452" },
+                timestamp: 1766200000000,
+                postback: { mid: "pb-mid-changes-1", title: "팔로우 확인", payload },
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const [task] = collectTasks(body);
+    expect(task).toMatchObject({
+      kind: "postback",
+      eventKey: "pb-mid-changes-1",
+      igUserId: "17841441415635452",
+      senderId: "1178433524544218",
+      payload,
+      isOwn: false,
+    });
+  });
+
+  it("Unified Login 형식 — changes[field=messages].value 의 DM · Quick Reply 를 꺼내고 echo 는 버린다", () => {
+    const payload = buildFollowGatePayload("레시피");
+    const body = {
+      object: "instagram",
+      entry: [
+        {
+          id: "17841400000000000",
+          changes: [
+            {
+              field: "messages",
+              value: {
+                sender: { id: "999" },
+                recipient: { id: "17841400000000000" },
+                timestamp: 1766200000000,
+                message: { mid: "mid-changes-1", text: "레시피", quick_reply: { payload } },
+              },
+            },
+            {
+              field: "messages",
+              value: {
+                sender: { id: "17841400000000000" },
+                recipient: { id: "999" },
+                timestamp: 1766200000001,
+                message: { mid: "mid-changes-echo", text: "자동 안내", is_echo: true },
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const tasks = collectTasks(body);
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]).toMatchObject({
+      kind: "message",
+      eventKey: "mid-changes-1",
+      senderId: "999",
+      text: "레시피",
+      quickReplyPayload: payload,
+    });
   });
 });
 

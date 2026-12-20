@@ -497,6 +497,58 @@ describe("2단계 팔로우 유도 DM — 댓글 트리거 → 버튼 클릭 →
     ]);
   });
 
+  it("Unified Login 형식 — changes[field=messaging_postbacks] 웹훅으로도 2단계 링크 버튼 카드를 보낸다", async () => {
+    const store = createMemoryReplyStore();
+    const { client, calls } = fakeGraph();
+    await processInstagramWebhook(commentBody(), fgDeps(client, { store }));
+
+    const changesPostback = {
+      object: "instagram",
+      entry: [
+        {
+          id: IG_ID,
+          changes: [
+            {
+              field: "messaging_postbacks",
+              value: {
+                sender: { id: "999" },
+                recipient: { id: IG_ID },
+                timestamp: NOON_KST.getTime(),
+                postback: { mid: "pb-changes-1", title: "팔로우 완료! 링크 받기", payload: buildFollowGatePayload("레시피") },
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const summary = await processInstagramWebhook(changesPostback, fgDeps(client, { store }));
+    expect(summary).toMatchObject({ received: 1, sent: 1, failed: 0, skipped: 0 });
+    expect(calls).toHaveLength(3);
+    const card = templateOf(calls[2].input);
+    expect(card.buttons).toEqual([
+      { type: "web_url", title: "레시피·재료 바로가기", url: "https://k-secret-sauce.pages.dev/" },
+    ]);
+  });
+
+  it("버튼 클릭이 payload 없이 버튼 제목 메시지로 와도 2단계 링크 버튼 카드를 보낸다 (인스타그램 웹)", async () => {
+    const store = createMemoryReplyStore();
+    const { client, calls } = fakeGraph();
+    const account: InstagramAccountConfig = { ...FOLLOW_GATE_ACCOUNT, followButtonLabel: "팔로우 확인" };
+    await processInstagramWebhook(commentBody(), deps(client, { store, env: baseEnv(account) }));
+
+    const summary = await processInstagramWebhook(
+      dmBody("mid-fg-button-text", "팔로우 확인"),
+      deps(client, { store, env: baseEnv(account) }),
+    );
+    expect(summary).toMatchObject({ received: 1, sent: 1, failed: 0, skipped: 0 });
+    expect(calls).toHaveLength(3);
+    expect(calls[2].method).toBe("sendDirectMessage");
+    const card = templateOf(calls[2].input);
+    expect(card.buttons).toEqual([
+      { type: "web_url", title: "레시피·재료 바로가기", url: "https://k-secret-sauce.pages.dev/" },
+    ]);
+  });
+
   it("처리할 수 없는 postback payload 는 무시한다", async () => {
     const { client, calls } = fakeGraph();
     const summary = await processInstagramWebhook(postbackBody("unknown:payload"), fgDeps(client));
