@@ -1,6 +1,5 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
-import { pool } from "@/lib/server/db";
 import { createProcessDeps, processInstagramWebhook } from "@/lib/server/instagramReply";
 import { timingSafeEqualString, verifyWebhookSignature } from "@/lib/server/instagramWebhook";
 
@@ -60,17 +59,6 @@ export const POST = withApiErrorHandling(async (request: NextRequest) => {
 
   const deps = createProcessDeps();
   after(async () => {
-    // 임시 진단(2026-12-20): 웹훅 원문 표본 저장 — 원인 확인 후 제거.
-    if (process.env.DATABASE_URL) {
-      try {
-        await pool.query("insert into instagram_webhook_samples (body) values ($1)", [rawBody.slice(0, 20000)]);
-        await pool.query(
-          "delete from instagram_webhook_samples where id < (select coalesce(max(id), 0) from instagram_webhook_samples) - 100",
-        );
-      } catch (err) {
-        console.error("[instagram] 웹훅 원문 기록 실패", err);
-      }
-    }
     try {
       const summary = await processInstagramWebhook(body, deps);
       if (summary.received > 0) console.log("[instagram] 웹훅 처리", summary);
