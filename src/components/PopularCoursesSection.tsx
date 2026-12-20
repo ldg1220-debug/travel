@@ -8,6 +8,9 @@ import { FeaturedLayout, PopularCourseGrid, type PopularCardItem } from "./Popul
 
 export { POPULAR_COVER_SIZES } from "./PopularCourseCards";
 
+/** 인기 코스 카드 상한(안전장치) — 확인된 코스는 이 수까지 전부 카드로 보인다. 넘으면 칩은 보이는 카드 수, 버튼은 전체 수. */
+export const POPULAR_CARD_CAP = 24;
+
 type Page = Awaited<ReturnType<typeof fetchConfirmedCoursePages>>[number];
 
 /** 카드 데이터. 대표 명소 줄: 브리프 캐시의 info.reps → 없으면 표지 사진의 spot(대표 명소) → 그래도 없으면 고정 문구. 항상 한 줄이 채워진다. */
@@ -35,9 +38,9 @@ function toItem(p: Page): PopularCardItem {
  * 2026-12-07 popular-courses-design — 큰 카드 3열(시안 A). src/data/homeFeature.json 이 켜져 있고 기간·코스 조건이 맞을 때만
  * 대표 코스 강조(시안 B, 홈 embedded 에서만). 거르기 버튼은 클라이언트에서 hidden 만 바꾸므로 링크는 처음 HTML 에 모두 있다.
  */
-export async function PopularCoursesSection({ limit = 12, embedded = false }: { limit?: number; /** 홈처럼 이미 본문 폭 컨테이너 안에 놓일 때 — 자체 max-w·여백을 빼고 본문과 같은 폭·배경을 쓴다. */ embedded?: boolean }) {
+export async function PopularCoursesSection({ limit = POPULAR_CARD_CAP, embedded = false }: { limit?: number; /** 홈처럼 이미 본문 폭 컨테이너 안에 놓일 때 — 자체 max-w·여백을 빼고 본문과 같은 폭·배경을 쓴다. */ embedded?: boolean }) {
   const confirmed = await fetchConfirmedCoursePages();
-  const popular = pickPopularCourses(confirmed, limit);
+  const popular = pickPopularCourses(confirmed, limit, { allRegions: true });
   if (popular.length === 0) return null;
   const featuredPage = embedded ? resolveHomeFeature(homeFeatureConfig as HomeFeatureConfig, confirmed) : null;
   // 머리말·버튼의 숫자는 홈 여권 스탬프와 같은 분모(publicCourseCounts) — 한 화면에서 두 숫자가 어긋나지 않는다.
