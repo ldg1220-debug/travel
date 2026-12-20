@@ -3072,6 +3072,42 @@ export function isCacheableBrief(spots: CourseBriefSpot[], style: RegionStyle, d
   return spots.length >= minViableSpots(style, days) && meetsResortBeachRequirement(spots, style) && (region === undefined || meetsLandmarkRequirement(spots, region));
 }
 
+export type BriefUnsavedReason = string; // `spots(n<min)` · `beach` · `landmark` · `format` · `unknown`
+
+/**
+ * 작업지시서 2026-12-20 warm-unsaved-course — 쓰기 경로(isCacheableBrief)가 이 결과를 거르는 이유를 짧은 라벨로 돌려준다(측정 전용, 판정 기준은 그대로).
+ * isCacheableBrief 와 같은 순서(스팟 수 → 해변 → 대표 명소)로 본다. 셋 다 통과하는데 저장이 안 됐으면 읽기 기준(isFreshBriefPayload)이면 format, 아니면 unknown.
+ */
+export function briefUnsavedReason(brief: CourseBrief, style: RegionStyle, days: CourseDays, region: string): BriefUnsavedReason {
+  const min = minViableSpots(style, days);
+  if (brief.spots.length < min) return `spots(${brief.spots.length}<${min})`;
+  if (!meetsResortBeachRequirement(brief.spots, style)) return "beach";
+  if (!meetsLandmarkRequirement(brief.spots, region)) return "landmark";
+  if (!isFreshBriefPayload(brief)) return "format";
+  return "unknown";
+}
+
+/** 현재 버전 브리프 캐시 행의 created_at(없으면 null) — 워밍이 방금 저장했는지 확인하는 읽기 1회(Google 호출 없음). */
+export async function readBriefSavedAt(rawRegion: string, days: CourseDays): Promise<Date | null> {
+  const region = resolveRegionAlias(rawRegion);
+  const result = await pool.query<{ created_at: string }>(`select created_at from place_candidate_cache where cache_key = $1`, [briefCacheKey(resolveScope(region), region, days)]);
+  const row = result.rows[0];
+  return row ? new Date(row.created_at) : null;
+}
+
+/** 워밍 한 건의 저장 확인 — 스타일·지역 별칭을 풀어 briefUnsavedReason 까지 한 번에. saved 는 created_at 이 실행 시작 이후인지로 판정한다. */
+export async function checkWarmSaved(rawRegion: string, days: CourseDays, brief: CourseBrief, sinceMs: number): Promise<{ saved: boolean; unsavedReason?: BriefUnsavedReason }> {
+  const region = resolveRegionAlias(rawRegion);
+  const savedAt = await readBriefSavedAt(region, days);
+  if (isSavedSince(savedAt, sinceMs)) return { saved: true };
+  return { saved: false, unsavedReason: briefUnsavedReason(brief, styleForRegion(region), days, region) };
+}
+
+/** created_at 이 since(ms) 이후면 이번 실행에서 저장된 것 — 순수 함수. */
+export function isSavedSince(createdAt: Date | null, sinceMs: number): boolean {
+  return !!createdAt && createdAt.getTime() >= sinceMs;
+}
+
 /** 이 개수 이상의 사전 대표 명소가 정의된 지역만 "명소 0곳" 가드를 건다. */
 export const LANDMARK_GUARD_MIN_DICT = 3;
 
