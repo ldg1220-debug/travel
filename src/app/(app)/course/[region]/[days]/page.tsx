@@ -3,7 +3,7 @@ import { classifyVisit } from "@/lib/botUserAgent";
 import { isIndexedCourse } from "@/lib/indexedCourses";
 import { recordCourseVisit } from "@/lib/server/courseVisits";
 import { bumpCourseCounter, recordBlogLandingCourse, recordCoursePageVisit, recordHumanOutcome } from "@/lib/server/courseBuildStatus";
-import { cache } from "react";
+import { cache, Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import Link from "next/link";
@@ -52,6 +52,7 @@ import { EsimAffiliateLinks } from "@/components/EsimAffiliateLinks";
 import { courseEsimSubId, esimAffiliateLinks } from "@/lib/travelpayoutsEsim";
 import { lodgingAffiliateProviders } from "@/lib/lodgingAffiliate";
 import CourseLink from "@/components/CourseLink";
+import { CourseBuildingNotice } from "./CourseBuildingNotice";
 
 /**
  * `/course/{지역}/{일수}` — 작업지시서 2026-09-18 "트레쥴이 구글에
@@ -286,7 +287,47 @@ export async function generateMetadata({ params, searchParams }: { params: Promi
   };
 }
 
-export default async function CoursePage({ params, searchParams }: { params: Promise<CoursePageParams>; searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
+type CoursePageProps = { params: Promise<CoursePageParams>; searchParams?: Promise<Record<string, string | string[] | undefined>> };
+
+/**
+ * 작업지시서 2026-12-21 course-loading-shell — 이 요청이 "그 자리에서 코스를 새로 만들어야" 하는가.
+ * 읽기 전용(peekBrief: 현재 버전 → 직전 버전). 만들 수 있는 요청(사람·내부)이고 저장본이 없을 때만 true.
+ * 봇·직접 호출은 어차피 만들지 않으므로 false(가벼운 응답이 대기 껍데기 없이 나간다). cache() 로 한 요청에 한 번만 읽는다.
+ */
+const needsLiveBuild = cache(async (region: string, days: CourseDays): Promise<boolean> => {
+  try {
+    const h = await headers();
+    const visit = classifyVisit(h.get("user-agent"), h.get("accept-language"), "page");
+    if (visit !== "human" && visit !== "internal") return false;
+  } catch {
+    return false; // 요청 스코프 밖(테스트·프리렌더) — 기다릴 일이 없다
+  }
+  try {
+    return (await peekBrief(region, days)) == null;
+  } catch {
+    return true;
+  }
+});
+
+/**
+ * 껍데기(Suspense fallback)를 먼저 보내면 응답 상태가 200 으로 굳어 뒤의 notFound·permanentRedirect 가 상태 코드를 못 바꾼다.
+ * 그래서 주소 판정(resolveCoursePageRoute — 동기·가벼움)은 Suspense 밖에서 끝내고, 거절·이동이면 곧바로 본문(=notFound/permanentRedirect)을 부른다.
+ * 저장본이 있으면 대기 화면 없이 본문을 그대로 HTML 에 넣고, 새로 만들어야 할 때만 대기 안내를 보인다(그 도중 notFound·오류는 200 일 수 있다).
+ */
+export default async function CoursePage(props: CoursePageProps) {
+  const raw = await props.params;
+  const route = resolveCoursePageRoute(normalizeParam(raw.region), normalizeParam(raw.days));
+  if (route.kind === "ok" && (await needsLiveBuild(route.region, route.days))) {
+    return (
+      <Suspense fallback={<CourseBuildingNotice />}>
+        <CoursePageBody {...props} />
+      </Suspense>
+    );
+  }
+  return CoursePageBody(props);
+}
+
+async function CoursePageBody({ params, searchParams }: CoursePageProps) {
   const raw = await params;
   const loaded = await loadCoursePage(normalizeParam(raw.region), normalizeParam(raw.days), isBlogUtm(await searchParams));
   // DIRECTION.md 백로그 — 블로그(maeilg.com) CTA 의 utm_source=maeilg 로 들어온 사람 방문을 health courseBuild.blogLandingToday 로 센다.

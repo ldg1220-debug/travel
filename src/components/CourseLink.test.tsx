@@ -16,12 +16,12 @@ function walk(dir: string, out: string[] = []): string[] {
 describe("CourseLink", () => {
   it("href·내용은 그대로 <a href> 로 렌더된다", () => {
     const html = renderToStaticMarkup(<CourseLink href="/course/jeju/3" className="x">제주</CourseLink>);
-    expect(html).toBe('<a class="x" href="/course/jeju/3">제주</a>');
+    expect(html).toMatch(/^<a class="x" href="\/course\/jeju\/3">제주<span aria-hidden="true"[^>]*><\/span><\/a>$/);
   });
 
   it("prefetch 를 다시 켤 수 없다 (소스에서 prefetch={false} 고정)", () => {
     const src = readFileSync(join(__dirname, "CourseLink.tsx"), "utf8");
-    expect(src).toMatch(/<Link \{\.\.\.props\} prefetch=\{false\} \/>/);
+    expect(src).toMatch(/<Link \{\.\.\.props\} prefetch=\{false\}>/);
   });
 });
 
