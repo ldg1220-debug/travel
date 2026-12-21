@@ -193,6 +193,38 @@ describe("buildCourseIntro — 지역마다 실제로 달라지는 소개 문장
   });
 });
 
+describe("buildCourseIntro — 제목과 같은 대표 명소 (작업지시서 2026-12-22)", () => {
+  const mk = (names: string[]) => names.map((name, i) => spot({ name, category: "관광지", order: i + 1, day: 1 }));
+  const base = { totalDistanceKm: 26.6 };
+
+  it("사전 지역: 소개 문장 대표가 제목 대표와 같다 (방콕·오사카·세부)", () => {
+    const cases: [string, 2 | 3 | 4, string[]][] = [
+      ["방콕", 4, ["사란롬 궁전", "방콕 왕궁", "카오산로드"]],
+      ["오사카", 3, ["쓰텐카쿠", "도톤보리", "오사카 성"]],
+      ["세부", 4, ["사치코스 리틀 쿄토", "산 페드로 요새", "산토니뇨 성당"]],
+    ];
+    for (const [region, days, names] of cases) {
+      const spots = mk(names);
+      const reps = pickRepresentativeSpots(spots, 2, region);
+      const intro = buildCourseIntro({ region, days: days as never, ...base, spots });
+      expect(buildCourseTitle({ region, days: days as never, spots })).toContain(reps.join("·"));
+      expect(intro).toContain(`${reps.join("·")}`);
+      expect(intro).not.toContain(names[0] + "을");
+    }
+  });
+
+  it("대표 2곳·1곳·0곳, 조사는 마지막 이름 기준", () => {
+    const two = buildCourseIntro({ region: "경주", days: 3, ...base, spots: mk(["대릉원", "황리단길"]) });
+    expect(two).toContain("대릉원·황리단길을 포함한");
+    const twoNo = buildCourseIntro({ region: "경주", days: 3, ...base, spots: mk(["황리단길", "향미사"]) });
+    expect(twoNo).toContain("황리단길·향미사를 포함한");
+    const one = buildCourseIntro({ region: "경주", days: 3, ...base, spots: mk(["대릉원"]) });
+    expect(one).toContain("대릉원을 포함한");
+    const none = buildCourseIntro({ region: "안동", days: 3, ...base, spots: [spot({ category: "음식점" })] });
+    expect(none).toBe("안동 2박3일 코스 — 1곳 · 총 이동 26.6km.");
+  });
+});
+
 describe("buildSpotDescription / buildTransitLine", () => {
   const next = spot({ name: "다음" });
 
@@ -498,10 +530,68 @@ describe("검색 품질 — 제목·설명·대표 명소·canonical·일자 카
     expect(d.length).toBeLessThanOrEqual(120);
     expect(d).toContain("등 20곳.");
     expect(d).toContain("1일차");
-    expect(d).toContain("식당·카페 6곳 포함");
+    // 2026-12-22 줄임 순서 변경: 날짜보다 식당·카페 문구를 먼저 뺀다(이전엔 날짜를 먼저 지워 식당 문구가 남았다)
+    expect(d).not.toContain("식당·카페");
+    expect(d).toContain("4일차");
     // 끝 문장까지 빼야 하는 극단: 대표 3곳 + 일자 전부 생략해도 120자 안
     const long = spots.map((s, i) => ({ ...s, name: i % 3 === 2 ? s.name : `아주아주긴이름의명소장소${i}번째`, category: s.category }));
     expect(buildCourseDescription({ region: "하노이", days: 4, spots: long }).length).toBeLessThanOrEqual(120);
+  });
+
+  const dayspots = (perDay: string[][], mealsPerDay = 1) => {
+    let order = 0;
+    return perDay.flatMap((names, di) => [
+      ...names.map((n) => spot({ name: n, category: "관광지", order: ++order, day: (di + 1) as 1 | 2 | 3 | 4 })),
+      ...Array.from({ length: mealsPerDay }, (_, k) => spot({ name: `식당${di}${k}`, category: "음식점", order: ++order, day: (di + 1) as 1 | 2 | 3 | 4 })),
+    ]);
+  };
+
+  it("description 줄임 ①: 뒤 날부터 이름 2곳→1곳, 모든 날이 남는다", () => {
+    const spots = dayspots([["가나다라 명소", "마바사아 명소"], ["자차카타 명소", "파하가나 명소"], ["다라마바 명소", "사아자차 명소"]], 0);
+    const d = buildCourseDescription({ region: "경주", days: 3, spots });
+    expect(d.length).toBeLessThanOrEqual(120);
+    expect(d).toContain("3일차");
+    expect(d).toContain("1일차 가나다라 명소·마바사아 명소");
+    expect(d).not.toContain("3일차 다라마바 명소·");
+  });
+
+  it("description 줄임: 4일 코스(세부·삿포로·하노이)·3일 타이베이는 모든 날이 나오고 120자 이하", () => {
+    const cases: [string, 2 | 3 | 4, string[][]][] = [
+      ["세부", 4, [["사치코스 리틀 쿄토", "막탄 뉴타운"], ["오슬롭 고래상어", "카와산 폭포"], ["산 페드로 요새", "산토니뇨 성당"], ["마젤란 십자가", "카본 시장"]]],
+      ["삿포로", 4, [["삿포로 시계탑", "오도리 공원"], ["홋카이도 신궁", "마루야마 공원"], ["삿포로 맥주박물관", "모이와산 전망대"], ["오타루 운하", "기타이치 글라스"]]],
+      ["하노이", 4, [["호안끼엠 호", "하노이 문묘"], ["호아 로 감옥 박물관", "서호"], ["호치민 묘소", "일주사"], ["하롱베이", "닌빈 짱안"]]],
+      ["타이베이", 3, [["용산사", "중정기념당"], ["국립고궁박물원", "스린 야시장"], ["타이베이 101", "샹산"]]],
+    ];
+    for (const [region, days, perDay] of cases) {
+      const d = buildCourseDescription({ region, days: days as never, spots: dayspots(perDay, 2) });
+      expect(d.length).toBeLessThanOrEqual(120);
+      for (let n = 1; n <= perDay.length; n++) expect(d).toContain(`${n}일차`);
+    }
+  });
+
+  it("description 줄임: 이름이 극단적으로 길어도 120자 이하 (날짜는 마지막에 생략)", () => {
+    const long = (n: number) => `아주아주아주긴이름의명소장소${n}번째이름입니다`;
+    const spots = dayspots([[long(1), long(2)], [long(3), long(4)], [long(5), long(6)], [long(7), long(8)]], 2);
+    const d = buildCourseDescription({ region: "경주", days: 4, spots });
+    expect(d.length).toBeLessThanOrEqual(120);
+  });
+
+  it("description 줄임 ②~④: 식당 문구 → 머리말 3→2곳 → 끝 문장 순으로 빠진다 (날짜는 그대로)", () => {
+    const gen = (len: number, days: number) => dayspots(Array.from({ length: days }, (_, di) => [String.fromCharCode(0xac00 + di * 10).repeat(len)]), 1);
+    const run = (len: number) => buildCourseDescription({ region: "경주", days: 3, spots: gen(len, 3) });
+    const s1 = run(8); // 120자 안 — 그대로
+    expect(s1).toContain("식당·카페 3곳 포함, 일자별 동선 지도·이동 시간.");
+    const s2 = run(9); // ② 식당 문구만 빠짐
+    expect(s2).not.toContain("식당·카페");
+    expect(s2).toContain("일자별 동선 지도·이동 시간.");
+    expect(s2.match(/, /g)?.length).toBe(2); // 머리말 3곳
+    const s3 = run(11); // ③ 머리말 2곳
+    expect(s3).toContain("일자별 동선 지도·이동 시간.");
+    expect(s3.split(" 등 ")[0].split(", ").length).toBe(2);
+    const s4 = run(13); // ④ 끝 문장 빠짐, 3일차까지 유지
+    expect(s4).not.toContain("일자별 동선 지도·이동 시간.");
+    expect(s4).toContain("3일차");
+    for (const d of [s1, s2, s3, s4]) expect(d.length).toBeLessThanOrEqual(120);
   });
 
   it("description: 원문 괄호 이름은 한글만 쓴다(바뇨 비치 (Vaño Beach) → 바뇨 비치)", () => {
