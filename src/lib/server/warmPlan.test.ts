@@ -207,3 +207,20 @@ describe("unsavedSummary · cappedSummary — 저장 안 된 코스·상한 밀�
     expect(cappedSummary(ordered, ordered)).toBe("");
   });
 });
+
+describe("orderWarmTasks — 저장된 부실본(degradedKeys)은 missing 바로 다음", () => {
+  const idx = new Set(["오사카/3", "삿포로/4", "도쿄/3", "제주/3", "세부/4"]);
+  it("missing → 부실본 → 만료 임박 → 계절 → 나머지", () => {
+    const input = [t("오사카", 3), t("제주", 3), t("삿포로", 4), t("도쿄", 3), t("세부", 4)];
+    const order = orderWarmTasks(input, new Set(["세부/4"]), idx, new Set(["도쿄/3"]), new Set(["삿포로/4"]), undefined, new Set(["제주/3"]));
+    expect(order.map(warmTaskKey)).toEqual(["세부/4", "제주/3", "도쿄/3", "삿포로/4", "오사카/3"]);
+  });
+  it("degradedKeys 가 없으면 기존 순서", () => {
+    const input = [t("오사카", 3), t("제주", 3)];
+    expect(orderWarmTasks(input, new Set(), idx).map(warmTaskKey)).toEqual(["오사카/3", "제주/3"]);
+  });
+  it("가장 최근에 저장돼 맨 뒤로 밀리던 제주가 부실본이면 앞으로 온다", () => {
+    const input = [t("오사카", 3), t("도쿄", 3), t("제주", 3)];
+    expect(orderWarmTasks(input, new Set(), idx, undefined, undefined, undefined, new Set(["제주/3"])).map(warmTaskKey)).toEqual(["제주/3", "오사카/3", "도쿄/3"]);
+  });
+});

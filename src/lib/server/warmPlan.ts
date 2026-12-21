@@ -43,18 +43,19 @@ export function expiresBeforeNextWarm(createdAtMs: number, nowMs: number, ttlMs:
 }
 
 /**
- * 처리 순서: ① 저장본이 없는(missing) 색인 코스 → ② 이번에 갱신 안 하면 다음 워밍 전에 만료되는 색인 코스(expiringSoonKeys) → ③ 지금 계절 코스(seasonalKeys, 예: 12~2월 삿포로) → ④ 나머지 색인 코스 → ⑤ 색인 밖.
+ * 처리 순서: ① 저장본이 없는(missing) 색인 코스 → ①-2 저장본의 사전 대표 명소가 모자란 코스(degradedKeys, 2026-12-21) → ② 이번에 갱신 안 하면 다음 워밍 전에 만료되는 색인 코스(expiringSoonKeys) → ③ 지금 계절 코스(seasonalKeys, 예: 12~2월 삿포로) → ④ 나머지 색인 코스 → ⑤ 색인 밖.
  * 몫이 모자라 13개를 다 못 돌 때 밀리는 것은 뒤쪽(④)이다. 밀린 코스는 새 오류 없이 저장본 stale 서빙(#680)으로 200 을 유지한다.
  * 입력(expiring)은 이미 "오래된 순"(pickStaleTasks)이라 각 묶음 안의 순서는 입력 순서를 따른다.
  * indexedKeys 에 없는 것은 ④로 간다(지금은 색인 대상만 워밍하므로 사실상 빈 묶음).
  */
-export function orderWarmTasks<T extends PlanTask>(expiring: readonly T[], missingKeys: ReadonlySet<string>, indexedKeys?: ReadonlySet<string>, expiringSoonKeys?: ReadonlySet<string>, seasonalKeys?: ReadonlySet<string>, frontKeys?: ReadonlySet<string>): T[] {
+export function orderWarmTasks<T extends PlanTask>(expiring: readonly T[], missingKeys: ReadonlySet<string>, indexedKeys?: ReadonlySet<string>, expiringSoonKeys?: ReadonlySet<string>, seasonalKeys?: ReadonlySet<string>, frontKeys?: ReadonlySet<string>, degradedKeys?: ReadonlySet<string>): T[] {
   const rank = (t: T): number => {
     const k = warmTaskKey(t);
-    if (indexedKeys && !indexedKeys.has(k)) return 4;
+    if (indexedKeys && !indexedKeys.has(k)) return 5;
     if (missingKeys.has(k)) return 0;
-    if (expiringSoonKeys?.has(k)) return 1;
-    return seasonalKeys?.has(k) ? 2 : 3;
+    if (degradedKeys?.has(k)) return 1; // 작업지시서 2026-12-21 — 저장은 돼 있지만 사전 대표 명소가 모자란 코스: missing 바로 다음
+    if (expiringSoonKeys?.has(k)) return 2;
+    return seasonalKeys?.has(k) ? 3 : 4;
   };
   // frontKeys(작업지시서 2026-12-19): 같은 순위 안에서만 앞으로 — 순위(rank)는 건드리지 않는다.
   const front = (t: T): number => (frontKeys?.has(warmTaskKey(t)) ? 0 : 1);

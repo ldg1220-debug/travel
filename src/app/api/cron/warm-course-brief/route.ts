@@ -7,7 +7,7 @@ import { isMapsThrottled, runWithFullWarmShare, runWithMapsSource, runWithTextPr
 import { cappedSummary, fullShareKind, fullShareSummary, orderWarmTasks, seasonalWarmKeys, selectWarmTargets, unsavedSummary, usesFullDailyShare, warmFrontKeys, warmTaskKey, WARM_HUMAN_VISIT_WINDOW_MS, withTransientRetry } from "@/lib/server/warmPlan";
 import { NextRequest, NextResponse } from "next/server";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
-import { checkWarmSaved, getCourseBrief, isFreshBriefPayload, mapWithConcurrency, pickStaleTasks, resolveScope, TransientApiFailureError, type CourseDays, type WarmTask } from "@/lib/server/courseBrief";
+import { checkWarmSaved, getCourseBrief, isFreshBriefPayload, mapWithConcurrency, pickDegradedStoredTasks, pickStaleTasks, resolveScope, TransientApiFailureError, type CourseDays, type WarmTask } from "@/lib/server/courseBrief";
 
 /**
  * Vercel Cron(vercel.json, 하루 1회) — 블로그 파이프라인이 실제로 쓸
@@ -109,7 +109,9 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
   // 작업지시서 2026-12-19 — 같은 순위 안에서 ① 지난 빌드의 명소 풀 조회 실패·대표 명소 0곳 코스 ② 지난 워밍에서 밀린 코스를 앞으로(순위·몫·대상 수는 그대로).
   const carry = await readWarmCarryover();
   const frontKeys = warmFrontKeys(warmTargets, carry.landmarks, (d) => daysToLabel(d as CourseDays), carry.lastRun);
-  const orderedTasks = orderWarmTasks(expiring, missingKeys, indexedKeys, expiringSoonKeys, seasonalWarmKeys(indexedTasks, Date.now()), frontKeys);
+  // 작업지시서 2026-12-21 degraded-brief-guard §5 — 저장본의 사전 대표 명소가 min(일수, 사전 수)곳에 못 미치는 코스(부실본)를 missing 바로 다음으로. 읽기 1회, 새 Google 호출 없음.
+  const degradedKeys = new Set((await pickDegradedStoredTasks(warmTargets).catch(() => [] as WarmTask[])).map(warmTaskKey));
+  const orderedTasks = orderWarmTasks(expiring, missingKeys, indexedKeys, expiringSoonKeys, seasonalWarmKeys(indexedTasks, Date.now()), frontKeys, degradedKeys);
   const regionGroups = groupTasksByRegion(orderedTasks, warmDailyMax());
   const batch = regionGroups.flat();
 

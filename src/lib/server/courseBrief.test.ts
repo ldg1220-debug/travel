@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { pool } from "@/lib/server/db";
 import {
   applyDurationCap,
   assembleDaySpots,
@@ -72,6 +73,10 @@ import {
   briefUnsavedReason,
   isSavedSince,
   meetsLandmarkRequirement,
+  countDictLandmarks,
+  landmarkShortfallReason,
+  degradedBriefReason,
+  peekUsableStaleBrief,
   moveLodgingLast,
   isEstimatedLeg,
   isFreshBriefPayload,
@@ -4433,5 +4438,61 @@ describe("briefUnsavedReason · isSavedSince — 워밍 미저장 이유 라벨 
     expect(isSavedSince(new Date(1000), 1000)).toBe(true);
     expect(isSavedSince(new Date(999), 1000)).toBe(false);
     expect(isSavedSince(null, 1000)).toBe(false);
+  });
+});
+
+// 작업지시서 2026-12-21 degraded-brief-guard — 검색이 실패한 빌드에서 사전 대표 명소가 min(일수, 사전 수)곳에 못 미치면 저장하지 않는다.
+describe("degradedBriefReason — 검색 실패 + 대표 명소 부족", () => {
+  const spot = (name: string): CourseBriefSpot => ({ name, category: "x", lat: 0, lng: 0, order: 1, day: 1, toNextMinutes: null, toNextMode: "walk" });
+  const many = (names: string[]) => [...names, ...Array.from({ length: 12 }, (_, i) => `장소${i}`)].map(spot);
+
+  it("검색 실패 + 명소 1곳(제주 3일) → 사유 라벨", () => {
+    expect(degradedBriefReason(many(["오설록 티 뮤지엄"]), "제주", 3, true)).toBe("degraded(landmarks 1<3)");
+  });
+  it("검색 실패 + 명소 3곳 이상 → 통과(null)", () => {
+    expect(degradedBriefReason(many(["성산일출봉", "우도", "섭지코지"]), "제주", 3, true)).toBeNull();
+  });
+  it("검색 성공이면 명소 1곳이어도 기존 기준 그대로(null)", () => {
+    expect(degradedBriefReason(many(["오설록 티 뮤지엄"]), "제주", 3, false)).toBeNull();
+  });
+  it("필요 수는 min(일수, 사전 수) — 2일이면 2곳이면 충분", () => {
+    expect(degradedBriefReason(many(["성산일출봉", "우도"]), "제주", 2, true)).toBeNull();
+    expect(degradedBriefReason(many(["성산일출봉"]), "제주", 2, true)).toBe("degraded(landmarks 1<2)");
+  });
+  it("사전이 3곳 미만인 지역은 항상 통과", () => {
+    expect(degradedBriefReason(many(["아무데나"]), "사전없는지역", 3, true)).toBeNull();
+    expect(landmarkShortfallReason(many([]), "사전없는지역", 3)).toBeNull();
+  });
+  it("countDictLandmarks — 같은 명소가 두 번 있어도 1곳", () => {
+    expect(countDictLandmarks(many(["성산일출봉", "성산 일출봉"]), "제주")).toBe(1);
+  });
+});
+
+// 저장을 거르는 것은 대신 보여 줄 지난 저장본이 있을 때만이다 — 없으면 부실본이라도 저장해 빈 화면을 막는다.
+describe("peekUsableStaleBrief — 지난 저장본을 쓸 수 있는가", () => {
+  const stored = (n: number) => ({
+    region: "제주",
+    days: 3,
+    ratingPolicy: "on-click",
+    distanceSource: "route",
+    dayTotals: [],
+    dayImageUrls: [],
+    spots: Array.from({ length: n }, (_, i) => ({ name: `장소${i}`, category: "x", lat: 0, lng: 0, order: i + 1, day: 1, toNextMinutes: null, toNextMode: "walk" })),
+  });
+  const withRows = async (rows: unknown[]) => {
+    const spy = vi.spyOn(pool, "query").mockImplementation((async () => ({ rows, rowCount: rows.length })) as never);
+    try {
+      return await peekUsableStaleBrief("제주", 3);
+    } finally {
+      spy.mockRestore();
+    }
+  };
+
+  it("기준을 넘는 저장본이 있으면 돌려준다", async () => {
+    expect((await withRows([{ payload: stored(11) }]))?.spots).toHaveLength(11);
+  });
+  it("저장본이 없거나 장소 수가 모자라면 null", async () => {
+    expect(await withRows([])).toBeNull();
+    expect(await withRows([{ payload: stored(5) }])).toBeNull();
   });
 });

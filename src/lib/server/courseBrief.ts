@@ -270,9 +270,24 @@ export class TransientApiFailureError extends Error {
  * API 라우트들은 기존처럼 503/리다이렉트로 답하고, 코스 페이지만 이 타입을 잡아 "preparing"(200, noindex)으로 답한다.
  */
 export class SyncBuildSkippedError extends TransientApiFailureError {
-  constructor(region: string, public readonly skipReason: "cooldown" | "quota" | "repeat" | "locked") {
+  constructor(region: string, public readonly skipReason: "cooldown" | "quota" | "repeat" | "locked" | "throttled") {
     super(region, 0);
     this.name = "SyncBuildSkippedError";
+  }
+}
+
+/**
+ * 작업지시서 2026-12-21 degraded-brief-guard — 검색이 실패한 채 만든 색인 코스가 사전 대표 명소 기준에 못 미쳐 저장하지 않았고(`reason`),
+ * 쓸 수 있는 지난 저장본이 있어 페이지가 그것을 보여 줘야 할 때 던진다(`options.preferStaleOnDegraded` 로 고른 호출만). `brief` 는 저장하지 않은 새로 만든 코스다.
+ */
+export class DegradedBriefError extends Error {
+  constructor(
+    public readonly region: string,
+    public readonly reason: string,
+    public readonly brief: CourseBrief,
+  ) {
+    super(`degraded brief for ${region}: ${reason}`);
+    this.name = "DegradedBriefError";
   }
 }
 
@@ -512,6 +527,12 @@ export async function peekStaleBrief(rawRegion: string, days: CourseDays, maxAge
     console.error("[courseBrief] stale-brief read failed:", err);
   }
   return null;
+}
+
+/** 72시간 안의 지난 저장본이 장소 수·해변 기준을 넘어 화면에 쓸 수 있으면 그것을, 아니면 null(읽기 1회, 외부 호출 없음). */
+export async function peekUsableStaleBrief(rawRegion: string, days: CourseDays): Promise<CourseBrief | null> {
+  const stale = await peekStaleBrief(rawRegion, days).catch(() => null);
+  return stale && isCacheableBrief(stale.spots, styleForRegion(resolveRegionAlias(rawRegion)), days) ? stale : null;
 }
 
 export async function readBriefCache(key: string): Promise<CourseBrief | null> {
@@ -3125,6 +3146,29 @@ export function meetsLandmarkRequirement(spots: { name: string }[], region: stri
   return spots.some((s) => dict.some((d) => matchesLandmarkName(s.name ?? "", d)));
 }
 
+/** 결과에 들어 있는 사전 대표 명소의 수(사전 항목 기준 — 같은 명소가 두 번 있어도 1곳). */
+export function countDictLandmarks(spots: { name: string }[], region: string): number {
+  const dict = REQUIRED_LANDMARK_NAMES[region] ?? [];
+  return dict.filter((d) => spots.some((s) => matchesLandmarkName(s.name ?? "", d))).length;
+}
+
+/**
+ * 작업지시서 2026-12-21 degraded-brief-guard — 사전 대표 명소 수가 min(일수, 사전 명소 수) 에 못 미치면 사유 라벨(`degraded(landmarks 1<3)`), 아니면 null.
+ * 사전 명소가 LANDMARK_GUARD_MIN_DICT 미만인 지역은 항상 null. 순수 함수.
+ */
+export function landmarkShortfallReason(spots: { name: string }[], region: string, days: number): string | null {
+  const dictSize = (REQUIRED_LANDMARK_NAMES[region] ?? []).length;
+  if (dictSize < LANDMARK_GUARD_MIN_DICT) return null;
+  const need = Math.min(days, dictSize);
+  const found = countDictLandmarks(spots, region);
+  return found < need ? `degraded(landmarks ${found}<${need})` : null;
+}
+
+/** 검색(후보·명소·식사)이 하나라도 실패한 빌드에서만 landmarkShortfallReason 을 적용한다 — 검색 실패가 없던 정상 빌드의 저장 기준은 그대로. */
+export function degradedBriefReason(spots: { name: string }[], region: string, days: number, searchFailed: boolean): string | null {
+  return searchFailed ? landmarkShortfallReason(spots, region, days) : null;
+}
+
 /**
  * 작업지시서 2026-09-29 "#277 검증: 세 가지는 됐고, 7일 코스에서 해변이
  * 사라졌습니다" §2 — 지시서 원문: "세부 7일인데 섬도 해변도 없는 코스는
@@ -5242,8 +5286,15 @@ export async function buildBrief(
   days: CourseDays,
   cacheKey: string,
   enrichBudgetMs: number = DEFAULT_ENRICH_BUDGET_MS,
-  onCandidateFetchFailure?: (status: number) => void,
+  onCandidateFetchFailureOuter?: (status: number) => void,
+  onDegraded?: (reason: string) => void,
 ): Promise<CourseBrief> {
+  // 작업지시서 2026-12-21 degraded-brief-guard — 이번 빌드에서 후보·명소·식사 검색이 하나라도 실패했는지 기억한다(저장 가드가 쓴다).
+  let searchFailed = false;
+  const onCandidateFetchFailure = (status: number) => {
+    searchFailed = true;
+    onCandidateFetchFailureOuter?.(status);
+  };
   const appUrl = appUrlFor(region, days);
   // 작업지시서 2026-09-23 "자동 코스 일수 확장(도시형 5일·휴양형 7일)" §3·§4 —
   // RESORT_REGIONS 소속이면 "resort" 테마(하루 3슬롯 — 액티비티·휴식·
@@ -5591,11 +5642,19 @@ export async function buildBrief(
   }
   console.log(`[courseBrief] path=assembled ${scope}/${region} dayCounts=[${dayTotals.map((d) => d.spotCount).join(",")}] spots=${allSpots.length} km=${round1(totalDistanceKm)} cacheable=${isCacheableBrief(allSpots, style, days, region)}`);
   // 작업지시서 2026-12-18 — 스팟 수는 충분한데 사전 대표 명소가 0곳이라 저장만 거르는 경우: 이전 저장본은 그대로 두고, 사유를 로그·health(landmarkGuardSkippedToday)에 남긴다.
+  // 작업지시서 2026-12-21 degraded-brief-guard — 검색이 실패한 색인 코스가 사전 대표 명소 min(일수, 사전 수)곳에 못 미치면(0곳이 아니어도) 저장하지 않는다(구조·최종 저장·사이트맵 기록 모두).
+  // 단, 대신 보여 줄 지난 저장본이 없으면 저장한다 — 저장하지 않으면 다음 방문부터 실패 쿨다운에 걸려 빈 "새로 고치는 중" 화면이 된다(부실본이라도 빈 화면보다 낫고, 다음 워밍이 부실본을 먼저 갱신한다).
+  const shortfallReason = indexedCourse && isCacheableBrief(allSpots, style, days, region) ? degradedBriefReason(allSpots, region, days, searchFailed) : null;
+  const degradedReason = shortfallReason && (await peekUsableStaleBrief(region, days)) ? shortfallReason : null;
   if (isCacheableBrief(allSpots, style, days) && !meetsLandmarkRequirement(allSpots, region)) {
     console.warn(`[courseBrief] path=landmark-guard ${scope}/${region} days=${days} spots=${allSpots.length} 사전 대표 명소 0곳 — 저장 안 함(이전 저장본 유지)`);
     await recordLandmarkGuardSkip(`${region}/${daysToLabel(days)}`);
+  } else if (degradedReason) {
+    console.warn(`[courseBrief] path=degraded-guard ${scope}/${region} days=${days} spots=${allSpots.length} ${degradedReason} — 검색 실패 + 대표 명소 부족, 저장 안 함(이전 저장본 유지)`);
+    await recordLandmarkGuardSkip(`${region}/${daysToLabel(days)} ${degradedReason}`);
   }
-  if (isCacheableBrief(allSpots, style, days, region)) {
+  if (degradedReason) onDegraded?.(degradedReason);
+  if (isCacheableBrief(allSpots, style, days, region) && !degradedReason) {
     await writeBriefCache(cacheKey, brief).catch((err) => {
       console.error("[courseBrief] structure cache write failed:", err);
     });
@@ -5611,7 +5670,7 @@ export async function buildBrief(
   // 돌리면 일수만큼 늘어날 지연을 한 번(최대 5초)으로 묶는다.
   // 작업지시서 2026-10-01 "Vercel 로그 판독 결과" §3 — 캐시하지 않는(= 422로 갈) 결과는
   // 지도를 만들 이유가 없다. 같은 경로에 다시 쓰다 "blob already exists" 오류 소음도 낸다.
-  const mapsNeeded = isCacheableBrief(finalSpots, style, days, region);
+  const mapsNeeded = isCacheableBrief(finalSpots, style, days, region) && !degradedReason; // 부실해서 저장하지 않는 코스는 지도도 만들지 않는다(같은 경로의 지난 저장본 지도를 덮어쓰지 않게)
   let imageUrl: string | null = null;
   let dayImageUrls: (string | null)[] = routedDays.map(() => null);
   if (mapsNeeded) {
@@ -5633,7 +5692,7 @@ export async function buildBrief(
     dayTotals: [...dayTotals],
   };
 
-  if (isCacheableBrief(brief.spots, style, days, region)) {
+  if (isCacheableBrief(brief.spots, style, days, region) && !degradedReason) {
     await writeBriefCache(cacheKey, brief).catch((err) => {
       console.error("[courseBrief] final cache write failed:", err);
     });
@@ -5775,7 +5834,7 @@ export async function getCourseBrief(
   rawRegion: string,
   days: CourseDays,
   enrichBudgetMs: number = DEFAULT_ENRICH_BUDGET_MS,
-  options: { refresh?: boolean; requestSource?: CourseRequestSource; userAgent?: string | null; /** 블로그(utm_source=maeilg) 유입 사람 요청 — 동기 빌드가 나면 blogLandingSync 로 함께 센다(측정 전용). */ fromBlog?: boolean; /** 사람 방문이 들어온 경로(측정 전용) — 없으면 other. */ humanEntry?: HumanEntry } = {},
+  options: { refresh?: boolean; requestSource?: CourseRequestSource; userAgent?: string | null; /** 블로그(utm_source=maeilg) 유입 사람 요청 — 동기 빌드가 나면 blogLandingSync 로 함께 센다(측정 전용). */ fromBlog?: boolean; /** 사람 방문이 들어온 경로(측정 전용) — 없으면 other. */ humanEntry?: HumanEntry; /** 작업지시서 2026-12-21 — 코스 페이지 전용: 색인 코스의 동기 빌드가 부실하게 끝났거나(DegradedBriefError) 하루 몫이 이미 바닥이면(SyncBuildSkippedError "throttled") 쓸 수 있는 지난 저장본이 있을 때 빌드·저장 대신 알려 준다. */ preferStaleOnDegraded?: boolean } = {},
 ): Promise<CourseBrief> {
   const region = resolveRegionAlias(rawRegion);
   // 작업지시서 2026-10-21 "#333 검증" §2 — 검색 로봇(User-Agent 이름 목록)은 캐시(직전 버전 포함)가 있으면 그대로 받고, 재생성·방문 기록·워밍 대상 선정에 쓰이지 않는다.
@@ -5854,6 +5913,13 @@ export async function getCourseBrief(
       throw new SyncBuildSkippedError(region, skip);
     }
   }
+  // 작업지시서 2026-12-21 degraded-brief-guard §3 — 색인 코스이고 쓸 수 있는 지난 저장본이 있는데 오늘 text-pro 몫이 이미 바닥이면 동기 빌드를 시작하지 않는다(어차피 검색이 막혀 부실하게 끝난다).
+  if (isSyncBuild && options.preferStaleOnDegraded && isIndexedCourse(region, days) && (await isMapsThrottled("text-pro").catch(() => false)) && (await peekUsableStaleBrief(rawRegion, days))) {
+    console.log(`[courseBrief] path=sync-build-skipped key=${cacheKey} reason=throttled (쓸 수 있는 지난 저장본 있음)`);
+    await bumpCourseCounter("syncSkipped");
+    throw new SyncBuildSkippedError(region, "throttled");
+  }
+  let degradedReason: string | null = null; // buildBrief 가 "부실해서 저장 안 함"을 알려 주면 채운다
   const countSyncBuild = async () => {
     if (!isBackgroundSource(currentMapsSource())) await bumpCourseCounter("sync"); // 직전 버전이 없어 사용자 요청이 동기로 새 버전을 만든다 — health courseBuild.syncBuildsToday
     if (options.fromBlog && requestSource === "user" && !isBackgroundSource(currentMapsSource())) await bumpCourseCounter("blogLandingSync"); // health courseBuild.blogLandingSyncBuildToday
@@ -5887,10 +5953,16 @@ export async function getCourseBrief(
     try {
       await countSyncBuild();
       const built = await buildSyncBrief();
+      if (degradedReason) {
+        // 부실해서 저장하지 않았다 — ok 로 세지 않고 사유를 남긴다. 쓸 수 있는 지난 저장본이 있으면 페이지가 그것을 보여 주고, 없으면 새로 만든 것을 그대로 돌려준다.
+        if (isSyncBuild) await recordSyncBuildResult({ course: syncCourseLabel, cacheKey, visit: syncVisit, ok: false, reason: degradedReason });
+        if (isSyncBuild && options.preferStaleOnDegraded && (await peekUsableStaleBrief(rawRegion, days))) throw new DegradedBriefError(region, degradedReason, built);
+        return built;
+      }
       if (isSyncBuild) await recordSyncBuildResult({ course: syncCourseLabel, cacheKey, visit: syncVisit, ok: true });
       return built;
     } catch (err) {
-      if (isSyncBuild) await recordSyncBuildResult({ course: syncCourseLabel, cacheKey, visit: syncVisit, ok: false, reason: err instanceof Error ? err.message : String(err) });
+      if (isSyncBuild && !(err instanceof DegradedBriefError)) await recordSyncBuildResult({ course: syncCourseLabel, cacheKey, visit: syncVisit, ok: false, reason: err instanceof Error ? err.message : String(err) });
       throw err;
     } finally {
       if (locked) await releaseSyncBuildLock(cacheKey);
@@ -5903,6 +5975,8 @@ export async function getCourseBrief(
     const { result: brief, stats: poolStats } = await collectPoolStats(() =>
       buildBrief(scope, region, days, cacheKey, enrichBudgetMs, () => {
         hadCandidateFetchFailure = true;
+      }, (reason) => {
+        degradedReason = reason;
       }),
     );
     brief.poolStats = poolStats;
@@ -5963,6 +6037,25 @@ export async function pickStaleTasks(tasks: WarmTask[], limit: number, opts: { m
     .sort((a, b) => (a.age === b.age ? rotatedIndex(a.i, tasks.length, opts.tieSeed) - rotatedIndex(b.i, tasks.length, opts.tieSeed) : a.age - b.age))
     .slice(0, limit)
     .map((x) => x.task);
+}
+
+/**
+ * 작업지시서 2026-12-21 degraded-brief-guard §5 — 이미 저장된 현재 버전 저장본의 사전 대표 명소 수가 min(일수, 사전 수)에 못 미치는 조합(지금 제주).
+ * DB 읽기 1회, 새 Google·LLM 호출 없음. 사전이 LANDMARK_GUARD_MIN_DICT 미만인 지역은 해당 없음. 저장본이 없거나 만료된 것은 missing 쪽이 맡는다.
+ */
+export async function pickDegradedStoredTasks(tasks: WarmTask[]): Promise<WarmTask[]> {
+  if (tasks.length === 0) return [];
+  const keys = tasks.map((t) => briefCacheKey(resolveScope(t.region), t.region, t.days));
+  const result = await pool.query<{ cache_key: string; payload: CourseBrief; created_at: string }>(
+    `select cache_key, payload, created_at from place_candidate_cache where cache_key = any($1)`,
+    [keys],
+  );
+  const byKey = new Map(result.rows.map((row) => [row.cache_key, row]));
+  return tasks.filter((t, i) => {
+    const row = byKey.get(keys[i]);
+    if (!row || Date.now() - new Date(row.created_at).getTime() > BRIEF_CACHE_TTL_MS || !Array.isArray(row.payload?.spots)) return false;
+    return landmarkShortfallReason(row.payload.spots, t.region, t.days) != null;
+  });
 }
 
 /**

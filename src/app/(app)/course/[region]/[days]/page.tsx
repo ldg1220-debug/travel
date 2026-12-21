@@ -12,7 +12,7 @@ import { courseCoverPhoto } from "@/lib/courseCoverPhotos";
 import CourseCover from "@/components/CourseCover";
 import { GoogleAttribution } from "@/components/GoogleAttribution";
 import { applyDisplayNames, applyDisplayNamesStale } from "@/lib/server/placeDisplayNames";
-import { getCourseBrief, peekBrief, peekStaleBrief, resolveScope, SyncBuildSkippedError, UnsupportedRegionError, type CourseBrief, type CourseDays } from "@/lib/server/courseBrief";
+import { DegradedBriefError, getCourseBrief, peekBrief, peekStaleBrief, resolveScope, SyncBuildSkippedError, UnsupportedRegionError, type CourseBrief, type CourseDays } from "@/lib/server/courseBrief";
 import { fetchRelatedTripPosts } from "@/lib/server/coursePageLinks";
 import { CoursePageUnavailableError, judgeCourseBrief, resolveCoursePageRoute } from "@/lib/server/coursePageGate";
 import { fetchConfirmedCoursePages, parentOfRegion, pickRelatedCourseLinks } from "@/lib/server/coursePageIndex";
@@ -201,9 +201,21 @@ const loadCoursePage = cache(async (region: string, daysSegment: string, fromBlo
       }
       brief = cached;
     } else {
-      brief = await getCourseBrief(route.region, route.days, undefined, { requestSource: visit === "human" ? "user" : visit, userAgent, fromBlog: fromBlog && visit === "human", humanEntry: "page" });
+      brief = await getCourseBrief(route.region, route.days, undefined, { requestSource: visit === "human" ? "user" : visit, userAgent, fromBlog: fromBlog && visit === "human", humanEntry: "page", preferStaleOnDegraded: indexed });
     }
   } catch (err) {
+    // 작업지시서 2026-12-21 degraded-brief-guard — 검색이 막힌 채 부실하게 만든 색인 코스는 저장하지 않았다. 쓸 수 있는 지난 저장본을 보여 주고, 저장본이 페이지 기준에 못 미치면 새로 만든 것을 그대로 보여 준다(빈 화면보다 낫다).
+    if (err instanceof DegradedBriefError) {
+      console.warn(`[course-page] path=degraded region=${route.region} days=${route.days} reason=${err.reason}`);
+      const stale = await peekStaleBrief(route.region, route.days).catch(() => null);
+      if (stale && judgeCourseBrief(stale, route.region, route.days) == null) {
+        return { kind: "ok", brief: await applyDisplayNamesStale(stale), region: route.region, days: route.days, indexed, stale: true };
+      }
+      if (judgeCourseBrief(err.brief, route.region, route.days) == null) {
+        return { kind: "ok", brief: await applyDisplayNames(err.brief).catch(() => err.brief), region: route.region, days: route.days, indexed };
+      }
+      return { kind: "refreshing", region: route.region, days: route.days, reason: err.reason };
+    }
     // 작업지시서 2026-12-06 #611 — 동기 빌드 쿨다운·하루 몫 상한으로 건너뛴 것: Google 호출 없이 준비 중 화면(200, noindex).
     if (err instanceof SyncBuildSkippedError) {
       if (indexed) {
