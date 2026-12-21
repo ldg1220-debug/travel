@@ -1124,15 +1124,23 @@ function normalizeAreaName(s: string): string {
   return s.toLowerCase().replace(/[\s·・,，.\-–—'"|｜/()（）[\]【】「」]/g, "");
 }
 
-/** 이름에서 괄호 안 표기를 함께 대조할 수 있게 후보 이름 변형을 만든다("세부 섬 (Cebu Island)" → 전체·괄호 뺀 것·괄호 안). */
-function areaNameVariants(name: string): string[] {
-  const inner = [...name.matchAll(/[(（]([^)）]*)[)）]/g)].map((m) => m[1]);
-  return [name, name.replace(/[(（][^)）]*[)）]/g, ""), ...inner].map(normalizeAreaName).filter(Boolean);
+/**
+ * 작업지시서 2026-12-21 "석굴암 region-itself" — "대한불교조계종 석굴암(경주)" 처럼 괄호가 소재지를 뜻하는 `이름(지역명)` 꼴이면
+ * 괄호 안 글자가 지역명과 같아도 지역 자체가 아니다. 괄호 안이 지역명과 *정확히* 같고(`Cebu Island`처럼 섬/시 접미사가 붙으면 해당 없음)
+ * 괄호 밖이 비어 있지 않으며 괄호 밖 이름 자체가 지역명(+접미사)이 아닐 때만 그 괄호 후보를 뺀다.
+ */
+function areaNameVariantsFor(name: string, bases: string[]): string[] {
+  const outer = normalizeAreaName(name.replace(/[(（][^)）]*[)）]/g, ""));
+  const outerIsRegion = bases.some((b) => outer === b || (outer.startsWith(b) && REGION_SELF_SUFFIXES.has(outer.slice(b.length))));
+  const locationParen = Boolean(outer) && !outerIsRegion;
+  const inner = [...name.matchAll(/[(（]([^)）]*)[)）]/g)].map((m) => normalizeAreaName(m[1])).filter(Boolean);
+  const keptInner = locationParen ? inner.filter((v) => !bases.includes(v)) : inner;
+  return [normalizeAreaName(name), outer, ...keptInner].filter(Boolean);
 }
 
 export function isRegionItself(p: { category?: string; name: string; nativeName?: string }, region: string): boolean {
   const bases = regionSelfNames(region).map(normalizeAreaName).filter(Boolean);
-  const variants = [...areaNameVariants(p.name), ...(p.nativeName ? areaNameVariants(p.nativeName) : [])];
+  const variants = [...areaNameVariantsFor(p.name, bases), ...(p.nativeName ? areaNameVariantsFor(p.nativeName, bases) : [])];
   // 작업지시서 2026-09-30 "#290 검증" §3 — 행정구역 타입만으로 지역 자체라고
   // 단정하면 오사카의 우메다·난바·신사이바시처럼 "시의 한 구역"(sublocality·
   // colloquial_area)으로 분류된 방문지까지 전 지역(도시형 포함)에서 통째로

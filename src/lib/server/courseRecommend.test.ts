@@ -907,3 +907,18 @@ describe("restaurantCategoryFromTypes (2026-12-02)", () => {
     expect(f(undefined, ["restaurant"])).toBeUndefined();
   });
 });
+
+describe("isRegionItself — 이름(지역명) 소재지 괄호는 지역 자체가 아니다 (작업지시서 2026-12-21 석굴암)", () => {
+  it("대한불교조계종 석굴암(경주) 는 경주에서 남긴다", () => {
+    expect(isRegionItself(place({ category: "buddhist_temple", name: "대한불교조계종 석굴암(경주)" }), "경주")).toBe(false);
+    expect(isRegionItself(place({ category: "buddhist_temple", name: "Seokguram", nativeName: "석굴암(경주)" }), "경주")).toBe(false);
+  });
+  it("지역 자체 표기는 지금처럼 거른다", () => {
+    expect(isRegionItself(place({ name: "세부 섬 (Cebu Island)" }), "세부")).toBe(true);
+    expect(isRegionItself(place({ category: "island", name: "ABC (Cebu Island)" }), "세부")).toBe(true);
+    expect(isRegionItself(place({ name: "세부" }), "세부")).toBe(true);
+    expect(isRegionItself(place({ name: "경주시" }), "경주")).toBe(true);
+    expect(isRegionItself(place({ name: "경주(Gyeongju)" }), "경주")).toBe(true);
+    expect(isRegionItself(place({ category: "locality", name: "석굴암(경주)" }), "경주")).toBe(true);
+  });
+});

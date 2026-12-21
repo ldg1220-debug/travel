@@ -1971,6 +1971,12 @@ describe("cleanDisplayName — 사찰 공식명 접두 제거 (작업지시서 2
     expect(cleanDisplayName("대한불교조계종 제 9 교구 말사 어느절")).toBe("어느절");
   });
 
+  it("strips 종단 prefix and trailing 소재지 괄호 — 석굴암(경주) (작업지시서 2026-12-21)", () => {
+    expect(cleanDisplayName("대한불교조계종 석굴암(경주)")).toBe("석굴암");
+    expect(cleanDisplayName("석굴암 (경주시)")).toBe("석굴암");
+    expect(cleanDisplayName("아룬 사원(왓 아룬)")).toBe("아룬 사원(왓 아룬)");
+  });
+
   it("leaves ordinary names untouched", () => {
     expect(cleanDisplayName("경주 황리단길")).toBe("경주 황리단길");
     expect(cleanDisplayName("불국사")).toBe("불국사");
