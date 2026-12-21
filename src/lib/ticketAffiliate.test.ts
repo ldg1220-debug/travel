@@ -65,6 +65,16 @@ describe("ticketAffiliate", () => {
     expect(hasTicketLink({ category: "관광지", name: "오사카 성" }, "오사카")).toBe(true);
     expect(hasTicketLink({ category: "관광지", name: "빅토리아 피크" }, "홍콩")).toBe(true);
   });
+  it("이름 없는 일반 뷰포인트는 전망대여도 제외, 대표 유료 전망대는 유지", () => {
+    expect(hasTicketLink({ category: "전망대", name: "퍼블릭 뷰포인트" }, "방콕")).toBe(false);
+    expect(hasTicketLink({ category: "전망대", name: "Public Viewpoint" }, "방콕")).toBe(false);
+    expect(hasTicketLink({ category: "전망대", name: "도쿄 스카이트리 전망대" }, "도쿄")).toBe(true);
+    expect(hasTicketLink({ category: "전망대", name: "타이베이101 전망대" }, "타이베이")).toBe(true);
+    expect(hasTicketLink({ category: "전망대", name: "우메다 스카이 빌딩 공중정원 전망대" }, "오사카")).toBe(true);
+    expect(hasTicketLink({ category: "전망대", name: "쓰텐카쿠 전망대" }, "오사카")).toBe(true);
+    expect(hasTicketLink({ category: "전망대", name: "삿포로 TV 타워" }, "삿포로")).toBe(true);
+    expect(plannerTicketLinkUrl({ category: "전망대", name: "퍼블릭 뷰포인트" }, "방콕", env)).toBeNull();
+  });
   it("Klook 검색 결과로 가는 tp.media 추적 링크", () => {
     const u = new URL(ticketLinkUrl({ name: "후쿠오카 타워" }, "후쿠오카", env) as string);
     expect(u.searchParams.get("campaign_id")).toBe("137");

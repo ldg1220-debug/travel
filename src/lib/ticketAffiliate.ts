@@ -1,5 +1,6 @@
 import { OVERSEAS_LOCALITY_NAMES } from "./discoverData";
 import { isPartOnlyName } from "./requiredLandmarkNames";
+import { NAME_VIEWPOINT } from "./spotDisplayCategory";
 import { readTpEnv, type TpEnv } from "./lodgingAffiliate";
 
 /**
@@ -41,7 +42,10 @@ export function hasTicketLink(spot: { category: string; name: string }, region?:
   if (FREE_LANDMARK_NAME.test(spot.name)) return false;
   // 작업지시서 2026-12-05 — "왓아룬 조망 골목"·"왓 포 동쪽 입구" 같은 부분 지점엔 입장권이 없다(본 사원 이름이 들어 있어도 제외).
   if (isPartOnlyName(spot.name)) return false;
-  if (TICKET_CATEGORIES.has(spot.category) || MUSEUM_NAME.test(spot.name)) return true;
+  // 작업지시서 2026-12-22 — "퍼블릭 뷰포인트" 같은 이름 없는 일반 전망 지점은 분류가 전망대여도 Klook 상품이 없다.
+  // (대표 명소 이름이 있는 유료 전망대는 이 이름 규칙에 걸리지 않는다.)
+  const genericViewpoint = NAME_VIEWPOINT.test(spot.name);
+  if ((TICKET_CATEGORIES.has(spot.category) && !genericViewpoint) || MUSEUM_NAME.test(spot.name)) return true;
   // 분류 "기타" + 호핑·크루즈 이름 = 투어·크루즈 판매 업체(2026-11-30 세부 더마크크루즈). 장소가 아니라 업체라 입장권 링크를 붙이지 않는다.
   if (spot.category === "기타" && TOUR_VENDOR_NAME.test(spot.name)) return false;
   return !!region && OVERSEAS_LOCALITY_NAMES.has(region) && OVERSEAS_EXTRA_NAME.test(spot.name);
