@@ -1,5 +1,5 @@
 import { pool } from "@/lib/server/db";
-import { summarizeDays, type PublicTripPostArticle } from "@/lib/tripPostSeo";
+import { cleanDescription, summarizeDays, type PublicTripPostArticle } from "@/lib/tripPostSeo";
 import type { CourseSnapshot } from "@/lib/types";
 
 /**
@@ -15,11 +15,6 @@ import type { CourseSnapshot } from "@/lib/types";
  */
 
 const MAX_DESCRIPTION_LENGTH = 100;
-
-function truncate(text: string, max: number): string {
-  const trimmed = text.trim();
-  return trimmed.length > max ? `${trimmed.slice(0, max)}…` : trimmed;
-}
 
 export interface PostMetaRow {
   title: string;
@@ -51,7 +46,7 @@ async function fetchPublicPostMeta(table: "trip_posts" | "community_posts", post
 
   return {
     title: row.title,
-    description: row.content ? truncate(row.content, MAX_DESCRIPTION_LENGTH) : `${row.authorName}님의 여행 이야기 - 트레쥴`,
+    description: cleanDescription(row.content, MAX_DESCRIPTION_LENGTH) || `${row.authorName}님의 여행 이야기 - 트레쥴`,
     image: firstImage,
   };
 }

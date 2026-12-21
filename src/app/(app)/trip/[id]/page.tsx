@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { fetchPublicTripPostArticle, fetchPublicTripPostMeta } from "@/lib/server/postMetadata";
-import { buildTripPostJsonLd, serializeJsonLd, tripPostCanonical } from "@/lib/tripPostSeo";
+import { buildPostShareMeta, buildTripPostJsonLd, serializeJsonLd, tripPostCanonical } from "@/lib/tripPostSeo";
 import { TripPostSsrSummary } from "./TripPostSsrSummary";
 import { TripPostDetailPage } from "./TripPostClient";
 
@@ -30,11 +30,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     title: `${meta.title} - 트레쥴`,
     description: meta.description,
     alternates: { canonical: tripPostCanonical(Number(id)) },
-    openGraph: {
-      title: meta.title,
-      description: meta.description,
-      images: meta.image ? [meta.image] : undefined,
-    },
+    ...buildPostShareMeta(meta, tripPostCanonical(Number(id))),
   };
 }
 

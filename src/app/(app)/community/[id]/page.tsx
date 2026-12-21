@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { fetchPublicCommunityPostMeta } from "@/lib/server/postMetadata";
+import { buildPostShareMeta, SITE_ORIGIN } from "@/lib/tripPostSeo";
 import { CommunityPostDetailPage } from "./CommunityPostClient";
 
 const FALLBACK: Metadata = {
@@ -17,11 +18,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return {
     title: `${meta.title} - 트레쥴`,
     description: meta.description,
-    openGraph: {
-      title: meta.title,
-      description: meta.description,
-      images: meta.image ? [meta.image] : undefined,
-    },
+    ...buildPostShareMeta(meta, `${SITE_ORIGIN}/community/${Number(id)}`),
   };
 }
 
