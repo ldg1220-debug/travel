@@ -238,7 +238,14 @@ const loadCoursePage = cache(async (region: string, daysSegment: string, fromBlo
     console.warn(`[course-page] brief rejected: region=${route.region} days=${route.days} reason=${rejected}`);
     // 작업지시서 2026-10-16 ⑤ — 후보 풀 출처(cache|google)와 후보 수를 사유에 함께 남긴다.
     const pool = brief.poolStats ? ` pool=cache:${brief.poolStats.cache}/google:${brief.poolStats.google} candidates=${brief.poolStats.candidates}` : "";
-    if (indexed) return { kind: "refreshing", region: route.region, days: route.days, reason: `${rejected}${pool}` };
+    if (indexed) {
+      // 작업지시서 2026-12-21 — 다른 두 실패 경로와 같이, 새로 만든 코스가 기준에 못 미쳐도 쓸 만한 이전 저장본이 있으면 그것을 보여 준다(내용 0 인 "새로 고치는 중" 화면 방지).
+      const stale = await peekStaleBrief(route.region, route.days).catch(() => null);
+      if (stale && judgeCourseBrief(stale, route.region, route.days) == null) {
+        return { kind: "ok", brief: await applyDisplayNamesStale(stale), region: route.region, days: route.days, indexed, stale: true };
+      }
+      return { kind: "refreshing", region: route.region, days: route.days, reason: `${rejected}${pool}` };
+    }
     return { kind: "missing", reason: `${rejected}${pool}`, permanent: false };
   }
   // 작업지시서 2026-11-22 ①② — 캐시된 브리프는 그대로 두고 표시 단계에서 이름만 정리·한글 병기한다.
