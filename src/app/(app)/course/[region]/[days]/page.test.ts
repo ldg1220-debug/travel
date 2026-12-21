@@ -1,4 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import type { ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { CourseBrief, CourseBriefSpot } from "@/lib/server/courseBrief";
 
 // 작업지시서 2026-09-22 "sitemap에 올린 코스 페이지 20개가 전부
@@ -98,6 +102,69 @@ function thickBrief(overrides: Partial<CourseBrief> = {}): CourseBrief {
     ...overrides,
   };
 }
+
+// 2026-12-21 course-loading-shell — 기본은 "저장본 있음"(대기 화면 없이 본문). 저장본 없음은 아래 전용 블록에서 peekBrief 를 null 로 바꿔 확인한다.
+beforeEach(() => {
+  peekBriefMock.mockReset();
+  peekBriefMock.mockResolvedValue(thickBrief());
+});
+
+describe("코스 페이지 대기 화면(loading.tsx) 제거 — 2026-12-21 course-loading-shell", () => {
+  beforeEach(() => {
+    getCourseBriefMock.mockReset();
+    getCourseBriefMock.mockResolvedValue(thickBrief());
+    uaRef.value = HUMAN_UA;
+  });
+
+  it("loading.tsx 가 다시 생기면 실패한다 (코스 페이지 전체를 감싸 상태 코드를 200 으로 굳힌다)", () => {
+    expect(existsSync(join(__dirname, "loading.tsx"))).toBe(false);
+  });
+
+  it("저장본 있음 → 대기 화면 없이 본문이 그대로 나오고 h1 은 1개", async () => {
+    const { default: CoursePage } = await import("./page");
+    const html = renderToStaticMarkup(await CoursePage({ params: Promise.resolve({ region: "경주", days: "2박3일" }) }));
+    expect(html).not.toContain("코스를 만드는 중이에요");
+    expect(html).not.toContain('role="status"');
+    expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+    expect(html).toContain("경주 2박3일 코스");
+  });
+
+  it("저장본 없음 + 사람 → Suspense 로 대기 안내(<p>, role=status)를 보이고 <h1> 은 쓰지 않는다", async () => {
+    peekBriefMock.mockResolvedValue(null);
+    const { default: CoursePage } = await import("./page");
+    const el = (await CoursePage({ params: Promise.resolve({ region: "경주", days: "2박3일" }) })) as { props: { fallback: unknown } };
+    const html = renderToStaticMarkup(el.props.fallback as ReactElement);
+    expect(html).toContain('role="status"');
+    expect(html).toContain("코스를 만드는 중이에요");
+    expect(html).toContain("최대 약 20초");
+    expect(html).not.toContain("<h1");
+    expect(getCourseBriefMock).not.toHaveBeenCalled(); // 대기 안내를 고르는 판단만으로는 만들기·방문 집계가 돌지 않는다
+  });
+
+  it("저장본 없음이어도 봇은 만들지 않으므로 대기 껍데기 없이 곧바로 본문 처리", async () => {
+    peekBriefMock.mockResolvedValue(null);
+    uaRef.value = "Mozilla/5.0 (compatible; Googlebot/2.1)";
+    const { default: CoursePage } = await import("./page");
+    const html = renderToStaticMarkup(await CoursePage({ params: Promise.resolve({ region: "경주", days: "2박3일" }) }));
+    expect(html).not.toContain("코스를 만드는 중이에요");
+  });
+
+  it("주소 거절은 저장본 없음·사람이어도 Suspense 밖에서 곧바로 notFound", async () => {
+    peekBriefMock.mockResolvedValue(null);
+    const { default: CoursePage } = await import("./page");
+    await expect(CoursePage({ params: Promise.resolve({ region: "없는도시", days: "2박3일" }) })).rejects.toThrow();
+    expect(getCourseBriefMock).not.toHaveBeenCalled();
+  });
+
+  it("숫자 일수는 저장본 없음이어도 Suspense 밖에서 곧바로 permanentRedirect(정본 주소·utm 유지)", async () => {
+    peekBriefMock.mockResolvedValue(null);
+    const { default: CoursePage } = await import("./page");
+    await expect(CoursePage({ params: Promise.resolve({ region: "경주", days: "3" }), searchParams: Promise.resolve({ utm_source: "maeilg" }) })).rejects.toMatchObject({
+      digest: expect.stringMatching(/NEXT_REDIRECT;replace;.*2%EB%B0%953%EC%9D%BC|NEXT_REDIRECT;replace;.*2박3일/),
+    });
+    expect(getCourseBriefMock).not.toHaveBeenCalled();
+  });
+});
 
 describe("generateMetadata와 CoursePage가 같은 입력에 대해 항상 일치한다 (§2 회귀 방지)", () => {
   beforeEach(() => {
@@ -370,7 +437,11 @@ describe("코스 페이지 — 색인 대상 13개 외에는 요청 시 생성",
     const { renderToStaticMarkup } = await import("react-dom/server");
     const params = Promise.resolve({ region, days });
     const metadata = (await generateMetadata({ params })) as { robots?: { index?: boolean } };
-    const html = renderToStaticMarkup(await CoursePage({ params }));
+    // 저장본이 없는 사람 요청은 <Suspense><본문/></Suspense> 로 나온다 — 실제 런타임이 하듯 안쪽 비동기 본문을 풀어서 그린다.
+    let node = (await CoursePage({ params })) as ReactElement<{ children?: ReactElement<Record<string, unknown>> }>;
+    const inner = node.props?.children;
+    if (inner && typeof inner.type === "function") node = (await (inner.type as (p: unknown) => Promise<ReactElement>)(inner.props)) as typeof node;
+    const html = renderToStaticMarkup(node);
     return { metadata, html };
   };
 
