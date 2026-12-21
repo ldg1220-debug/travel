@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatKoreanDisplay, hasHangul, needsKoreanName, stripNameTail, stripForeignParen } from "./placeDisplayName";
+import { formatKoreanDisplay, hasHangul, knownKoreanName, needsKoreanName, stripNameTail, stripForeignParen } from "./placeDisplayName";
 import { pickRepresentativeSpots } from "./coursePages";
 import type { CourseBriefSpot } from "./server/courseBrief";
 
@@ -87,7 +87,6 @@ describe("한글 이름 뒤 괄호 없는 라틴 꼬리 (작업지시서 2026-11
 
 describe("stripForeignParen — 원어 괄호 병기 (작업지시서 2026-12-02)", () => {
   it.each([
-    ["퍼 삭 하노이 (Phố Sách Hà Nội)", "퍼 삭 하노이"],
     ["홍 호아이스 레스토랑 (Hong Hoai's Restaurant)", "홍 호아이스 레스토랑"],
     ["하노이 기찻길(Nguyễn Thái Học)", "하노이 기찻길"],
     ["루포스 커피 (RUFOUS COFFEE)", "루포스 커피"],
@@ -101,6 +100,10 @@ describe("stripForeignParen — 원어 괄호 병기 (작업지시서 2026-12-02
   ])("%s → %s", (input, out) => {
     expect(stripForeignParen(input)).toBe(out);
     expect(stripNameTail(input)).toBe(out);
+  });
+  it("퍼 삭 하노이 (Phố Sách Hà Nội) — 괄호는 떼고, 잘못된 음역은 stripNameTail 에서 바로잡는다(2026-12-21)", () => {
+    expect(stripForeignParen("퍼 삭 하노이 (Phố Sách Hà Nội)")).toBe("퍼 삭 하노이");
+    expect(stripNameTail("퍼 삭 하노이 (Phố Sách Hà Nội)")).toBe("하노이 책거리");
   });
   it("3D 아트 인 파래다이스 뮤지엄 - 다낭 (3D Art in Paradise Museum)", () => {
     expect(stripNameTail("3D 아트 인 파래다이스 뮤지엄 - 다낭 (3D Art in Paradise Museum)")).toBe("3D 아트 인 파래다이스 뮤지엄");
@@ -126,5 +129,26 @@ describe("국내 이름 지점·관광지 꼬리 (작업지시서 2026-12-02)", 
     for (const n of ["도화당", "서귀집", "넝쿨집", "정점", "전망점", "동궁과 월지", "경주 월정교", "롯데월드 어드벤처 부산", "관광지", "성산일출봉점", "제주점", "맛있는 전망점"]) {
       expect(stripNameTail(n)).toBe(n);
     }
+  });
+});
+
+describe("이름 규칙 3건 (지시서 2026-12-21)", () => {
+  it.each([
+    ["퍼 삭 하노이 (Phố Sách Hà Nội)", "하노이 책거리"],
+    ["퍼 삭 하노이", "하노이 책거리"],
+    ["忠誠號蚵仔煎 충성호 굴전", "충성호 굴전"],
+    ["오후의 어부(The Afternoon Fisherman) l 제주도 서귀포", "오후의 어부"],
+    ["오후의 어부 I 제주 서귀포", "오후의 어부"],
+  ])("%s → %s", (input, out) => {
+    expect(stripNameTail(input)).toBe(out);
+  });
+  it("그대로 두는 이름", () => {
+    for (const n of ["HanCook 한국식당", "SKY100 홍콩 전망대", "카페 Onion", "鄰聖苑", "豚キホーテ (Donki)", "아룬 사원(왓 아룬)", "忠誠號蚵仔煎충성호 굴전", "Cafe l Onion", "A l 제주도 카페 Onion"]) {
+      expect(stripNameTail(n)).toBe(n);
+    }
+  });
+  it("원문 사전 — Phố Sách Hà Nội · Pho Sach Ha Noi", () => {
+    expect(knownKoreanName("Phố Sách Hà Nội")).toBe("하노이 책거리");
+    expect(knownKoreanName("Pho Sach Ha Noi")).toBe("하노이 책거리");
   });
 });

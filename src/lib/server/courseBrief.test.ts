@@ -4260,7 +4260,7 @@ describe("moveFacilityDayOffLast · 별칭 중복 (작업지시서 2026-12-02 in
     ];
     const out = await ensureDayMeals(days, "하노이", 8, async (center) => [
       place(`p${center.lat.toFixed(2)}`, { name: "분보남보 박프엉", lat: center.lat, lng: center.lng, category: "기타", searchRank: 0 }),
-      place(`q${center.lat.toFixed(2)}`, { name: "퍼 삭 하노이", lat: center.lat + 0.001, lng: center.lng, category: "기타", searchRank: 1 }),
+      place(`q${center.lat.toFixed(2)}`, { name: "퍼 틴", lat: center.lat + 0.001, lng: center.lng, category: "기타", searchRank: 1 }),
     ]);
     expect(out[0].filter((x) => x.meal)).toHaveLength(1);
     expect(out[1].filter((x) => x.meal)).toHaveLength(1);
