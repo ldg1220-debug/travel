@@ -239,4 +239,13 @@ describe("applyDisplayNamesStale — 지시서 2026-12-20 #751 (TTL 지난 저�
     const out = await applyDisplayNamesStale({ region: "다낭", spots: [spot("Dragon Bridge")] });
     expect(out.spots[0].name).toBe("드래곤 브리지");
   });
+
+  it("예전에 저장된 음역이 있어도 확인 표기 사전이 우선이다 — 코스 상세와 같은 이름 (2026-12-22 #776)", async () => {
+    saved.set(PID_A, "퍼 삭 하노이");
+    saved.set(PID_B, "인성원");
+    const out = await applyDisplayNamesStale({ region: "하노이", spots: [spot("Phố Sách Hà Nội"), spot("鄰聖苑", PID_B)] });
+    expect(out.spots[0].name).toBe("하노이 책거리");
+    expect(out.spots[1].name).toBe("인성원");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

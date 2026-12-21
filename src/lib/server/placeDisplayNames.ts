@@ -149,6 +149,12 @@ export async function resolveKoreanNames(items: NameItem[]): Promise<Map<string,
   return saved;
 }
 
+/** 저장된 음역을 찾아볼 이름인가 — 확인 표기 사전에 있으면 사전이 우선이라 찾지 않는다(resolveKoreanNames 와 같은 기준, 2026-12-22 #776). */
+function needsSavedName(name: string): boolean {
+  const stripped = stripNameTail(name);
+  return needsKoreanName(stripped) && !knownKoreanName(stripped);
+}
+
 /** 이름만 바꾼 스팟 사본 — 바뀌면 원문을 originalName 에 둔다(이미 있으면 유지). 한글 표기(ko)가 없으면 꼬리 정리만. */
 export function displaySpot<S extends Pick<CourseBriefSpot, "name" | "originalName">>(spot: S, ko: string | undefined, region?: string): S {
   const stripped = stripNameTail(spot.name);
@@ -172,7 +178,7 @@ export async function applyDisplayNames<T extends { spots: CourseBriefSpot[]; re
  * LLM·Google 호출과 저장(insert)이 없다(작업지시서 2026-11-28 course-open 표시 이름).
  */
 export async function applyDisplayNamesReadOnly<T extends { spots: CourseBriefSpot[]; region?: string }>(brief: T): Promise<T> {
-  const ids = [...new Set(brief.spots.filter((s) => s.placeId && isLiveGooglePlaceId(s.placeId) && needsKoreanName(stripNameTail(s.name))).map((s) => s.placeId as string))];
+  const ids = [...new Set(brief.spots.filter((s) => s.placeId && isLiveGooglePlaceId(s.placeId) && needsSavedName(s.name)).map((s) => s.placeId as string))];
   const saved = await loadSaved(ids);
   return { ...brief, spots: brief.spots.map((s) => displaySpot(s, s.placeId ? saved.get(s.placeId) : undefined, brief.region)) };
 }
@@ -195,7 +201,7 @@ export async function applyDisplayNamesStale<T extends { spots: CourseBriefSpot[
  * 읽기만 한다: 저장분(place_display_names)이 없으면 꼬리 정리만 하고, LLM·Google 호출·저장(insert)은 없다. 바뀐 이름은 원문을 originalName 에 둔다.
  */
 export async function applyDisplayNamesToStops<T extends { name: string; placeId?: string; originalName?: string; nativeName?: string }>(stops: T[]): Promise<T[]> {
-  const ids = [...new Set(stops.filter((s) => s.placeId && isLiveGooglePlaceId(s.placeId) && needsKoreanName(stripNameTail(s.name))).map((s) => s.placeId as string))];
+  const ids = [...new Set(stops.filter((s) => s.placeId && isLiveGooglePlaceId(s.placeId) && needsSavedName(s.name)).map((s) => s.placeId as string))];
   const saved = await loadSaved(ids);
   // 저장분이 없으면 이미 받은 원어명·확인된 표기 사전으로 — 둘 다 없으면 원문 유지.
   return stops.map((s) => displaySpot(s, (s.placeId ? saved.get(s.placeId) : undefined) ?? knownKoreanName(stripNameTail(s.name), s.nativeName)));
