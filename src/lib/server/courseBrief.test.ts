@@ -72,6 +72,9 @@ import {
   briefUnsavedReason,
   isSavedSince,
   meetsLandmarkRequirement,
+  countDictLandmarks,
+  landmarkShortfallReason,
+  degradedBriefReason,
   moveLodgingLast,
   isEstimatedLeg,
   isFreshBriefPayload,
@@ -4433,5 +4436,32 @@ describe("briefUnsavedReason · isSavedSince — 워밍 미저장 이유 라벨 
     expect(isSavedSince(new Date(1000), 1000)).toBe(true);
     expect(isSavedSince(new Date(999), 1000)).toBe(false);
     expect(isSavedSince(null, 1000)).toBe(false);
+  });
+});
+
+// 작업지시서 2026-12-21 degraded-brief-guard — 검색이 실패한 빌드에서 사전 대표 명소가 min(일수, 사전 수)곳에 못 미치면 저장하지 않는다.
+describe("degradedBriefReason — 검색 실패 + 대표 명소 부족", () => {
+  const spot = (name: string): CourseBriefSpot => ({ name, category: "x", lat: 0, lng: 0, order: 1, day: 1, toNextMinutes: null, toNextMode: "walk" });
+  const many = (names: string[]) => [...names, ...Array.from({ length: 12 }, (_, i) => `장소${i}`)].map(spot);
+
+  it("검색 실패 + 명소 1곳(제주 3일) → 사유 라벨", () => {
+    expect(degradedBriefReason(many(["오설록 티 뮤지엄"]), "제주", 3, true)).toBe("degraded(landmarks 1<3)");
+  });
+  it("검색 실패 + 명소 3곳 이상 → 통과(null)", () => {
+    expect(degradedBriefReason(many(["성산일출봉", "우도", "섭지코지"]), "제주", 3, true)).toBeNull();
+  });
+  it("검색 성공이면 명소 1곳이어도 기존 기준 그대로(null)", () => {
+    expect(degradedBriefReason(many(["오설록 티 뮤지엄"]), "제주", 3, false)).toBeNull();
+  });
+  it("필요 수는 min(일수, 사전 수) — 2일이면 2곳이면 충분", () => {
+    expect(degradedBriefReason(many(["성산일출봉", "우도"]), "제주", 2, true)).toBeNull();
+    expect(degradedBriefReason(many(["성산일출봉"]), "제주", 2, true)).toBe("degraded(landmarks 1<2)");
+  });
+  it("사전이 3곳 미만인 지역은 항상 통과", () => {
+    expect(degradedBriefReason(many(["아무데나"]), "사전없는지역", 3, true)).toBeNull();
+    expect(landmarkShortfallReason(many([]), "사전없는지역", 3)).toBeNull();
+  });
+  it("countDictLandmarks — 같은 명소가 두 번 있어도 1곳", () => {
+    expect(countDictLandmarks(many(["성산일출봉", "성산 일출봉"]), "제주")).toBe(1);
   });
 });
