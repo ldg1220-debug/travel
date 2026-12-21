@@ -210,8 +210,10 @@ export function buildCourseIntro(brief: Pick<CourseBrief, "region" | "days" | "t
   const daysLabel = dayDisplayLabel(brief.region, brief.days);
   // 작업지시서 2026-10-20 "평점은 장소를 눌렀을 때만" — 코스 설명에 평점·리뷰 수를 쓰지 않는다. 지역별로 달라지는 값(스팟 수·총 거리)과 대표 명소만 조합한다.
   const stats = `${brief.region} ${daysLabel} 코스 — ${brief.spots.length}곳 · 총 이동 ${brief.totalDistanceKm.toFixed(1)}km`;
-  const [top] = pickRepresentativeSpots(brief.spots, 1);
-  if (!top) return `${stats}.`;
+  // 제목(buildCourseTitle)과 같은 대표 명소·같은 순서(최대 2곳) — region 을 넘겨 대표 명소 사전을 쓴다. 이름은 설명문과 같은 정리를 거친다.
+  const tops = [...new Set(pickRepresentativeSpots(brief.spots, 2, brief.region).map(descriptionSpotName))];
+  if (tops.length === 0) return `${stats}.`;
+  const top = tops.join("·");
   const josa = pickJosa(top, "을", "를");
   return `${stats}. ${top}${josa} 포함한 일자별 동선이에요. 사진·후기 같은 자세한 정보는 장소를 눌러 확인하세요.`;
 }
@@ -404,12 +406,12 @@ function descriptionSpotName(name: string): string {
 
 /**
  * 검색 설명문 — "{지역} {일수} 코스: {대표 3곳} 등 {N}곳. 1일차 ○○·○○ → 2일차 ○○. 식당·카페 {M}곳 포함, 일자별 동선 지도·이동 시간."
- * 작업지시서 2026-11-29: 이미 brief 에 있는 값만 쓴다. 120자를 넘으면 일자별 부분을 뒤에서부터 줄이고(2곳→1곳→생략) 그래도 넘으면 끝 문장을 뺀다.
+ * 작업지시서 2026-11-29: 이미 brief 에 있는 값만 쓴다. 120자를 넘으면 ① 뒤 날부터 이름 2곳→1곳 ② 식당·카페 문구 ③ 머리말 대표 3→2곳 ④ 끝 문장 ⑤ 뒤 날부터 생략 순으로 줄인다.
  * 식당·카페가 0곳이면 "식당·카페 … 포함" 문구를 넣지 않는다. 평점·리뷰 수는 쓰지 않는다.
  */
 export function buildCourseDescription(brief: Pick<CourseBrief, "region" | "days" | "spots"> & Partial<Pick<CourseBrief, "dayTotals">>): string {
   const reps = pickRepresentativeSpots(brief.spots, 3, brief.region).map(descriptionSpotName);
-  const head = `${brief.region} ${dayDisplayLabel(brief.region, brief.days)} 코스${reps.length > 0 ? `: ${reps.join(", ")} 등` : ":"} ${brief.spots.length}곳.`;
+  const makeHead = (n: number) => `${brief.region} ${dayDisplayLabel(brief.region, brief.days)} 코스${n > 0 ? `: ${reps.slice(0, n).join(", ")} 등` : ":"} ${brief.spots.length}곳.`;
 
   // 날마다 대표 이름 — 종일 시설 날은 그 시설 1곳, 그 밖은 대표 명소 최대 2곳
   const dayNames = groupSpotsByDay({ spots: brief.spots, dayTotals: brief.dayTotals ?? [], dayImageUrls: [] })
@@ -421,26 +423,35 @@ export function buildCourseDescription(brief: Pick<CourseBrief, "region" | "days
     .filter((d) => d.names.length > 0);
 
   const mealCount = brief.spots.filter((s) => s.category === "음식점" || s.category === "카페").length;
-  const tail = `${mealCount > 0 ? `식당·카페 ${mealCount}곳 포함, ` : ""}일자별 동선 지도·이동 시간.`;
-  const compose = (days: { day: number; names: string[] }[], withTail: boolean) => {
+  const endPhrase = "일자별 동선 지도·이동 시간.";
+  const mealPhrase = mealCount > 0 ? `식당·카페 ${mealCount}곳 포함, ` : "";
+  const compose = (days: { day: number; names: string[] }[], o: { repN: number; meal: boolean; tail: boolean }) => {
     const daily = days.length > 0 ? ` ${days.map((d) => `${d.day}일차 ${d.names.join("·")}`).join(" → ")}.` : "";
-    return `${head}${daily}${withTail ? ` ${tail}` : ""}`;
+    return `${makeHead(o.repN)}${daily}${o.tail ? ` ${o.meal ? mealPhrase : ""}${endPhrase}` : ""}`;
   };
+  const fits = (t: string) => t.length <= DESCRIPTION_MAX;
 
-  // 줄임 순서: 뒤 날부터 2곳→1곳, 그다음 뒤 날부터 생략, 마지막으로 끝 문장
-  let cur = dayNames.map((d) => ({ ...d, names: [...d.names] }));
-  if (compose(cur, true).length <= DESCRIPTION_MAX) return compose(cur, true);
+  // 줄임 순서(날짜는 가장 마지막): ① 뒤 날부터 이름 2곳→1곳 ② "식당·카페 N곳 포함, " 빼기 ③ 머리말 대표 3곳→2곳 ④ 끝 문장 전체 빼기 ⑤ 뒤 날부터 생략
+  const cur = dayNames.map((d) => ({ ...d, names: [...d.names] }));
+  const o = { repN: reps.length, meal: true, tail: true };
+  if (fits(compose(cur, o))) return compose(cur, o);
   for (let i = cur.length - 1; i >= 0; i--) {
     if (cur[i].names.length > 1) {
       cur[i].names = cur[i].names.slice(0, 1);
-      if (compose(cur, true).length <= DESCRIPTION_MAX) return compose(cur, true);
+      if (fits(compose(cur, o))) return compose(cur, o);
     }
   }
-  while (cur.length > 0) {
-    cur = cur.slice(0, -1);
-    if (compose(cur, true).length <= DESCRIPTION_MAX) return compose(cur, true);
+  if (mealPhrase) {
+    o.meal = false;
+    if (fits(compose(cur, o))) return compose(cur, o);
   }
-  return compose([], false);
+  if (o.repN > 2) {
+    o.repN = 2;
+    if (fits(compose(cur, o))) return compose(cur, o);
+  }
+  o.tail = false;
+  while (cur.length > 0 && !fits(compose(cur, o))) cur.pop();
+  return compose(cur, o);
 }
 
 /** 일자별 스팟 묶음 — spot.day 기준(1일차부터), 비어 있는 날은 건너뛴다. */
