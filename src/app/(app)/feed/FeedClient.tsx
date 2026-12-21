@@ -2,11 +2,12 @@
 
 import { ReviewThumb } from "@/components/ReviewThumb";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Loader2, Search } from "lucide-react";
 import { CordixIcon } from "@/components/icons/CordixIcon";
-import { fetchFeed, type FeedPost } from "@/lib/api";
+import { fetchFeed, fetchFeedChecked, type FeedPost, type FeedResponse } from "@/lib/api";
 import { formatDateLabel } from "@/lib/timeline";
 import { LoginModal } from "@/components/LoginModal";
 import { UserProfileSheet } from "@/components/UserProfileSheet";
@@ -25,14 +26,23 @@ const SCOPE_OPTIONS: { value: "all" | "following"; label: string }[] = [
   { value: "following", label: "트래블 메이트" },
 ];
 
+/**
+ * 갱신 결과를 화면 상태로 바꾼다. null 이면 "건드리지 않음". 조용한(silent) 첫 갱신이 실패(data=null)하면
+ * 서버가 준 카드를 지우지 않는다. 일반 조회가 실패하면 예전처럼 빈 목록. 진짜 0건(data.posts=[])은 그대로 반영.
+ */
+export function resolveFeedRefresh(silent: boolean, data: FeedResponse | null): { posts: FeedPost[]; hasMore: boolean } | null {
+  if (data) return { posts: data.posts, hasMore: data.pagination.hasMore };
+  return silent ? null : { posts: [], hasMore: false };
+}
+
 /** Public feed of everyone's published 여행 후기 (blog/Instagram-style trip posts) — browsable without logging in, same as /discover. Supports filtering by region, scope(전체/트래블 메이트), and free-text search (post title/내용, 여행 제목, 다녀온 장소 이름). */
-export function FeedPage() {
+export function FeedPage({ initialPosts = null }: { initialPosts?: FeedPost[] | null }) {
   const router = useRouter();
   const { data: session } = useSession();
-  const [posts, setPosts] = useState<FeedPost[]>([]);
+  const [posts, setPosts] = useState<FeedPost[]>(initialPosts ?? []);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initialPosts == null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [query, setQuery] = useState("");
   const [region, setRegion] = useState<Region | "all">("all");
@@ -41,21 +51,34 @@ export function FeedPage() {
   const [profileUserId, setProfileUserId] = useState<number | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // 필터·검색을 한 번이라도 건드렸으면 true — 서버가 준 첫 목록을 "조용히" 갱신하는 건 건드리기 전 첫 갱신뿐이다.
+  const touchedRef = useRef(false);
+
   useEffect(() => {
+    const pristine = query === "" && region === "all" && scope === "all";
+    if (!pristine) touchedRef.current = true;
+    // 서버 목록이 있고 필터를 건드린 적 없으면: 카드를 지우거나 "불러오는 중…" 으로 되돌리지 않고, 실패하면 서버 카드를 그대로 둔다.
+    const silent = initialPosts != null && !touchedRef.current;
+    let stale = false;
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
-      setLoading(true);
-      fetchFeed(1, 10, { region: region === "all" ? undefined : region, q: query, scope }).then((data) => {
-        setPosts(data.posts);
-        setHasMore(data.pagination.hasMore);
-        setPage(1);
+      if (!silent) setLoading(true);
+      fetchFeedChecked(1, 10, { region: region === "all" ? undefined : region, q: query, scope }).then((data) => {
+        if (stale) return;
+        const next = resolveFeedRefresh(silent, data);
+        if (next) {
+          setPosts(next.posts);
+          setHasMore(next.hasMore);
+          setPage(1);
+        }
         setLoading(false);
       });
-    }, SEARCH_DEBOUNCE_MS);
+    }, silent ? 0 : SEARCH_DEBOUNCE_MS);
     return () => {
+      stale = true;
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [query, region, scope]);
+  }, [query, region, scope, initialPosts]);
 
   const loadMore = async () => {
     setLoadingMore(true);
@@ -148,7 +171,6 @@ export function FeedPage() {
               <FeedCard
                 key={post.id}
                 post={post}
-                onOpen={() => router.push(`/trip/${post.id}`)}
                 onOpenProfile={() => setProfileUserId(post.authorId)}
               />
             ))}
@@ -179,24 +201,14 @@ export function FeedPage() {
 // 리스트형 후기 카드 — 지역 태그·날짜 줄, 작성자 아바타·닉네임 줄, 제목,
 // 본문 2줄 미리보기 + 우측 정사각 썸네일. 전엔 상단 와이드 사진 아래 글자만
 // 있어 작성자/지역이 눈에 안 들어왔는데, 메타 정보를 위계대로 앞세운다.
-function FeedCard({ post, onOpen, onOpenProfile }: { post: FeedPost; onOpen: () => void; onOpenProfile: () => void }) {
+function FeedCard({ post, onOpenProfile }: { post: FeedPost; onOpenProfile: () => void }) {
   // 본문의 "#장소이름" 해시태그는 상세에서만 의미가 있으니(호버 팝오버),
   // 미리보기에선 # 없이 장소 이름 텍스트만 남긴다.
   const preview = post.content.replace(/#(\S+)/g, "$1");
   return (
-    // 카드 전체는 클릭 시 후기 상세로 이동하지만, 작성자 닉네임만은 별도
-    // 버튼으로 떼어내 프로필 팝업을 띄운다 — 버튼 안에 버튼을 중첩할 수
-    // 없어 카드 자체는 div+role="button"으로 바꿨다.
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") onOpen();
-      }}
-      aria-label={post.title}
-      className="gh-focus group flex w-full cursor-pointer flex-col rounded-3xl border border-gh-line bg-white p-3 text-left shadow-[var(--gh-shadow-card)] transition-all hover:-translate-y-0.5 hover:shadow-[var(--gh-shadow-popover)]"
-    >
+    // 제목이 진짜 링크(<a href="/trip/{id}">)이고, after 가상요소로 카드 전체로 늘려 카드 어디를 눌러도 열린다
+    // (새 탭 열기·링크 복사 가능, 키보드 초점은 링크 한 번). 작성자 버튼은 링크 밖에서 z-10 으로 위에 얹어 프로필 창을 띄운다.
+    <article className="group relative flex w-full flex-col rounded-3xl border border-gh-line bg-white p-3 text-left shadow-[var(--gh-shadow-card)] transition-all hover:-translate-y-0.5 hover:shadow-[var(--gh-shadow-popover)] has-[a:focus-visible]:shadow-[var(--gh-focus-ring)]">
       {post.images[0] ? (
         <ReviewThumb src={post.images[0]} size={480} className="aspect-[16/9] w-full rounded-2xl object-cover" />
       ) : (
@@ -209,7 +221,15 @@ function FeedCard({ post, onOpen, onOpenProfile }: { post: FeedPost; onOpen: () 
           {post.region === "domestic" ? "국내" : post.region === "international" ? "해외" : "여행"}
           {post.tripTitle && <span className="font-medium text-gh-muted"> · {post.tripTitle}</span>}
         </span>
-        <h3 className="mt-1 truncate text-[17px] font-bold tracking-tight text-gh-ink">{post.title}</h3>
+        <h3 className="mt-1 truncate text-[17px] font-bold tracking-tight text-gh-ink">
+          <Link
+            href={`/trip/${post.id}`}
+            prefetch={false}
+            className="outline-none after:absolute after:inset-0 after:rounded-3xl after:content-['']"
+          >
+            {post.title}
+          </Link>
+        </h3>
         <p className="mt-1.5 line-clamp-2 text-[13.5px] leading-relaxed text-gh-ink-2">{preview}</p>
         <div className="mt-auto flex items-center gap-2 pt-4">
           <button
@@ -217,7 +237,7 @@ function FeedCard({ post, onOpen, onOpenProfile }: { post: FeedPost; onOpen: () 
               e.stopPropagation();
               onOpenProfile();
             }}
-            className="gh-focus flex min-w-0 items-center gap-2 rounded-full"
+            className="gh-focus relative z-10 flex min-w-0 items-center gap-2 rounded-full"
           >
             {post.authorImage ? (
               <ReviewThumb src={post.authorImage} size={28} className="h-7 w-7 shrink-0 rounded-full object-cover" />
@@ -231,6 +251,6 @@ function FeedCard({ post, onOpen, onOpenProfile }: { post: FeedPost; onOpen: () 
           <span className="shrink-0 text-[12.5px] text-gh-muted">{formatDateLabel(post.createdAt.slice(0, 10))}</span>
         </div>
       </div>
-    </div>
+    </article>
   );
 }

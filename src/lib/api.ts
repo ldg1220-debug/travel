@@ -883,13 +883,26 @@ export async function fetchFeed(
   limit = 10,
   options?: { region?: Region; q?: string; scope?: "all" | "following" | "mine" },
 ): Promise<FeedResponse> {
+  return (await fetchFeedChecked(page, limit, options)) ?? { posts: [], pagination: { page, limit, total: 0, hasMore: false } };
+}
+
+/** fetchFeed 와 같지만 실패(네트워크 오류·비정상 응답)를 빈 목록이 아니라 null 로 돌려줘 "진짜 0건" 과 구분한다. */
+export async function fetchFeedChecked(
+  page = 1,
+  limit = 10,
+  options?: { region?: Region; q?: string; scope?: "all" | "following" | "mine" },
+): Promise<FeedResponse | null> {
   const params = new URLSearchParams({ page: String(page), limit: String(limit) });
   if (options?.region) params.set("region", options.region);
   if (options?.q?.trim()) params.set("q", options.q.trim());
   if (options?.scope === "following" || options?.scope === "mine") params.set("scope", options.scope);
-  const res = await fetch(`/api/feed?${params.toString()}`);
-  if (!res.ok) return { posts: [], pagination: { page, limit, total: 0, hasMore: false } };
-  return res.json();
+  try {
+    const res = await fetch(`/api/feed?${params.toString()}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
 }
 
 export interface TripPostPlaceReview {

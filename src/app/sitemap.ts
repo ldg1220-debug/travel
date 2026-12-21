@@ -63,8 +63,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/", changeFrequency: "daily", priority: 1 },
     { path: "/discover", changeFrequency: "daily", priority: 0.9 },
     { path: "/course", changeFrequency: "weekly", priority: 0.8 },
+    // 작업지시서 2026-12-22 feed-ssr-links — 후기 피드(서버 렌더 + 공개 후기 링크). /scrapbook(로그인 화면)은 뺐다.
+    { path: "/feed", changeFrequency: "daily", priority: 0.7 },
     { path: "/community", changeFrequency: "daily", priority: 0.7 },
-    { path: "/scrapbook", changeFrequency: "weekly", priority: 0.5 },
     // 2026-12-14 — 운영자·문의·광고/제휴 고지(애드센스 심사·E-E-A-T).
     { path: "/about", changeFrequency: "yearly", priority: 0.4 },
     { path: "/privacy", changeFrequency: "yearly", priority: 0.2, lastModified: PRIVACY_LAST_MODIFIED },
