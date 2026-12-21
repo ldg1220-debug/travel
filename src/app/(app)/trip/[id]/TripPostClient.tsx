@@ -27,7 +27,6 @@ import { formatDateLabel } from "@/lib/timeline";
 import { shareToKakao } from "@/lib/kakaoShare";
 import { trackFeatureEvent } from "@/lib/trackFeatureEvent";
 import { hashtagSlug } from "@/lib/hashtag";
-import NextLink from "next/link";
 import { daysToLabel, matchEnabledCourseRegion } from "@/lib/coursePages";
 import { VisibilitySelector } from "@/components/VisibilitySelector";
 import { LoginModal } from "@/components/LoginModal";
@@ -37,6 +36,7 @@ import { TripPostComments } from "@/components/TripPostComments";
 import { UserProfileSheet } from "@/components/UserProfileSheet";
 import { useItineraryStore } from "@/store/itineraryStore";
 import { suppressStaleActiveDateCorrection } from "@/lib/plannerSession";
+import CourseLink from "@/components/CourseLink";
 
 // 카카오톡 공유 링크로 들어오는 첫 진입점(로그인 여부와 무관하게 누구나 열림,
 // 대부분 모바일)이라 초기 JS를 가볍게 유지하는 게 중요하다 — 글쓴이만 쓰는
@@ -540,12 +540,12 @@ export function TripPostDetailPage({ initialView }: { initialView?: React.ReactN
               // 있습니다" §4 "후기 페이지와 상호 링크하세요" — 후기→코스
               // 방향. 제목에서 찾은 지역명 기반 휴리스틱이라(구조화된
               // 지역 컬럼이 없음) 항상 정확하진 않지만, 없는 것보다 낫다.
-              <NextLink
+              <CourseLink
                 href={`/course/${encodeURIComponent(matchedCourseRegion)}/${encodeURIComponent(daysToLabel(3))}`}
                 className="mt-2 block text-[12.5px] text-brand-700 hover:underline"
               >
                 {matchedCourseRegion} {daysToLabel(3)} 코스 페이지 보기 →
-              </NextLink>
+              </CourseLink>
             )}
           </div>
         )}

@@ -639,7 +639,8 @@ export interface CourseBuildHealth {
   landmarksByRegion: Record<string, LandmarkRegionRecord> | null;
   /** 오늘(태평양 시간) 직전 버전을 내보낸 요청 수. */
   staleServedToday: number | null;
-  /** 오늘 사람 방문(검색 로봇 제외)과 로봇 요청 수 — course-brief · 코스 페이지 · 지도 · 열기 요청의 getCourseBrief 호출 기준. */
+  /** 오늘 사람 방문(검색 로봇 제외)과 로봇 요청 수 — course-brief · 코스 페이지 · 지도 · 열기 요청의 getCourseBrief 호출 기준.
+   * 2026-12-21 이전 값은 링크 미리 불러오기가 섞여 크게 잡힘 — 전후 비교 금지. */
   visitsHumanToday: number | null;
   visitsBotToday: number | null;
   /** 오늘 직전 버전이 없어 사용자 요청이 동기로 새 버전을 만든 횟수(text-pro todayBySource.user 의 일부). */

@@ -22,6 +22,7 @@ import { activePlanCityLabel, classifyPlan, deriveTripStatus, hasCompletedTrip, 
 import { trackFeatureEvent } from "@/lib/trackFeatureEvent";
 import { colorForId } from "@/lib/placeStyle";
 import type { SavedPlan } from "@/lib/types";
+import CourseLink from "@/components/CourseLink";
 
 // ─────────────────────────────────────────────────────────────
 // The global App Bar + BottomTabBar (탭바 도입, 2026-08-15 B안) already
@@ -104,14 +105,14 @@ function QuickCourseChips() {
     <nav aria-label="요즘 인기 여행지 코스" className="mt-5 flex flex-wrap items-center gap-2">
       <span className="mr-1 text-[13px] font-semibold text-gh-muted dark:text-slate-400">요즘 인기</span>
       {QUICK_COURSES.map((c) => (
-        <Link
+        <CourseLink
           key={c.region}
           href={courseCanonicalPath(c.region, c.days as CourseDays)}
           className="inline-flex min-h-9 items-center gap-1 rounded-full border border-gh-line bg-white/80 px-3 text-[13px] font-semibold text-gh-ink transition-colors hover:border-gh-coral/50 hover:text-gh-plum focus-visible:outline-2 focus-visible:outline-gh-plum dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
         >
           <MapPin size={13} aria-hidden="true" className="text-gh-coral" />
           {c.region}
-        </Link>
+        </CourseLink>
       ))}
       <Link href={COURSE_HUB_PATH} className="inline-flex min-h-9 items-center gap-0.5 px-1 text-[13px] font-bold text-gh-ink underline-offset-4 hover:underline dark:text-slate-100">
         전체 보기 <ArrowRight size={13} aria-hidden="true" />

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
+import CourseLink from "@/components/CourseLink";
 
 /** 서버 섹션이 만들어 넘기는 카드 데이터(직렬화 가능한 값만). */
 export interface PopularCardItem {
@@ -33,7 +33,7 @@ type Filter = "all" | "overseas" | "domestic";
 function CourseCard({ p, small }: { p: PopularCardItem; small?: boolean }) {
   const photoH = small ? "h-[230px] lg:h-[200px]" : "h-[230px] lg:h-[250px]";
   return (
-    <Link
+    <CourseLink
       href={p.href}
       className="group flex h-full flex-col overflow-hidden rounded-[20px] border border-slate-200 bg-white shadow-sm transition hover:shadow-md dark:border-slate-700 dark:bg-slate-900"
     >
@@ -59,7 +59,7 @@ function CourseCard({ p, small }: { p: PopularCardItem; small?: boolean }) {
           <span className="shrink-0 text-[14px] font-bold text-brand-700 dark:text-brand-400">코스 보기 →</span>
         </span>
       </span>
-    </Link>
+    </CourseLink>
   );
 }
 
@@ -115,7 +115,7 @@ export function FeaturedLayout({ featured, items, embedded }: { featured: Featur
   return (
     <div className="mt-4 flex flex-col gap-5 lg:grid lg:grid-cols-12 lg:gap-6">
       <div className="lg:col-span-8 lg:row-span-2">
-        <Link href={featured.href} className="group relative block min-h-[420px] overflow-hidden rounded-[20px] bg-slate-800 shadow-sm lg:h-full lg:min-h-[520px]">
+        <CourseLink href={featured.href} className="group relative block min-h-[420px] overflow-hidden rounded-[20px] bg-slate-800 shadow-sm lg:h-full lg:min-h-[520px]">
           {featured.cover && (
             <Image src={featured.cover.src} alt={`${featured.region} ${featured.cover.spot} 사진`} fill sizes="(max-width: 1024px) 100vw, 800px" quality={60} loading="lazy" className="object-cover" />
           )}
@@ -126,7 +126,7 @@ export function FeaturedLayout({ featured, items, embedded }: { featured: Featur
             {featured.subtitle && <span className="text-[15px] text-white lg:text-[17px]">{featured.subtitle}</span>}
             <span className="inline-flex h-12 items-center rounded-xl bg-brand-600 px-6 text-[15px] font-bold text-white">이 코스로 일정 만들기</span>
           </span>
-        </Link>
+        </CourseLink>
         {featured.cover && <p className="mt-1.5 text-[11.5px] text-slate-600 dark:text-slate-400">사진 {featured.cover.credit} · {featured.cover.license}</p>}
       </div>
       <ul className={`lg:contents ${embedded ? "flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 lg:overflow-visible" : "grid grid-cols-1 gap-5 sm:grid-cols-2"}`}>

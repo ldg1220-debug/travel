@@ -51,6 +51,7 @@ import { TravelGearLinks } from "@/components/TravelGearLinks";
 import { EsimAffiliateLinks } from "@/components/EsimAffiliateLinks";
 import { courseEsimSubId, esimAffiliateLinks } from "@/lib/travelpayoutsEsim";
 import { lodgingAffiliateProviders } from "@/lib/lodgingAffiliate";
+import CourseLink from "@/components/CourseLink";
 
 /**
  * `/course/{지역}/{일수}` — 작업지시서 2026-09-18 "트레쥴이 구글에
@@ -344,7 +345,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
             <ul className="mt-2 space-y-1.5">
               {others.map((p) => (
                 <li key={`${p.region}-${p.days}`}>
-                  <Link href={courseCanonicalPath(p.region, p.days)} className="text-[13.5px] text-brand-700 hover:underline">{p.region} {dayDisplayLabel(p.region, p.days)} 코스</Link>
+                  <CourseLink href={courseCanonicalPath(p.region, p.days)} className="text-[13.5px] text-brand-700 hover:underline">{p.region} {dayDisplayLabel(p.region, p.days)} 코스</CourseLink>
                 </li>
               ))}
             </ul>
@@ -545,9 +546,9 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
               <ul className="flex flex-wrap gap-2">
                 {related.sameRegion.map((p) => (
                   <li key={`${p.region}-${p.days}`}>
-                    <Link href={courseCanonicalPath(p.region, p.days)} className="inline-flex min-h-11 items-center rounded-full border border-slate-200 px-3 py-1 text-[12.5px] text-brand-700 hover:bg-slate-50 dark:border-slate-700 dark:text-brand-400">
+                    <CourseLink href={courseCanonicalPath(p.region, p.days)} className="inline-flex min-h-11 items-center rounded-full border border-slate-200 px-3 py-1 text-[12.5px] text-brand-700 hover:bg-slate-50 dark:border-slate-700 dark:text-brand-400">
                       {p.region} {dayDisplayLabel(p.region, p.days)}
-                    </Link>
+                    </CourseLink>
                   </li>
                 ))}
               </ul>
@@ -559,9 +560,9 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
               <ul className="flex flex-wrap gap-2">
                 {related.sameCountry.map((p) => (
                   <li key={`${p.region}-${p.days}`}>
-                    <Link href={courseCanonicalPath(p.region, p.days)} className="inline-flex min-h-11 items-center rounded-full border border-slate-200 px-3 py-1 text-[12.5px] text-brand-700 hover:bg-slate-50 dark:border-slate-700 dark:text-brand-400">
+                    <CourseLink href={courseCanonicalPath(p.region, p.days)} className="inline-flex min-h-11 items-center rounded-full border border-slate-200 px-3 py-1 text-[12.5px] text-brand-700 hover:bg-slate-50 dark:border-slate-700 dark:text-brand-400">
                       {p.region} {dayDisplayLabel(p.region, p.days)}
-                    </Link>
+                    </CourseLink>
                   </li>
                 ))}
               </ul>
@@ -573,9 +574,9 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
               <ul className="flex flex-wrap gap-2">
                 {related.otherDestinations.map((p) => (
                   <li key={`${p.region}-${p.days}`}>
-                    <Link href={courseCanonicalPath(p.region, p.days)} className="inline-flex min-h-11 items-center rounded-full border border-slate-200 px-3 py-1 text-[12.5px] text-brand-700 hover:bg-slate-50 dark:border-slate-700 dark:text-brand-400">
+                    <CourseLink href={courseCanonicalPath(p.region, p.days)} className="inline-flex min-h-11 items-center rounded-full border border-slate-200 px-3 py-1 text-[12.5px] text-brand-700 hover:bg-slate-50 dark:border-slate-700 dark:text-brand-400">
                       {p.region} {dayDisplayLabel(p.region, p.days)}
-                    </Link>
+                    </CourseLink>
                   </li>
                 ))}
               </ul>

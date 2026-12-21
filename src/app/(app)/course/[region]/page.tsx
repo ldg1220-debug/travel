@@ -10,6 +10,7 @@ import { TravelpayoutsDriveScript } from "@/components/TravelpayoutsDriveScript"
 import { AdSlot } from "@/components/AdSlot";
 import { LodgingAffiliateLinks } from "@/components/LodgingAffiliateLinks";
 import { lodgingAffiliateProviders } from "@/lib/lodgingAffiliate";
+import CourseLink from "@/components/CourseLink";
 
 /**
  * `/course/{지역}` — 지역 허브. 작업지시서 2026-10-12 "코스 페이지가 고아입니다" §2②: 그 지역의 확인된 모든 일수 코스 링크와
@@ -86,7 +87,7 @@ export default async function RegionHubPage({ params }: { params: Promise<Params
           const { typical, others } = splitTypicalPages(pages);
           const card = (p: (typeof pages)[number]) => (
             <li key={p.days}>
-              <Link href={courseCanonicalPath(p.region, p.days)} className="block rounded-2xl border border-slate-200 px-4 py-3 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
+              <CourseLink href={courseCanonicalPath(p.region, p.days)} className="block rounded-2xl border border-slate-200 px-4 py-3 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
                 <span className="text-[14.5px] font-semibold text-slate-900 dark:text-slate-100">{region} {dayDisplayLabel(p.region, p.days)} 코스</span>
                 {p.info && (
                   <span className="mt-0.5 block text-[12.5px] text-slate-500 dark:text-slate-400">
@@ -94,7 +95,7 @@ export default async function RegionHubPage({ params }: { params: Promise<Params
                     {p.info.reps.length > 0 ? ` · ${p.info.reps.join("·")}` : ""}
                   </span>
                 )}
-              </Link>
+              </CourseLink>
             </li>
           );
           return (
@@ -122,9 +123,9 @@ export default async function RegionHubPage({ params }: { params: Promise<Params
               <ul className="flex flex-wrap gap-2">
                 {g.items.map((p) => (
                   <li key={`${p.region}-${p.days}`}>
-                    <Link href={courseCanonicalPath(p.region, p.days)} className="inline-flex min-h-11 items-center rounded-full border border-slate-200 px-3 py-1 text-[12.5px] text-brand-700 hover:bg-slate-50 dark:border-slate-700 dark:text-brand-400">
+                    <CourseLink href={courseCanonicalPath(p.region, p.days)} className="inline-flex min-h-11 items-center rounded-full border border-slate-200 px-3 py-1 text-[12.5px] text-brand-700 hover:bg-slate-50 dark:border-slate-700 dark:text-brand-400">
                       {p.region} {dayDisplayLabel(p.region, p.days)}
-                    </Link>
+                    </CourseLink>
                   </li>
                 ))}
               </ul>
