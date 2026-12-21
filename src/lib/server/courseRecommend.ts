@@ -1589,7 +1589,7 @@ export async function fetchLandmarkCandidates(
       const np = named.find((p) => compactName(p.name) === compactName(entry.hit));
       accepted = np != null && gated.some((g) => g.id === np.id);
       if (!accepted && np) {
-        reason = `filtered(${!isValidPlace(np) ? "invalid" : applyQualityGate([np], "overseas", "attraction").length === 0 ? "quality" : isTravelAgency(np) ? "agency" : isTransitFacility(np) ? "transit" : isNonAttractionVenue(np) ? "venue" : isRegionItself(np, city) ? "region-itself" : "duplicate-id"})`;
+        reason = `filtered(${!isValidPlace(np) ? "invalid" : applyQualityGate([np], "overseas", "attraction").length === 0 ? "quality" : isTravelAgency(np) ? "agency" : isTransitFacility(np) ? "transit" : isNonAttractionVenue(np) ? "venue" : isRegionItself(np, city) ? `region-itself:${np.name}/${np.category ?? "no-category"}` : "duplicate-id"})`;
       }
     }
     console.log(`[anchor-dict] region=${city} name=${name} hit=${entry.hit} accepted=${accepted} reason=${reason}`);
