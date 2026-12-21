@@ -286,6 +286,8 @@ const PLACE_JSONLD_TYPE: Record<string, string> = {
   카페: "CafeOrCoffeeShop",
   술집: "BarOrPub",
   숙소: "LodgingBusiness",
+  스파: "DaySpa",
+  선착장: "BoatTerminal",
 };
 
 /** 작업지시서 2026-11-26 — 한글 종류(spot.category) → schema.org 유형. 그 밖은 TouristAttraction. */
