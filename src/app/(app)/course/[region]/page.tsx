@@ -12,6 +12,7 @@ import { LodgingAffiliateLinks } from "@/components/LodgingAffiliateLinks";
 import { lodgingAffiliateProviders } from "@/lib/lodgingAffiliate";
 import CourseLink from "@/components/CourseLink";
 import CourseCover from "@/components/CourseCover";
+import { GoogleAttribution } from "@/components/GoogleAttribution";
 import { EsimAffiliateLinks } from "@/components/EsimAffiliateLinks";
 import { courseCoverPhoto } from "@/lib/courseCoverPhotos";
 import { courseEsimSubId, esimAffiliateLinks } from "@/lib/travelpayoutsEsim";
@@ -132,6 +133,7 @@ export default async function RegionHubPage({ params }: { params: Promise<Params
               </li>
             ))}
           </ul>
+          <GoogleAttribution variant="place" className="mt-2" />
         </section>
       )}
       {landmarks.length > 0 && <p className="mt-4 text-[13px] text-slate-600 dark:text-slate-300">대표 명소: {landmarks.join(" · ")}</p>}

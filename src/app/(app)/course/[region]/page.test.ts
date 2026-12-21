@@ -55,6 +55,7 @@ describe("지역 허브 본문 보강", () => {
     expect(html).toContain("센소지 → 스카이트리");
     expect(html).toContain("tp.media"); // eSIM 제휴 링크
     expect(html).toContain("사진:"); // 표지 출처 표시
+    expect(html).toContain("장소 정보 제공:"); // 저장된 Google 장소 이름을 보여 주므로 출처 표시
   });
 
   it("저장본이 없으면 사전 대표 명소 한 줄(5xx 없음)", async () => {
@@ -62,6 +63,7 @@ describe("지역 허브 본문 보강", () => {
     const html = await render("다낭");
     expect(html).toContain("대표 명소: 미케 해변 · 린응사 · 다낭 대성당");
     expect(html).not.toContain("1일차");
+    expect(html).not.toContain("Google Maps"); // 우리 사전 이름만 있을 때는 Google 출처 아님
   });
 
   it("국내(경주)는 eSIM 이 없다", async () => {
