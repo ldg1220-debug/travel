@@ -182,7 +182,7 @@ export function stripNameSeparator(name: string): string {
   if (pieces.length === 0) return name;
   const kept = pieces.filter((p) => !p.split(/\s+/).every(isGenericToken));
   const chosen = kept[0] ?? pieces[0];
-  const tokens = chosen.split(/\s+/);
+  const tokens = stripLetterSeparator(chosen).split(/\s+/);
   while (tokens.length > 1 && isGenericToken(tokens[tokens.length - 1])) tokens.pop();
   const result = tokens.join(" ").trim();
   return result.length >= 2 ? result : name;

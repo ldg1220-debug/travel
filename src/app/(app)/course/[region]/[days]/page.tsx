@@ -43,6 +43,7 @@ import { AdSlot } from "@/components/AdSlot";
 import { CourseSpotDetail } from "@/components/CourseSpotDetail";
 import { TransitLink } from "@/components/TransitLink";
 import { TicketLink } from "@/components/TicketLink";
+import { withDisplayCategories } from "@/lib/spotDisplayCategory";
 import { hasTicketLink, ticketLinkUrl } from "@/lib/ticketAffiliate";
 import { FlightPriceCard } from "@/components/FlightPriceCard";
 import { getFlightCard } from "@/lib/server/flightPrices";
@@ -384,9 +385,11 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   const coverPhoto = courseCoverPhoto(region);
 
   const intro = buildCourseIntro(brief);
-  const touristTripJsonLd = buildCourseTouristTripJsonLd(brief, intro);
+  // 지시서 2026-12-21 — 종류 "기타" 는 표시 단계에서만 바꾼다(목록·상세 창·구조화 데이터 공통). 소개문·대표 명소 선정은 원본 brief 기준.
+  const displayBrief = { ...brief, spots: withDisplayCategories(brief.spots, region) };
+  const touristTripJsonLd = buildCourseTouristTripJsonLd(displayBrief, intro);
   const breadcrumbJsonLd = buildCourseBreadcrumbJsonLd(region, days);
-  const dayGroups = groupSpotsByDay(brief);
+  const dayGroups = groupSpotsByDay(displayBrief);
   // 참고값 설명은 페이지에 한 번만(작업지시서 2026-12-01) — 해당 구간이 없으면 빈 배열.
   const transitNotes = Array.from(new Set(dayGroups.flatMap((g) => buildTransitNotes(g.spots))));
   const [relatedPosts, confirmed] = await Promise.all([fetchRelatedTripPosts(region).catch(() => []), fetchConfirmedCoursePages()]);

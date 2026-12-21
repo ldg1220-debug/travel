@@ -1,4 +1,5 @@
 import { liveCategoryBucket } from "@/lib/liveCategoryBucket";
+import { NAME_PERFORMANCE } from "@/lib/spotDisplayCategory";
 import { isBeachByName, isIsland, isVenueName, isJetty, isLargeFacility } from "./courseRecommend";
 
 /**
@@ -86,7 +87,6 @@ const NAME_BRIDGE = /다리(?![가-힣])|대교|\bbridge\b|\bbashi\b|바시(?:\s
 const NAME_FOOD = /카오소이|쌀국수|분보|bun\s?bo\b|국수|noodle|와규|wagyu|스시|sushi|라멘|ramen|이자카야|izakaya|식당|레스토랑|restaurant|steak|스테이크|\bbbq\b|야키니쿠|yakiniku|맛집|(?<![가-힣])퍼(?![가-힣])(?!\s삭(?![가-힣]))|\bpho\b(?!\s+sach\b)|팟타이|pad\s?thai|분짜|bun\s?cha\b|반미|banh\s?mi\b|딤섬|dim\s?sum|팁사마이|thipsamai/i; // 2026-12-02: 유명 식당(팁사마이)이 tourist_attraction 으로 와도 음식점. "퍼"는 단어 단위(퍼시픽 제외), "퍼 삭"·"Pho Sach"(하노이 책거리)는 식당 아님(2026-12-21)
 
 
-const NAME_PERFORMANCE = /극장|공연장|인형극|\btheat(?:er|re)\b|\bpuppet\b/i;
 const NAME_RESTAURANT_WORD = /레스토랑|\brestaurant\b|\bbistro\b|\bbrasserie\b/i;
 const NAME_BY_CHEF = /\bby\s+\p{Lu}/u; // 대소문자 구분 — "by Paul Pairet"
 const NAME_CAFE_WORD = /카페|커피|베이커리|\bcafe\b|café|\bcoffee\b|\bbakery\b|\broasters?\b/i;
