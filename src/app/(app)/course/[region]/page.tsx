@@ -11,6 +11,11 @@ import { AdSlot } from "@/components/AdSlot";
 import { LodgingAffiliateLinks } from "@/components/LodgingAffiliateLinks";
 import { lodgingAffiliateProviders } from "@/lib/lodgingAffiliate";
 import CourseLink from "@/components/CourseLink";
+import CourseCover from "@/components/CourseCover";
+import { EsimAffiliateLinks } from "@/components/EsimAffiliateLinks";
+import { courseCoverPhoto } from "@/lib/courseCoverPhotos";
+import { courseEsimSubId, esimAffiliateLinks } from "@/lib/travelpayoutsEsim";
+import { loadRegionHubDaySummary, regionHubLandmarks } from "@/lib/server/regionHubSummary";
 
 /**
  * `/course/{지역}` — 지역 허브. 작업지시서 2026-10-12 "코스 페이지가 고아입니다" §2②: 그 지역의 확인된 모든 일수 코스 링크와
@@ -65,6 +70,11 @@ export default async function RegionHubPage({ params }: { params: Promise<Params
   // 작업지시서 2026-12-14 §2 — 지역 허브(검색 유입이 먼저 머무는 곳)에는 제휴 링크가 하나도 없었다. 코스 상세와 같은 생성기·문구를 그대로 쓰고
   // 코스가 하나도 없는 허브에서는 렌더하지 않는다(확인된 코스 0개 = 아직 안내할 것이 없는 페이지).
   const lodgingLinks = pages.length > 0 ? lodgingAffiliateProviders({ city: region, region: resolveScope(region) === "domestic" ? "domestic" : "international" }) : [];
+  // 2026-12-22 — 저장된 코스만 읽는 일자별 요약(없으면 사전 대표 명소 한 줄), 도시 표지, 해외 eSIM. 읽기 전용·새 외부 호출 없음.
+  const summary = pages.length > 0 ? await loadRegionHubDaySummary(region, pages) : null;
+  const landmarks = pages.length > 0 && !summary ? regionHubLandmarks(region) : [];
+  const coverPhoto = courseCoverPhoto(region);
+  const esimLinks = pages.length > 0 && resolveScope(region) !== "domestic" ? esimAffiliateLinks(courseEsimSubId(region), region) : [];
   const linkGroups = [
     { title: "같은 나라·지역의 다른 코스", items: related.sameCountry },
     { title: "다른 여행지 코스", items: related.otherDestinations },
@@ -78,6 +88,7 @@ export default async function RegionHubPage({ params }: { params: Promise<Params
         <Link href="/" className="hover:underline">트레쥴</Link> › <Link href={COURSE_HUB_PATH} className="hover:underline">여행 코스 모음</Link> › <span>{region}</span>
       </nav>
       <h1 className="mt-3 text-2xl font-bold text-slate-900 dark:text-slate-100">{region} 여행 코스</h1>
+      {coverPhoto && <CourseCover photo={coverPhoto} region={region} />}
       {pages.length === 0 ? (
         <p className="mt-3 text-[13.5px] text-slate-600 dark:text-slate-300">
           {region} 코스는 앱에서 바로 만들 수 있어요. <Link href="/course" className="font-semibold text-brand-700 hover:underline dark:text-brand-400">앱에서 이 지역 코스 만들기 →</Link>
@@ -111,8 +122,22 @@ export default async function RegionHubPage({ params }: { params: Promise<Params
           );
         })()
       )}
+      {summary && (
+        <section aria-label="일자별 코스 요약" className="mt-6">
+          <h2 className="text-[15px] font-semibold text-slate-900 dark:text-slate-100">{region} {dayDisplayLabel(region, summary.days)} 코스 일자별 장소</h2>
+          <ul className="mt-2 space-y-1.5">
+            {summary.groups.map((g) => (
+              <li key={g.day} className="text-[13px] text-slate-700 dark:text-slate-300">
+                <span className="font-semibold">{g.day}일차</span> {g.names.join(" → ")}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {landmarks.length > 0 && <p className="mt-4 text-[13px] text-slate-600 dark:text-slate-300">대표 명소: {landmarks.join(" · ")}</p>}
       {/* 숙소 제휴 — 코스 목록을 고른 직후(구매 의도가 가장 높은 지점). 제휴 id 가 없으면 컴포넌트가 아무것도 그리지 않는다. */}
       <LodgingAffiliateLinks region={region} providers={lodgingLinks} className="mt-6" />
+      {esimLinks.length > 0 && <EsimAffiliateLinks region={region} links={esimLinks} />}
       {/* 광고 — 이 지역 코스 목록을 다 본 지점(2026-12-14 수익화 초안, env 없으면 렌더 안 됨). */}
       <AdSlot kind="bottom" className="mt-8 border-t border-slate-100 pt-4 dark:border-slate-800" />
       {linkGroups.length > 0 && (
