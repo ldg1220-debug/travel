@@ -2499,8 +2499,11 @@ export async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (i
  */
 // 작업지시서 2026-10-30 §2⑤ — 종단 접두어: "대한불교조계종 석굴암" · "대한불교조계종 제11교구 본사 불국사" · "대한불교조계종 (제11교구 본사) 불국사" · "대한불교천태종 …" 모두 떼면 장소 이름만 남는다.
 const ORDER_PREFIX = /^\s*(?:대한불교\s?[가-힣]{1,4}종|한국불교\s?[가-힣]{1,4}종)\s*(?:\(?\s*제\s*\d+\s*교구\s*(?:본사|말사)\s*\)?\s*)?/;
+// 작업지시서 2026-12-21 — 끝의 소재지 괄호 "(경주)": 국내 지역명 한 단어일 때만, 앞 이름이 2글자 이상 남을 때만 뗀다("석굴암(경주)"→"석굴암").
+const LOCATION_PAREN_TAIL = /^(.{2,}?)\s*[(（]\s*(?:서울|부산|제주|경주|강릉|속초|여수|전주|대구|인천|대전|광주|울산|수원|춘천|통영|거제|남해|포항|목포|순천|안동|양양|평창|가평|고성|삼척|태안|군산|담양|보령)(?:시|군)?\s*[)）]\s*$/;
 export function cleanDisplayName(name: string): string {
-  const stripped = stripOverseasRegionTail(stripKeywordStuffing(name.replace(ORDER_PREFIX, "").trim()));
+  const noOrder = name.replace(ORDER_PREFIX, "").trim();
+  const stripped = stripOverseasRegionTail(stripKeywordStuffing(noOrder.replace(LOCATION_PAREN_TAIL, "$1")));
   return stripped || name;
 }
 
