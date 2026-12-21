@@ -44,6 +44,7 @@ import {
   topUpDaysFromAreas,
   makeLandmarkTrace,
   ensureMinLandmarks,
+  pickShortfallStop,
   ensureDayMeals,
   seedMealPool,
   makeMealFetchTracker,
@@ -3760,6 +3761,51 @@ describe("색인 코스 마무리", () => {
     expect(out[0]).toHaveLength(5); // 가득 찬 날 — 하나를 뺐다
     expect(out[0].some((x) => x.name === "도톤보리")).toBe(true);
     expect(out[1]).toHaveLength(1); // 종일시설 날에는 넣지 않는다
+  });
+
+  describe("pickShortfallStop(총 개수 채우기, 2026-12-21)", () => {
+    const sight = (id: string, name: string, lat: number, lng: number, extra: Partial<Place> = {}) => place(id, { name, lat, lng, category: "tourist_attraction", searchRank: 1, ...extra });
+    const days = () => [
+      [plain("a", "미케 비치", 16.06, 108.25), plain("b", "린응사", 16.1, 108.28)],
+      [plain("c", "다낭 대성당", 16.0669, 108.2208), plain("d", "한 시장", 16.0679, 108.2224), plain("e", "용 다리", 16.0612, 108.2279)],
+    ];
+    it("모자란 1곳을 장소가 가장 적은 날에 넣는다(명소 먼저)", () => {
+      const pick = pickShortfallStop(days(), [sight("x", "오행산", 16.003, 108.263), sight("y", "소원 해변", 16.062, 108.251)], new Set(), 8, "다낭", true);
+      expect(pick?.dayIdx).toBe(0);
+      expect(pick?.stop.name).toBe("소원 해변"); // 오행산은 첫날 장소와 8km 밖 — 다음 후보
+    });
+    it("후보가 없으면 null", () => {
+      expect(pickShortfallStop(days(), [], new Set(), 8, "다낭", true)).toBeNull();
+    });
+    it("종일시설 날에는 넣지 않는다", () => {
+      const fac = [[stop("usj", 16.06, 108.25, { name: "바나힐", category: "amusement_park", reviewCount: 90000 })]];
+      expect(pickShortfallStop(fac, [sight("x", "미케 해변 광장", 16.061, 108.251)], new Set(), 8, "다낭", true)).toBeNull();
+    });
+    it("이미 있는 곳(같은 id·같은 이름)과 8km 밖은 제외", () => {
+      const out = pickShortfallStop(days(), [sight("a", "미케 비치", 16.06, 108.25), sight("far", "호이안", 15.88, 108.33)], new Set(), 8, "다낭", true);
+      expect(out).toBeNull();
+    });
+    it("해외 한식당·숙소·투어업체 제외, 식당은 하루 2곳 상한", () => {
+      const d = [[plain("a", "미케 비치", 16.06, 108.25), stop("m1", 16.061, 108.251, { name: "분짜 집", category: "restaurant", meal: true }), stop("m2", 16.062, 108.252, { name: "미꽝 집", category: "restaurant", meal: true })]];
+      const out = pickShortfallStop(
+        d,
+        [
+          place("k", { name: "서울 한식당", lat: 16.06, lng: 108.25, category: "korean_restaurant" }),
+          place("h", { name: "리조트 호텔", lat: 16.06, lng: 108.251, category: "hotel" }),
+          place("t", { name: "다낭 투어", lat: 16.06, lng: 108.252, category: "travel_agency" }),
+          place("r3", { name: "세번째 식당", lat: 16.061, lng: 108.25, category: "restaurant" }),
+        ],
+        new Set(),
+        8,
+        "다낭",
+        true,
+      );
+      expect(out).toBeNull();
+    });
+    it("이미 시도한(exclude) 후보는 건너뛴다", () => {
+      const out = pickShortfallStop(days(), [sight("x", "소원 해변", 16.062, 108.251)], new Set(["x"]), 8, "다낭", true);
+      expect(out).toBeNull();
+    });
   });
 
   it("ensureDayMeals(해외): 같은 반경 안이면 한글 이름 후보를 영문 후보보다 먼저 고르고, 한글 후보가 없으면 영문 후보를 쓴다", async () => {

@@ -30,6 +30,7 @@ import {
   isNonAttractionVenue,
   isPier,
   isSpa,
+  isTravelAgency,
   popularityOf,
   sameShop,
   stripBranchSuffix,
@@ -4153,6 +4154,13 @@ export interface AnchorReport {
   zeroMealDays?: number[];
   /** 식사 0끼로 남은 날마다 이유(숫자만) — 후보 3km 안 개수·가장 가까운 식당 km·옮길 수 있는 다른 날 수. */
   mealGapReasons?: MealGapReason[];
+  /** 단계별 장소 수·빠진 이름과 사유·채운 이름 — 최소 개수에 모자라거나 채운 코스에만(작업지시서 2026-12-21). */
+  spotFlow?: SpotFlowReport;
+}
+export interface SpotFlowReport {
+  stages: Array<{ stage: string; count: number }>;
+  lost: Array<{ name: string; reason: string }>;
+  filled: string[];
 }
 
 const compactLandmark = (s: string) => s.replace(/\s+/g, "").toLowerCase();
@@ -4338,6 +4346,49 @@ export function ensureMinLandmarks(
     have += 1;
   }
   return days;
+}
+
+/** 총 개수 채우기가 한 번에 시도하는 "경로 없음" 실패 상한(작업지시서 2026-12-21) — 이 횟수까지만 다음 후보를 본다. */
+export const SHORTFALL_FILL_MAX_ROUTE_FAILURES = 2;
+
+/**
+ * 색인 코스가 모든 정리·라우팅 뒤에도 최소 개수(minViable)에 모자랄 때 채울 장소 1곳을 고른다 — 작업지시서 2026-12-21(다낭 3박4일 11<12).
+ * 후보는 이번 생성에서 이미 받은 것만(호출부가 명소 풀 → 처음 생성한 스팟 순으로 넘긴다). 새 검색·LLM 호출 없음. 기존 규칙 그대로:
+ * 같은 곳·같은 단지 중복 금지, 하루 카페 1·식당 2 상한, 종일시설·배 섬 날에는 넣지 않음, 그날 다른 장소 모두와 maxKm 이내,
+ * 해외 한식당·숙소·투어업체 제외, 하루 CITY_DAY_MAX 곳 상한. 장소가 가장 적은 날부터. 맞는 후보·날이 없으면 null(억지로 채우지 않는다).
+ */
+export function pickShortfallStop(
+  dayGroups: readonly (readonly FinalStop[])[],
+  candidates: readonly Place[],
+  exclude: ReadonlySet<string>,
+  maxKm: number,
+  region: string,
+  overseas: boolean,
+): { dayIdx: number; stop: FinalStop } | null {
+  const all = dayGroups.flat();
+  for (const c of candidates) {
+    if (exclude.has(c.id)) continue;
+    if (isLodging(c) || isTravelAgency(c) || isDayFacility(c as FinalStop)) continue;
+    const food = isFoodPlace(c);
+    const cafe = food && isCafePlace(c);
+    if (food && overseas && isKoreanRestaurant(c)) continue;
+    const base = c as Partial<FinalStop>;
+    const stop = { ...c, slotKey: base.slotKey ?? (food ? "lunch" : "landmark-fill"), slotLabel: base.slotLabel ?? (food ? "점심" : "추가 명소"), hour: base.hour ?? (food ? 12 : 14), meal: food && !cafe } as FinalStop;
+    if (!food && (isLargeFacility(c) || isBoatTripStop(stop) || !isSightStop(stop) || courseSpotCategory({ category: c.category ?? "", name: c.name ?? "" }) === "숙소")) continue;
+    if (isAlreadyInCourse(c, all) || all.some((o) => isDuplicateStop(o, stop, region))) continue;
+    const days = dayGroups
+      .map((d, dayIdx) => ({ d, dayIdx }))
+      .filter(({ d }) => d.length > 0 && d.length < CITY_DAY_MAX && !d.some(isDayFacility) && !d.some(isFerryIsland) && d.every((o) => haversineKm(o, stop) <= maxKm))
+      .filter(({ d }) => (cafe ? d.filter((s) => !s.meal && isCafeStop(s)).length < 1 : true) && (stop.meal ? d.filter(isRestaurantStop).length < DAY_MAX_RESTAURANTS : true))
+      .sort((a, b) => a.d.length - b.d.length || haversineKm(stop, centroidOf([...a.d])) - haversineKm(stop, centroidOf([...b.d])));
+    for (const { d, dayIdx } of days) {
+      // 같은 단지·사전 부분 지점(왓아룬 조망 골목 등)이면 마지막 정리에서 다시 빠질 곳 — 미리 걸러 헛수고를 줄인다.
+      const kept = dedupeFinalDayGroupsByDictionary([[...d, stop]], region)[0];
+      if (!kept.includes(stop)) continue;
+      return { dayIdx, stop };
+    }
+  }
+  return null;
 }
 
 /** 하루 한도를 못 지키면 대표 명소라도 뺄 만큼 한도를 엄격히 지키는 지역 — 작업지시서 2026-11-26 "제주 하루 span". 그 밖의 지역은 기존 동작 그대로. */
@@ -5384,6 +5435,33 @@ export async function buildBrief(
     }
   }
 
+  // 총 개수 채우기(작업지시서 2026-12-21) — 정리·라우팅이 끝난 뒤에도 최소 개수에 모자라면(다낭 3박4일 11<12) 이미 받은 후보(명소 풀 → 처음 생성한 스팟)로 모자란 만큼만 채운다.
+  // 새 검색·LLM 호출 없음. 넣은 곳이 "경로 없음"으로 빠지면 다음 후보를 최대 SHORTFALL_FILL_MAX_ROUTE_FAILURES 번까지만 본다. 그래도 모자라면 채우지 않고 지금처럼 저장하지 않는다.
+  const filledNames: string[] = [];
+  const countRouted = () => routedDays.reduce((n, d) => n + d.stops.length, 0);
+  const countBeforeFill = countRouted();
+  if (indexedCourse && countBeforeFill < minViable) {
+    const fillCandidates: Place[] = [...(lmFetch?.pool ?? []), ...dayStops.flat()];
+    const tried = new Set<string>();
+    let routeFailures = 0;
+    while (countRouted() < minViable && routeFailures <= SHORTFALL_FILL_MAX_ROUTE_FAILURES) {
+      const current = routedDays.map((d) => d.stops);
+      const pick = pickShortfallStop(current, fillCandidates, tried, scope === "domestic" ? spreadKm : 8, region, scope === "overseas");
+      if (!pick) break;
+      tried.add(pick.stop.id);
+      const ordered = orderDaysWithLog(`${scope}/${region}(fill)`, [[...current[pick.dayIdx], pick.stop]], (st) => hasRatingHint(scope, region, st))[0];
+      const routed = await routeDayStops(scope, ordered, routingDeadline);
+      if (routed.stops.length >= current[pick.dayIdx].length + 1 && routed.stops.some((x) => x.id === pick.stop.id)) {
+        routedDays[pick.dayIdx] = routed;
+        filledNames.push(String(pick.stop.name ?? ""));
+      } else {
+        routeFailures += 1;
+        console.log(`[fill-spots] region=${region} name=${pick.stop.name} no-route (failures=${routeFailures})`);
+      }
+    }
+    console.log(`[fill-spots] region=${region} days=${days} before=${countBeforeFill} after=${countRouted()} min=${minViable} filled=[${filledNames.join(",")}]`);
+  }
+
   let baseOrder = 1;
   let totalDistanceKm = 0;
   const allSpots: CourseBriefSpot[] = [];
@@ -5478,7 +5556,38 @@ export async function buildBrief(
         ...(lmFetch.failStatus ? { failStatus: lmFetch.failStatus } : {}),
       });
     }
-    void recordAnchorReport({ ...anchorReport, mealsPerDay, facilityDays, ...(mealPlaces.length > 0 ? { mealPlaces } : {}), ...(zeroMealDays.length > 0 ? { zeroMealDays } : {}), ...(mealGapReasons.length > 0 ? { mealGapReasons } : {}) }); // health courseBuild.lastAnchorReport
+        // 작업지시서 2026-12-21 — 최소 개수에 모자라거나 채운 코스는 단계별 장소 수·빠진 이름과 사유·채운 이름을 남긴다(health lastAnchorReport.spotFlow).
+    const spotFlow: SpotFlowReport | undefined =
+      allSpots.length < minViable || filledNames.length > 0
+        ? (() => {
+            const names = (groups: readonly (readonly { name?: string }[])[]) => groups.flatMap((g) => g.map((x) => String(x.name ?? "")));
+            const generated = names(dayStops);
+            const composed = names(finalDayGroups);
+            const lost: SpotFlowReport["lost"] = [];
+            const diff = (from: string[], to: string[], reason: string) => {
+              const left = [...to];
+              for (const n of from) {
+                const i = left.indexOf(n);
+                if (i >= 0) left.splice(i, 1);
+                else lost.push({ name: n.slice(0, 40), reason });
+              }
+            };
+            diff(generated, composed, "rules(dedupe·compactness·composition·cap)");
+            diff(composed, names(routedDays.map((d) => d.stops)).filter((n) => !filledNames.includes(n)), "no-route-or-post-route");
+            return {
+              stages: [
+                { stage: "generated", count: generated.length },
+                { stage: "rules", count: composed.length },
+                { stage: "routed", count: routedDaysBeforeRebalance },
+                { stage: "final-before-fill", count: countBeforeFill },
+                { stage: "final", count: allSpots.length },
+              ],
+              lost: lost.slice(0, 12),
+              filled: filledNames,
+            };
+          })()
+        : undefined;
+    void recordAnchorReport({ ...anchorReport, ...(spotFlow ? { spotFlow } : {}), mealsPerDay, facilityDays, ...(mealPlaces.length > 0 ? { mealPlaces } : {}), ...(zeroMealDays.length > 0 ? { zeroMealDays } : {}), ...(mealGapReasons.length > 0 ? { mealGapReasons } : {}) }); // health courseBuild.lastAnchorReport
   }
   console.log(`[courseBrief] path=assembled ${scope}/${region} dayCounts=[${dayTotals.map((d) => d.spotCount).join(",")}] spots=${allSpots.length} km=${round1(totalDistanceKm)} cacheable=${isCacheableBrief(allSpots, style, days, region)}`);
   // 작업지시서 2026-12-18 — 스팟 수는 충분한데 사전 대표 명소가 0곳이라 저장만 거르는 경우: 이전 저장본은 그대로 두고, 사유를 로그·health(landmarkGuardSkippedToday)에 남긴다.

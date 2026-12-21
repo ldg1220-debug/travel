@@ -618,6 +618,27 @@ describe("색인 코스 저장본 없음 + 빌드 실패", () => {
     peekStaleBriefMock.mockResolvedValue(null);
   });
 
+  it("색인 코스가 기준 미달(thin)로 탈락해도 지난 저장본이 있으면 그 코스를 보여준다(2026-12-21)", async () => {
+    getCourseBriefMock.mockResolvedValue({ ...thickBrief(), spots: thickBrief().spots.slice(0, 2) });
+    peekStaleBriefMock.mockResolvedValue(thickBrief());
+    const { default: CoursePage } = await import("./page");
+    const el = await CoursePage({ params: Promise.resolve({ region: "경주", days: "2박3일" }) });
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const html = renderToStaticMarkup(el as React.ReactElement);
+    expect(html).not.toContain("코스를 새로 고치는 중이에요");
+    expect(html).toContain("최근 확인된 코스를 그대로 보여드리고 있어요");
+    peekStaleBriefMock.mockResolvedValue(null);
+  });
+
+  it("색인 코스가 탈락하고 저장본도 없으면 기존처럼 안내 화면", async () => {
+    getCourseBriefMock.mockResolvedValue({ ...thickBrief(), spots: thickBrief().spots.slice(0, 2) });
+    peekStaleBriefMock.mockResolvedValue(null);
+    const { default: CoursePage } = await import("./page");
+    const el = await CoursePage({ params: Promise.resolve({ region: "경주", days: "2박3일" }) });
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    expect(renderToStaticMarkup(el as React.ReactElement)).toContain("코스를 새로 고치는 중이에요");
+  });
+
   it("비색인 코스(경주 1박2일)는 예외 그대로 — 안내 화면·카운터 없음", async () => {
     getCourseBriefMock.mockRejectedValue(new Error("transient"));
     const { default: CoursePage } = await import("./page");

@@ -284,6 +284,8 @@ export interface AnchorReportRecord {
   /** 해외 색인 코스 식사 장소별 유형(Google primaryType) — 한식당 판정이 왜 걸렸는지/안 걸렸는지 확인용(작업지시서 2026-12-08). */
   mealPlaces?: MealPlaceRecord[];
   mealGapReasons?: Array<{ day: number; facility: boolean; candidatesWithin3km: number; nearestRestaurantKm: number | null; donorDays: number; fetchFailed?: boolean; failStatus?: string }>;
+  /** 단계별 장소 수·빠진 이름과 사유·채운 이름(작업지시서 2026-12-21) — 최소 개수에 모자라거나 채운 코스에만. */
+  spotFlow?: { stages: Array<{ stage: string; count: number }>; lost: Array<{ name: string; reason: string }>; filled: string[] };
 }
 export interface MealPlaceRecord {
   day: number;
