@@ -1,7 +1,7 @@
 import type { PublicTripPostArticle } from "@/lib/tripPostSeo";
-import Link from "next/link";
 import { AdSlot } from "@/components/AdSlot";
 import { clipContent, matchIndexedCourseLink, regionLabel } from "@/lib/tripPostSeo";
+import CourseLink from "@/components/CourseLink";
 
 /**
  * 작업지시서 2026-11-28 — 공개 후기만 서버에서 내보내는 본문 요약. TripPostDetailPage 가 글을 불러오기
@@ -38,9 +38,9 @@ export function TripPostSsrSummary({ post }: { post: PublicTripPostArticle }) {
       )}
       {courseLink && (
         <p className="mt-4 text-[13px]">
-          <Link href={courseLink.href} className="font-semibold text-brand-700 hover:underline">
+          <CourseLink href={courseLink.href} className="font-semibold text-brand-700 hover:underline">
             {courseLink.region} 추천 코스 보기 →
-          </Link>
+          </CourseLink>
         </p>
       )}
       {/* 광고 — 공개 후기 본문 끝(2026-12-14 수익화 초안). */}

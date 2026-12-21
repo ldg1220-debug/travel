@@ -1,7 +1,7 @@
-import Link from "next/link";
 import type { SpecialOffer } from "@/lib/server/flightPrices";
 import { activePromoCodes, PROMO_CODES } from "@/lib/promoCodes";
 import { FlightSpecialLink } from "@/components/FlightSpecialLink";
+import CourseLink from "@/components/CourseLink";
 
 const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 
@@ -20,7 +20,7 @@ export function FlightSpecialSection({ offers }: { offers: SpecialOffer[] }) {
               <li key={o.city} className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 px-3 py-2 dark:border-slate-700">
                 <div className="min-w-0 text-[13px]">
                   {o.courseHref ? (
-                    <Link href={o.courseHref} className="font-semibold text-slate-900 hover:underline dark:text-slate-100">{o.city} 코스</Link>
+                    <CourseLink href={o.courseHref} className="font-semibold text-slate-900 hover:underline dark:text-slate-100">{o.city} 코스</CourseLink>
                   ) : (
                     <span className="font-semibold">{o.city}</span>
                   )}

@@ -7,6 +7,7 @@ import { getSpecialOffers } from "@/lib/server/flightPrices";
 import { FlightSpecialSection } from "@/components/FlightSpecialSection";
 import { TravelpayoutsDriveScript } from "@/components/TravelpayoutsDriveScript";
 import { AdSlot } from "@/components/AdSlot";
+import CourseLink from "@/components/CourseLink";
 
 /**
  * `/course/all` — 코스 허브. 작업지시서 2026-10-12 "코스 페이지가 고아입니다" §2①: 사이트의 어떤 상위 페이지에서도 코스 페이지로
@@ -76,9 +77,9 @@ export default async function CourseHubPage() {
                       const { typical, others } = splitTypicalPages(r.pages);
                       const chip = (p: (typeof r.pages)[number]) => (
                         <li key={p.days}>
-                          <Link href={courseCanonicalPath(p.region, p.days)} className="rounded-full border border-slate-200 px-2.5 py-0.5 text-[12px] text-brand-700 hover:bg-slate-50 dark:border-slate-700 dark:text-brand-400">
+                          <CourseLink href={courseCanonicalPath(p.region, p.days)} className="rounded-full border border-slate-200 px-2.5 py-0.5 text-[12px] text-brand-700 hover:bg-slate-50 dark:border-slate-700 dark:text-brand-400">
                             {dayDisplayLabel(p.region, p.days)}
-                          </Link>
+                          </CourseLink>
                         </li>
                       );
                       return (
