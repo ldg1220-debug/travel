@@ -3,6 +3,7 @@
  * 서버 렌더·canonical·JSON-LD 에 쓰는 순수 로직(DB 의존 없음, 단위 테스트 대상).
  * 입력은 반드시 visibility='public' 확인을 마친 데이터여야 한다(postMetadata.ts 가 보장).
  */
+import type { Metadata } from "next";
 import type { ItineraryItem } from "@/lib/types";
 import { INDEXED_COURSES } from "@/lib/indexedCourses";
 import { courseCanonicalPath } from "@/lib/coursePages";
@@ -49,8 +50,67 @@ export function summarizeDays(items: ItineraryItem[] | null | undefined): { date
   return [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, names]) => ({ date, names }));
 }
 
+/**
+ * 공유·검색 설명문 정리 — 줄바꿈·연속 공백은 공백 하나로, 낱말 앞 태그 기호 `#` 만 지우고(글자는 남김),
+ * 코드포인트 단위로 max 자까지만 남긴다(이모지가 반으로 깨지지 않게). 결과가 비면 빈 문자열.
+ */
+export function cleanDescription(text: string | null | undefined, max = 100): string {
+  const flat = (text ?? "")
+    .replace(/(?<![\p{L}\p{N}_])#+(?=[\p{L}\p{N}_])/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const chars = Array.from(flat);
+  return chars.length > max ? `${chars.slice(0, max).join("")}…` : flat;
+}
+
+/**
+ * 사진 주소를 SITE_ORIGIN 기준 절대 주소로. 이미 http(s) 면 그대로, 상대 주소는 한 번만 인코딩
+ * (이미 %20 인 부분은 다시 인코딩되지 않는다). 해석 불가·http(s) 아님·다른 호스트로 새는 값은 null.
+ */
+export function absoluteImageUrl(src: string | null | undefined): string | null {
+  const raw = (src ?? "").trim();
+  if (!raw) return null;
+  if (/^https?:\/\//i.test(raw)) return raw;
+  if (raw.startsWith("//")) return null;
+  try {
+    const u = new URL(raw, SITE_ORIGIN);
+    if (u.origin !== SITE_ORIGIN) return null;
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+const DEFAULT_SHARE_IMAGE = { url: "/opengraph-image", width: 1200, height: 630, alt: "Tradule 트레쥴" };
+
+/** 공개 글의 openGraph + twitter — 두 카드가 같은 사진(없으면 사이트 기본 그림)을 쓰게 한다. */
+export function buildPostShareMeta(
+  meta: { title: string; description: string; image: string | null },
+  url: string,
+): Pick<Metadata, "openGraph" | "twitter"> {
+  const abs = absoluteImageUrl(meta.image);
+  return {
+    openGraph: {
+      title: meta.title,
+      description: meta.description,
+      url,
+      type: "article",
+      siteName: "Tradule 트레쥴",
+      locale: "ko_KR",
+      images: abs ? [abs] : [DEFAULT_SHARE_IMAGE],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: meta.title,
+      description: meta.description,
+      images: [abs ?? DEFAULT_SHARE_IMAGE.url],
+    },
+  };
+}
+
 /** Article JSON-LD — headline·날짜·이미지·작성자만. 평점·수치는 넣지 않는다. */
 export function buildTripPostJsonLd(p: PublicTripPostArticle): Record<string, unknown> {
+  const imageAbs = absoluteImageUrl(p.images[0]);
   return {
     "@context": "https://schema.org",
     "@type": "Article",
@@ -59,7 +119,7 @@ export function buildTripPostJsonLd(p: PublicTripPostArticle): Record<string, un
     dateModified: p.updatedAt.toISOString(),
     mainEntityOfPage: tripPostCanonical(p.id),
     author: { "@type": "Person", name: p.authorName },
-    ...(p.images[0] ? { image: [p.images[0]] } : {}),
+    ...(imageAbs ? { image: [imageAbs] } : {}),
   };
 }
 
