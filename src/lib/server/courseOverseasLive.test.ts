@@ -293,4 +293,11 @@ describe("displaySpot — 한글 표기만, 원문은 originalName (작업지시
     expect(displaySpot({ name: "Hung68" }, "훙68").name).toBe("훙68");
     expect(displaySpot({ name: "Hung68" }, undefined).name).toBe("Hung68");
   });
+  it("퍼 삭 하노이 (Phố Sách Hà Nội) → 하노이 책거리, 원문은 originalName (2026-12-21)", async () => {
+    const { displaySpot } = await import("./placeDisplayNames");
+    const r = displaySpot<{ name: string; originalName?: string }>({ name: "퍼 삭 하노이 (Phố Sách Hà Nội)" }, undefined);
+    expect(r.name).toBe("하노이 책거리");
+    expect(r.originalName).toBe("퍼 삭 하노이 (Phố Sách Hà Nội)");
+    expect(displaySpot({ name: "Pho Sach Ha Noi" }, undefined).name).toBe("하노이 책거리");
+  });
 });

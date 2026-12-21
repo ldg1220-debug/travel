@@ -192,9 +192,12 @@ describe("courseSpotCategory — 다리·대교·Bridge·Bashi 는 관광지(기
 
 // 작업지시서 2026-12-02 "유명 식당이 명소로 표시"
 describe("courseSpotCategory — 유명 식당 이름 사전 (2026-12-02)", () => {
-  it.each(["팁사마이", "Thipsamai", "퍼 삭 하노이", "Pho Thin", "분짜 흐엉리엔", "Bun Cha Huong Lien", "반미 25", "Banh Mi Phuong", "딤섬 하우스", "Din Tai Fung Dim Sum", "Pad Thai Fai Ta Lu"])("tourist_attraction %s → 음식점", (name) => {
+  it.each(["팁사마이", "Thipsamai", "퍼 틴", "Pho Thin", "분짜 흐엉리엔", "Bun Cha Huong Lien", "반미 25", "Banh Mi Phuong", "딤섬 하우스", "Din Tai Fung Dim Sum", "Pad Thai Fai Ta Lu"])("tourist_attraction %s → 음식점", (name) => {
     expect(c("tourist_attraction", name)).toBe("음식점");
     expect(c("point_of_interest", name)).toBe("음식점");
+  });
+  it.each(["퍼 삭 하노이", "Pho Sach Ha Noi", "하노이 책거리"])("tourist_attraction %s → 관광지 (책 거리, 2026-12-21)", (name) => {
+    expect(c("tourist_attraction", name)).toBe("관광지");
   });
   it("기존 동작 유지 — 퍼시픽·시장·야시장·36거리", () => {
     expect(c("tourist_attraction", "퍼시픽 플레이스")).toBe("관광지");

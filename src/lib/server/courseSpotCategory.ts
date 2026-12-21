@@ -83,7 +83,7 @@ const NAME_PARK = /공원|교엔|정원|가든|\bpark\b|\bgarden\b/i;
 const NAME_HERITAGE = /(?:성|궁|궁전|탑|고분)$|궁전|박물관|미술관|유적|\bcastle\b|\bpalace\b|\bmuseum\b|\bruins?\b/i;
 // 작업지시서 2026-10-21 "3km 구간 대중교통 59분 · \"다리\"가 기타" §2② — 다리·대교·교(橋)·Bridge·Bashi 는 명소(관광지)다. 음식 단어("닭다리")는 아래 NAME_FOOD 가 먼저 가져간다.
 const NAME_BRIDGE = /다리(?![가-힣])|대교|\bbridge\b|\bbashi\b|바시(?:\s|$)|橋/i;
-const NAME_FOOD = /카오소이|쌀국수|분보|bun\s?bo\b|국수|noodle|와규|wagyu|스시|sushi|라멘|ramen|이자카야|izakaya|식당|레스토랑|restaurant|steak|스테이크|\bbbq\b|야키니쿠|yakiniku|맛집|(?<![가-힣])퍼(?![가-힣])|\bpho\b|팟타이|pad\s?thai|분짜|bun\s?cha\b|반미|banh\s?mi\b|딤섬|dim\s?sum|팁사마이|thipsamai/i; // 2026-12-02: 유명 식당(팁사마이·퍼 삭 하노이)이 tourist_attraction 으로 와도 음식점. "퍼"는 단어 단위(퍼시픽 제외)
+const NAME_FOOD = /카오소이|쌀국수|분보|bun\s?bo\b|국수|noodle|와규|wagyu|스시|sushi|라멘|ramen|이자카야|izakaya|식당|레스토랑|restaurant|steak|스테이크|\bbbq\b|야키니쿠|yakiniku|맛집|(?<![가-힣])퍼(?![가-힣])(?!\s삭(?![가-힣]))|\bpho\b(?!\s+sach\b)|팟타이|pad\s?thai|분짜|bun\s?cha\b|반미|banh\s?mi\b|딤섬|dim\s?sum|팁사마이|thipsamai/i; // 2026-12-02: 유명 식당(팁사마이)이 tourist_attraction 으로 와도 음식점. "퍼"는 단어 단위(퍼시픽 제외), "퍼 삭"·"Pho Sach"(하노이 책거리)는 식당 아님(2026-12-21)
 
 
 const NAME_PERFORMANCE = /극장|공연장|인형극|\btheat(?:er|re)\b|\bpuppet\b/i;

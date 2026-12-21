@@ -13,8 +13,17 @@ export function hasHangul(name: string): boolean {
  * 앞부분이 2글자 미만이면 원래 이름을 둔다. 붙은 하이픈("Coca-Cola")·공백 없는 대시는 건드리지 않는다.
  */
 export function stripNameTail(name: string): string {
-  return stripDomesticTail(stripDashTail(stripLatinTail(stripCjkTail(stripForeignParen(stripNameSeparator(name))))));
+  const cleaned = stripDomesticTail(stripDashTail(stripLatinTail(stripCjkTail(stripCjkHead(stripForeignParen(stripNameSeparator(name)))))));
+  return KOREAN_NAME_FIXES[cleaned] ?? cleaned;
 }
+
+/**
+ * 잘못 굳은 한글 음역 바로잡기 — 지시서 2026-12-21. 정리를 마친 이름이 정확히 일치할 때만 바꾼다(표시 전용, 원문은 originalName 에 남는다).
+ * "퍼 삭 하노이" 는 Google 한국어 이름인데 Phố Sách(책 거리)를 쌀국수(퍼)로 읽은 음역이다.
+ */
+const KOREAN_NAME_FIXES: Record<string, string> = {
+  "퍼 삭 하노이": "하노이 책거리",
+};
 
 function stripDashTail(sepped: string): string {
   const idx = sepped.search(/\s[-–—]\s/);
@@ -90,6 +99,18 @@ export function stripCjkTail(name: string): string {
   return hasHangul(out) && out.length >= 2 ? out : name;
 }
 
+const CJK_HEAD = new RegExp(String.raw`^[${CJK}]+\s+(?=[ᄀ-ᇿ㄰-㆏가-힣])`, "u");
+
+/**
+ * 한글 앞 한자·가나 덩어리 떼기 — 지시서 2026-12-21. 이름이 한자·가나 덩어리로 시작하고 공백 뒤에 한글이 이어질 때만
+ * ("忠誠號蚵仔煎 충성호 굴전" → "충성호 굴전"). 남는 이름의 한글이 2글자 미만이면, 붙어 있는 이름("鄰聖苑카페")이면 그대로.
+ */
+export function stripCjkHead(name: string): string {
+  const out = name.replace(CJK_HEAD, "").trim();
+  if (out === name) return name;
+  return (out.match(/[ᄀ-ᇿ㄰-㆏가-힣]/g) ?? []).length >= 2 ? out : name;
+}
+
 const LATIN_WORD = /^[\p{Script=Latin}][\p{Script=Latin}\p{M}\p{N}'’&.,-]*$/u;
 const REGION_EXTRAS = new Set(["막탄", "막탄섬", "시내", "중심가", "구시가지", "해변"]);
 const TRAILING_PAREN = /\s*[(（]([^()（）]*)[)）]\s*$/;
@@ -137,10 +158,25 @@ function isGenericToken(t: string): boolean {
 }
 
 /**
+ * 구분자로 쓴 소문자 l·대문자 I — 지시서 2026-12-21. 양옆 공백이 있고 뒤 조각이 전부 지역·업종 일반어(GENERIC_TERMS·DOMESTIC_PLACES)일 때만
+ * 구분자로 보고 앞 조각만 남긴다("오후의 어부(The Afternoon Fisherman) l 제주도 서귀포"). 그 밖에는 그대로.
+ */
+function stripLetterSeparator(name: string): string {
+  const m = /\s[lI]\s/.exec(name);
+  if (!m) return name;
+  const head = name.slice(0, m.index).trim();
+  const tail = name.slice(m.index + m[0].length).trim();
+  if (head.length < 2 || !tail) return name;
+  const ok = tail.split(/\s+/).every((t) => isGenericToken(t) || DOMESTIC_PLACES.includes(t));
+  return ok ? head : name;
+}
+
+/**
  * "ㅣ"·"|"·"｜" 로 검색어를 이어 붙인 이름 정리 — 조각으로 나눠 지역·업종 일반어만인 조각을 버리고 첫 조각을 쓴다(다 버려지면 첫 조각).
  * 고른 조각 끝의 일반어("국제시장 다낭 맛집" → "국제시장")도 뗀다. 결과가 2글자 미만이면 원래 이름. 구분자가 없으면 그대로.
  */
 export function stripNameSeparator(name: string): string {
+  name = stripLetterSeparator(name);
   if (!/[ㅣ|｜]/.test(name)) return name;
   const pieces = name.split(/[ㅣ|｜]/).map((p) => p.trim()).filter(Boolean);
   if (pieces.length === 0) return name;
@@ -176,6 +212,9 @@ const KNOWN_KOREAN_NAMES: Record<string, string> = {
   "white dragon cafe & bistro (all day breakfast)": "화이트 드래곤 카페 & 비스트로", // 방콕
   "dream beans coffee roastery": "드림 빈스 커피 로스터리", // 하노이
   "bacha coffee taipei 101": "바샤 커피 타이베이 101", // 타이베이 (Bacha Coffee → 바샤 커피)
+  // 지시서 2026-12-21 — Phố Sách Hà Nội = 하노이 책 거리(쌀국수 퍼가 아니다).
+  "phố sách hà nội": "하노이 책거리",
+  "pho sach ha noi": "하노이 책거리",
 };
 export function knownKoreanName(name: string, nativeName?: string): string | undefined {
   if (!needsKoreanName(name)) return undefined;
