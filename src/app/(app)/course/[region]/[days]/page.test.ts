@@ -639,6 +639,32 @@ describe("색인 코스 저장본 없음 + 빌드 실패", () => {
     expect(renderToStaticMarkup(el as React.ReactElement)).toContain("코스를 새로 고치는 중이에요");
   });
 
+  it("새로 고치는 화면(해외 다낭 3박4일)에 숙소·eSIM 제휴 링크가 나온다 — Google 호출 없음(2026-12-22)", async () => {
+    getCourseBriefMock.mockRejectedValue(new Error("transient"));
+    peekStaleBriefMock.mockResolvedValue(null);
+    const { default: CoursePage } = await import("./page");
+    const el = await CoursePage({ params: Promise.resolve({ region: "다낭", days: "3박4일" }) });
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const html = renderToStaticMarkup(el as React.ReactElement);
+    expect(html).toContain("코스를 새로 고치는 중이에요");
+    expect(html).toContain("kr.trip.com");
+    expect(html).toContain("다낭 숙소 보기");
+    expect(html).toContain("다낭 여행 데이터 eSIM");
+    expect(html).toContain('rel="sponsored');
+  });
+
+  it("새로 고치는 화면(국내 경주 2박3일)에는 숙소 링크만 있고 eSIM 은 없다", async () => {
+    getCourseBriefMock.mockRejectedValue(new Error("transient"));
+    peekStaleBriefMock.mockResolvedValue(null);
+    const { default: CoursePage } = await import("./page");
+    const el = await CoursePage({ params: Promise.resolve({ region: "경주", days: "2박3일" }) });
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const html = renderToStaticMarkup(el as React.ReactElement);
+    expect(html).toContain("코스를 새로 고치는 중이에요");
+    expect(html).toContain("경주 숙소 보기");
+    expect(html).not.toContain("여행 데이터 eSIM");
+  });
+
   it("비색인 코스(경주 1박2일)는 예외 그대로 — 안내 화면·카운터 없음", async () => {
     getCourseBriefMock.mockRejectedValue(new Error("transient"));
     const { default: CoursePage } = await import("./page");

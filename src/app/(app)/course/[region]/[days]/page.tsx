@@ -399,6 +399,17 @@ async function CoursePageBody({ params, searchParams }: CoursePageProps) {
         <Link href={courseRegionHubPath(loaded.region)} className="mt-5 flex h-11 w-full items-center justify-center rounded-2xl bg-brand-700 text-[14px] font-semibold text-white transition-colors hover:bg-brand-800">
           {loaded.region} 코스 모아 보기
         </Link>
+        {/* 숙소·eSIM 은 지역 이름만으로 만든 검색 링크라 Google 호출이 없다. 클릭은 placement="refreshing" 으로 정상 본문과 구분. */}
+        <p className="mt-6 text-[12.5px] text-slate-500">코스를 새로 고치는 동안 숙소·eSIM 은 먼저 둘러볼 수 있어요</p>
+        <LodgingAffiliateLinks
+          region={loaded.region}
+          providers={lodgingAffiliateProviders({ city: loaded.region, region: resolveScope(loaded.region) === "domestic" ? "domestic" : "international" })}
+          placement="refreshing"
+          className="mt-3 rounded-2xl border border-slate-100 px-3 py-2 dark:border-slate-800"
+        />
+        {resolveScope(loaded.region) !== "domestic" && (
+          <EsimAffiliateLinks region={loaded.region} links={esimAffiliateLinks(courseEsimSubId(loaded.region), loaded.region)} placement="refreshing" />
+        )}
         {others.length > 0 && (
           <nav aria-label="다른 코스" className="mt-8 border-t border-slate-100 pt-4 dark:border-slate-800">
             <p className="text-[13px] font-semibold text-slate-800 dark:text-slate-100">다른 코스 둘러보기</p>
