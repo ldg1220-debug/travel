@@ -133,12 +133,21 @@ export function aggregateUaCourseSpread(rows: Array<{ key: string; n: number }>,
 
 export const CRAWLER_SPREAD_MIN_COURSES = 8;
 export const CRAWLER_SPREAD_COURSE_SHARE = 0.6;
-export const CRAWLER_SPREAD_MAX_VISITS_PER_COURSE = 1.5;
-/** distinctCourses ≥ max(8, 색인 코스 수 × 0.6) 이고 visits ≤ distinctCourses × 1.5 인 UA 수(코스를 1~2번씩 훑는 수집기 의심). */
-export function crawlerSpreadSuspects(spread: UaCourseSpread[] | null | undefined, indexedCount: number | null | undefined): number {
-  if (!spread) return 0;
+export const CRAWLER_SPREAD_MAX_VISITS_PER_COURSE = 2;
+/** distinctCourses ≥ max(8, 색인 코스 수 × 0.6) 이고 visits ≤ distinctCourses × 2 인 UA 목록(코스를 1~2번씩 훑는 수집기 의심). */
+export function crawlerSpreadSuspectList(spread: UaCourseSpread[] | null | undefined, indexedCount: number | null | undefined): UaCourseSpread[] {
+  if (!spread) return [];
   const minCourses = Math.max(CRAWLER_SPREAD_MIN_COURSES, (indexedCount ?? 0) * CRAWLER_SPREAD_COURSE_SHARE);
-  return spread.filter((u) => u.distinctCourses >= minCourses && u.visits <= u.distinctCourses * CRAWLER_SPREAD_MAX_VISITS_PER_COURSE).length;
+  return spread.filter((u) => u.distinctCourses >= minCourses && u.visits <= u.distinctCourses * CRAWLER_SPREAD_MAX_VISITS_PER_COURSE);
+}
+export function crawlerSpreadSuspects(spread: UaCourseSpread[] | null | undefined, indexedCount: number | null | undefined): number {
+  return crawlerSpreadSuspectList(spread, indexedCount).length;
+}
+/** 사람 방문 수에서 수집기 의심 UA 방문 합을 뺀 보정값(0 미만이면 0). 사람 방문 수가 null 이면 null — 판정은 바꾸지 않고 숫자만 보여 준다. */
+export function visitsHumanAdjusted(visitsHuman: number | null, suspects: UaCourseSpread[] | null | undefined): number | null {
+  if (visitsHuman == null) return null;
+  const sum = (suspects ?? []).reduce((a, u) => a + u.visits, 0);
+  return Math.max(0, visitsHuman - sum);
 }
 export function crawlerSpreadWarning(spread: UaCourseSpread[] | null | undefined, indexedCount: number | null | undefined): string | null {
   const n = crawlerSpreadSuspects(spread, indexedCount);
@@ -692,6 +701,10 @@ export interface CourseBuildHealth {
   humanJsConfirmedToday: HumanJsConfirmed;
   /** 오늘 사람 UA 상위 10 별 방문 수·본 코스 수(작업지시서 2026-12-21). 읽기 실패 시 null. */
   humanUaCourseSpreadToday: UaCourseSpread[] | null;
+  /** visitsHumanToday 에서 코스 순회 수집기 의심 UA 방문 합을 뺀 값(작업지시서 2026-12-22). 읽기 실패 시 null. */
+  visitsHumanAdjustedToday: number | null;
+  /** 코스 순회 수집기 의심 UA 목록(최대 5). 읽기 실패 시 null. */
+  crawlerSpreadSuspectsToday: UaCourseSpread[] | null;
   /** 색인 코스 페이지 실제 방문자 속도(작업지시서 2026-12-09) — 오늘·7일 표본 수와 LCP·INP(ms)·CLS p75. 표본 5 미만이면 samples 만. */
   webVitals: WebVitalsHealth | null;
   /** 오늘(KST) 코스 생성에서 LLM 이 실패해 규칙 기반(휴리스틱)으로 폴백한 횟수 — 코스 키(`지역/일수`)별, 예: {"제주/2박3일": 1}. 충전 후 다시 만들 대상 확인용. 읽기 실패 시 null. */
@@ -898,6 +911,8 @@ export async function getCourseBuildStatus(currentVersion: number, now = new Dat
     topHumanUserAgentsToday,
     humanJsConfirmedToday: humanJsConfirmed(count(human), webVitals?.today.pageLoads),
     humanUaCourseSpreadToday,
+    visitsHumanAdjustedToday: humanUaCourseSpreadToday ? visitsHumanAdjusted(count(human), crawlerSpreadSuspectList(humanUaCourseSpreadToday, versionProgress?.total)) : null,
+    crawlerSpreadSuspectsToday: humanUaCourseSpreadToday ? crawlerSpreadSuspectList(humanUaCourseSpreadToday, versionProgress?.total).slice(0, 5) : null,
     webVitals,
     llmFallbackToday,
   };
