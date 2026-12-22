@@ -2,7 +2,7 @@ import { peekBrief, peekStaleBrief, type CourseDays } from "./courseBrief";
 import { judgeCourseBrief } from "./coursePageGate";
 import { applyDisplayNamesStale } from "./placeDisplayNames";
 import { groupSpotsByDay } from "@/lib/coursePages";
-import { withDisplayCategories } from "@/lib/spotDisplayCategory";
+import { withDisplayCategories, withDisplayMealNames } from "@/lib/spotDisplayCategory";
 import { typicalDayRank } from "@/lib/regionTypicalDays";
 import { REQUIRED_LANDMARK_NAMES } from "@/lib/requiredLandmarkNames";
 
@@ -27,7 +27,7 @@ export async function loadRegionHubDaySummary(region: string, pages: readonly { 
     }
     if (!brief || judgeCourseBrief(brief, region, rep.days) != null) return null;
     const named = await applyDisplayNamesStale(brief);
-    const groups = groupSpotsByDay({ ...named, spots: withDisplayCategories(named.spots, region) })
+    const groups = groupSpotsByDay({ ...named, spots: withDisplayMealNames(withDisplayCategories(named.spots, region), region) })
       .map((g) => ({ day: g.day, names: g.spots.map((s) => s.name).filter(Boolean) }))
       .filter((g) => g.names.length > 0);
     return groups.length > 0 ? { days: rep.days, groups } : null;

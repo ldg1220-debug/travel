@@ -51,3 +51,16 @@ describe("stripNameTail — ㅣ 로 나눈 조각의 l 구분자", () => {
     expect(stripNameTail("A l 제주도 카페 Onion")).toBe("A l 제주도 카페 Onion");
   });
 });
+
+import { trimMealNameTail } from "./spotDisplayCategory";
+describe("trimMealNameTail — 지시서 2026-12-22", () => {
+  it("한글 없는 이름의 지역 영문·○○店 꼬리를 뗀다", () => {
+    expect(trimMealNameTail("GYUMON Sapporo", "삿포로")).toBe("GYUMON");
+    expect(trimMealNameTail("WAGYU SUKIYAKI 龍 RYU 札幌店 Sapporo", "삿포로")).toBe("WAGYU SUKIYAKI 龍 RYU");
+    expect(trimMealNameTail("MARUMI COFFEE STAND Sitatte Sapporo", "삿포로")).toBe("MARUMI COFFEE STAND Sitatte");
+  });
+  it("남는 이름이 2자 미만이면 원래 이름, 한글 이름은 그대로", () => {
+    expect(trimMealNameTail("A Sapporo", "삿포로")).toBe("A Sapporo");
+    expect(trimMealNameTail("라멘 Sapporo", "삿포로")).toBe("라멘 Sapporo");
+  });
+});
