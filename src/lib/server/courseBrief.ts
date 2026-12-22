@@ -42,6 +42,7 @@ import {
 } from "@/lib/server/courseRecommend";
 import { liveCategoryBucket } from "@/lib/liveCategoryBucket";
 import { LANDMARK_ALIASES, aliasCanonical, complexOf, isCanonicalAliasName, isPartOfLandmark, isSameAliasGroup, matchesLandmarkName } from "@/lib/requiredLandmarkNames";
+import { isGenericSceneryName } from "@/lib/spotDisplayCategory";
 import { daysToLabel, isCourseBriefThin } from "@/lib/coursePages";
 import { recordLlmFallback } from "./llmStats";
 import { courseSpotCategory } from "./courseSpotCategory";
@@ -3255,6 +3256,24 @@ export function isLatinOnlyName(name: string | undefined): boolean {
   return !/[\uAC00-\uD7A3\u3131-\u318E]/.test(name ?? "");
 }
 
+/** 한글 없는 일반 경치 지점("Beautiful scenery Point for Sapporo")은 명소 후보에서 뺀다(대체하지 않음). 하루가 비게 되는 제거는 하지 않는다. 지시서 2026-12-22. */
+export function dropGenericSceneryStops<T extends { name?: string }>(dayGroups: T[][]): T[][] {
+  return dayGroups.map((stops) => {
+    const kept = stops.filter((s) => !isGenericSceneryName(s.name));
+    return kept.length === 0 ? stops : kept;
+  });
+}
+
+/** 한 날 식사가 2곳 이상이고 한글 이름 식사가 있으면, 한글 없고 한글 대안도 없는 식사는 뺀다(하루 식사 ≥1 유지). 새 검색 없음. 지시서 2026-12-22. */
+export function dropNoAltLatinMeals(dayGroups: FinalStop[][], pool: readonly Place[], region: string): FinalStop[][] {
+  return dayGroups.map((stops) => {
+    const meals = stops.filter((s) => isRestaurantStop(s) && !isDayFacility(s));
+    if (meals.length < 2 || !meals.some((m) => !isLatinOnlyName(m.name))) return stops;
+    const drop = new Set(meals.filter((m) => isLatinOnlyName(m.name) && !findHangulMealAlternative(m, pool, dayGroups.flat(), region)));
+    return drop.size === 0 ? stops : stops.filter((s) => !drop.has(s));
+  });
+}
+
 /** 영문만인 스파·마사지 업체는 관광 장소 칸에서 뺀다(대체하지 않음 — 뒤 단계가 빈 자리를 채운다). 하루에 다른 스팟이 없으면 그대로 둔다. */
 export function dropLatinOnlySpas(dayGroups: FinalStop[][]): FinalStop[][] {
   return dayGroups.map((stops) => {
@@ -5393,7 +5412,7 @@ export async function buildBrief(
   // 작업지시서 2026-10-21 "#333 검증" §3 — 하루 카페 최대 1을 재배치·앵커·보충이 끝난 뒤 한 번 더 건다(앞선 캡 뒤에 다른 날 카페가 옮겨 와 같은 날 카페가 둘이 된다: 칭다오 2일차).
   landmarkTrace.stage("anchored", anchoredDayGroups.flat().map((x) => x.name ?? ""));
   // 작업지시서 2026-12-05 — 앵커 보강 뒤 부분 지점(왓아룬 조망 골목)·단지 경내 건물(보롬피만 궁전)을 먼저 걸러, 아래 채우기 단계(최소 랜드마크·식사)가 빈 자리를 메우게 한다.
-  let capped = dedupeFinalDayGroupsByDictionary(capDayRules(markNightViewStops(anchoredDayGroups, region), minViable), region);
+  let capped = dropGenericSceneryStops(dedupeFinalDayGroupsByDictionary(capDayRules(markNightViewStops(anchoredDayGroups, region), minViable), region));
   landmarkTrace.stage("day-rules(dedupe·compactness·composition)", capped.flat().map((x) => x.name ?? ""), "dedupe|compactness|composition");
   let lmFetch: LandmarkPoolFetch | null = null; // 작업지시서 2026-12-19 — health landmarksByRegion 용
   const mealPool = new Map<string, Place>(); // 식당 후보 공유 풀 — 식사 보강 단계들이 같은 후보를 다시 쓴다(새 유료 호출 없음)
@@ -5419,9 +5438,9 @@ export async function buildBrief(
       undefined,
       { overseas: scope === "overseas", pool: mealPool, takeFetchFailure: mealTracker.take },
     );
-    if (scope === "overseas") capped = preferHangulMeals(capped, [...mealPool.values()], region);
+    if (scope === "overseas") capped = dropNoAltLatinMeals(preferHangulMeals(capped, [...mealPool.values()], region), [...mealPool.values()], region);
   }
-  capped = dedupeFinalDayGroupsByDictionary(capped, region); // 채우기 단계가 들인 스팟까지 마지막으로 한 번 더
+  capped = dropGenericSceneryStops(dedupeFinalDayGroupsByDictionary(capped, region)); // 채우기 단계가 들인 스팟까지 마지막으로 한 번 더
   const finalDayGroups = orderDaysWithLog(`${scope}/${region}`, markNightViewStops(indexedCourse ? moveFacilityDayOffLast(capped) : capped, region), (s) => hasRatingHint(scope, region, s));
   console.log(`[courseBrief] path=composed ${scope}/${region} counts=${counts(finalDayGroups)}`);
   await annotateLandmarkRanks(scope, region, finalDayGroups, onCandidateFetchFailure);
@@ -5456,9 +5475,9 @@ export async function buildBrief(
         await ensureDayMeals(rebalanced, region, scope === "domestic" ? spreadKm : 8, (center, kind) => fetchAreaCandidates(region, center, ((scope === "domestic" ? spreadKm : 8) * 1000) / 2, kind, mealTracker.onFailure), mealDiag, { overseas: scope === "overseas", pool: mealPool, takeFetchFailure: mealTracker.take }),
         region,
       );
-      if (scope === "overseas") rebalanced = preferHangulMeals(rebalanced, [...mealPool.values()], region);
+      if (scope === "overseas") rebalanced = dropNoAltLatinMeals(preferHangulMeals(rebalanced, [...mealPool.values()], region), [...mealPool.values()], region);
     }
-    rebalanced = dedupeFinalDayGroupsByDictionary(rebalanced, region); // 라우팅 뒤 재배치·식사 보강으로 들어온 스팟까지(2026-12-05)
+    rebalanced = dropGenericSceneryStops(dedupeFinalDayGroupsByDictionary(rebalanced, region)); // 라우팅 뒤 재배치·식사 보강으로 들어온 스팟까지(2026-12-05)
     // 구성이 바뀐 날만 순서를 다시 계산한다(같은 구성의 날은 이미 라우팅된 순서 그대로 — 재라우팅 방지).
     const sameMembers = (a: FinalStop[], b: FinalStop[]) => a.length === b.length && a.every((s) => b.some((o) => o.id === s.id));
     if (scope === "domestic" && isStrictSpanRegion(region)) logDaySpan(region, rebalanced, spreadKm);

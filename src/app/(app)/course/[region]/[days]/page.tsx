@@ -43,7 +43,7 @@ import { AdSlot } from "@/components/AdSlot";
 import { CourseSpotDetail } from "@/components/CourseSpotDetail";
 import { TransitLink } from "@/components/TransitLink";
 import { TicketLink } from "@/components/TicketLink";
-import { withDisplayCategories } from "@/lib/spotDisplayCategory";
+import { withDisplayCategories, withDisplayMealNames } from "@/lib/spotDisplayCategory";
 import { hasTicketLink, ticketLinkUrl } from "@/lib/ticketAffiliate";
 import { FlightPriceCard } from "@/components/FlightPriceCard";
 import { getFlightCard } from "@/lib/server/flightPrices";
@@ -458,7 +458,7 @@ async function CoursePageBody({ params, searchParams }: CoursePageProps) {
 
   const intro = buildCourseIntro(brief);
   // 지시서 2026-12-21 — 종류 "기타" 는 표시 단계에서만 바꾼다(목록·상세 창·구조화 데이터 공통). 소개문·대표 명소 선정은 원본 brief 기준.
-  const displayBrief = { ...brief, spots: withDisplayCategories(brief.spots, region) };
+  const displayBrief = { ...brief, spots: withDisplayMealNames(withDisplayCategories(brief.spots, region), region) };
   const touristTripJsonLd = buildCourseTouristTripJsonLd(displayBrief, intro);
   const breadcrumbJsonLd = buildCourseBreadcrumbJsonLd(region, days);
   const dayGroups = groupSpotsByDay(displayBrief);

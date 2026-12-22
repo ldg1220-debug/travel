@@ -53,6 +53,8 @@ import {
   type MealDiag,
   mealSearchCenter,
   dropLatinOnlySpas,
+  dropGenericSceneryStops,
+  dropNoAltLatinMeals,
   zeroMealDayIndexes,
   markNightViewStops,
   isFerryIsland,
@@ -3973,6 +3975,21 @@ describe("색인 코스 마무리", () => {
     const days = [[plain("a", "산 페드로 요새", 10.29, 123.9), stop("s1", 10.3, 123.9, { name: "Thai Royale Spa Cebu City Branch", category: "spa" }), stop("s2", 10.3, 123.9, { name: "세부 스파인", category: "spa" })]];
     const out = dropLatinOnlySpas(days);
     expect(out[0].map((x) => x.name)).toEqual(["산 페드로 요새", "세부 스파인"]);
+  });
+
+  it("dropGenericSceneryStops: 한글 없는 일반 경치 지점은 빼고 사전 명소·한글 이름은 둔다, 하루가 비면 그대로", () => {
+    const days = [[plain("a", "Beautiful scenery Point for Sapporo", 43.06, 141.35), plain("b", "Scenic Point", 43.07, 141.35), plain("c", "JR타워 전망대", 43.068, 141.35), plain("d", "삿포로 TV 타워", 43.06, 141.356)], [plain("e", "Scenic Spot", 43.1, 141.3)]];
+    const out = dropGenericSceneryStops(days);
+    expect(out[0].map((x) => x.name)).toEqual(["JR타워 전망대", "삿포로 TV 타워"]);
+    expect(out[1].map((x) => x.name)).toEqual(["Scenic Spot"]);
+  });
+
+  it("dropNoAltLatinMeals: [한글 식당, noAlt 비한글 식당] → 비한글 제거, 비한글 1곳뿐이면 유지", () => {
+    const meal = (id: string, name: string) => stop(id, 43.06, 141.35, { name, category: "restaurant", meal: true } as never);
+    const two = dropNoAltLatinMeals([[plain("a", "오도리 공원", 43.06, 141.35), meal("m1", "라멘 하루카"), meal("m2", "めしや鼓動")]], [], "삿포로");
+    expect(two[0].map((x) => x.name)).toEqual(["오도리 공원", "라멘 하루카"]);
+    const one = dropNoAltLatinMeals([[meal("m2", "めしや鼓動")]], [], "삿포로");
+    expect(one[0].map((x) => x.name)).toEqual(["めしや鼓動"]);
   });
 
   it("ensureDayMeals: 5곳이 모두 사전·앵커 명소인 날은 앵커를 빼지 않고 6곳으로 식당 1곳을 넣는다", async () => {
