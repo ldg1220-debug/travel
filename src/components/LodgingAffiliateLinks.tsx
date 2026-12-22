@@ -14,6 +14,7 @@ export function LodgingAffiliateLinks({
   surface = "course",
   title,
   theme,
+  placement,
   className = "mt-8 border-t border-slate-100 pt-4 dark:border-slate-800",
 }: {
   region: string;
@@ -23,6 +24,8 @@ export function LodgingAffiliateLinks({
   title?: string;
   /** AI 코스 테마(예: "hocance") — 주면 lodging_click 이벤트에 theme 으로 함께 남긴다. */
   theme?: string;
+  /** 노출 위치 구분 — "refreshing"(저장본 없는 안내 화면)이면 lodging_click 에 placement 로 남긴다. 없으면 정상 본문. */
+  placement?: "refreshing";
   className?: string;
 }) {
   if (!providers.some((p) => p.isAffiliate)) return null;
@@ -37,7 +40,7 @@ export function LodgingAffiliateLinks({
               href={p.url}
               target="_blank"
               rel={p.isAffiliate ? "sponsored nofollow noreferrer" : "nofollow noreferrer"} // 네이버는 제휴가 아니므로 sponsored 를 달지 않는다
-              onClick={() => trackFeatureEvent("lodging_click", surface, { provider: p.key, region, day: null, hasDates: false, ...(theme ? { theme } : {}) })}
+              onClick={() => trackFeatureEvent("lodging_click", surface, { provider: p.key, region, day: null, hasDates: false, ...(theme ? { theme } : {}), ...(placement ? { placement } : {}) })}
               style={{ borderColor: `${p.brand}55` }}
               className="inline-flex min-h-11 items-center rounded-full border bg-white px-3.5 text-[12.5px] font-semibold text-[#c2410c] hover:bg-slate-50 dark:bg-slate-900 dark:text-orange-300"
             >
