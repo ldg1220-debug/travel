@@ -1,6 +1,7 @@
 "use client";
 
 import type { FeatureEventName, FeatureEventSurface } from "@/lib/featureEvents";
+import { isRobotVisit } from "@/lib/robotVisit";
 
 // 익명 세션 ID를 localStorage에 보관해 기능 이벤트를 같은 방문 세션끼리
 // 묶어 볼 수 있게 한다 (로그인 여부와 무관하게 항상 채워짐 — userId는
@@ -63,6 +64,9 @@ export type { FeatureEventName, FeatureEventSurface };
  */
 export function trackFeatureEvent(event: FeatureEventName, surface?: FeatureEventSurface, props?: Record<string, unknown>): void {
   if (typeof window === "undefined") return;
+  // 자동 브라우저(webdriver)·로봇 UA 의 클릭이 수익 지표에 섞이지 않게
+  // SiteVisitPing 과 같은 판정으로 전송 자체를 건너뛴다.
+  if (isRobotVisit(navigator.userAgent, navigator.webdriver === true)) return;
   try {
     const sessionId = getOrCreateSessionId();
     fetch("/api/track/feature-event", {
