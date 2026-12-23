@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  formatNoMatchNames,
   radiusKmFor,
   parseTravelMode,
   parseTimeToMinutes,
@@ -920,5 +921,15 @@ describe("isRegionItself — 이름(지역명) 소재지 괄호는 지역 자체
     expect(isRegionItself(place({ name: "경주시" }), "경주")).toBe(true);
     expect(isRegionItself(place({ name: "경주(Gyeongju)" }), "경주")).toBe(true);
     expect(isRegionItself(place({ category: "locality", name: "석굴암(경주)" }), "경주")).toBe(true);
+  });
+});
+
+describe("formatNoMatchNames", () => {
+  it("상위 5개 이름만 ' | ' 로 잇는다", () => {
+    const hits = ["a", "b", "c", "d", "e", "f"].map((name) => ({ name }));
+    expect(formatNoMatchNames(hits)).toBe("a | b | c | d | e");
+  });
+  it("결과가 1개면 그 이름만", () => {
+    expect(formatNoMatchNames([{ name: "시부야 스크램블 스퀘어" }])).toBe("시부야 스크램블 스퀘어");
   });
 });
