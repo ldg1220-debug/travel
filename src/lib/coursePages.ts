@@ -592,3 +592,10 @@ export function buildRegionHubDescription(
   }
   return `${region} 여행 코스 ${pages.length}개(${pages.map((p) => daysToLabel(p.days)).join("·")}): 일자별 동선 지도 · 이동 시간 정리.`;
 }
+
+/**
+ * 지난 저장본을 보여주는 중일 때의 안내 문구. 2026-12-23 — 갱신 시점("오늘 안에" 등)은
+ * 워밍 몫·지역 상한에 따라 밀릴 수 있어 약속하지 않는다.
+ */
+export const COURSE_STALE_NOTICE =
+  "최근 확인된 코스를 그대로 보여드리고 있어요. 가격·영업시간은 바뀌었을 수 있으니 장소를 눌러 확인해 주세요.";

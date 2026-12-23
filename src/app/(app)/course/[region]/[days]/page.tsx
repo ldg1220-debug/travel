@@ -34,6 +34,7 @@ import {
   dayDisplayLabel,
   groupSpotsByDay,
   withSearchParams,
+  COURSE_STALE_NOTICE,
 } from "@/lib/coursePages";
 import { CourseWebVitals } from "@/components/CourseWebVitals";
 import { CourseCtaLink } from "@/components/CourseCtaLink";
@@ -503,7 +504,7 @@ async function CoursePageBody({ params, searchParams }: CoursePageProps) {
       {loaded.stale && (
         // 2026-12-14 — 지난 저장본을 그대로 보여주는 중이라는 사실을 숨기지 않는다(새 가격·영업시간이 아닐 수 있음).
         <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-[12px] text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-          최근 확인된 코스를 그대로 보여드리고 있어요. 오늘 안에 최신 정보로 갱신될 예정이에요.
+          {COURSE_STALE_NOTICE}
         </p>
       )}
 

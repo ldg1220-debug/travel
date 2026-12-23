@@ -715,3 +715,11 @@ describe("publicCourseCounts — 스탬프·버튼·허브가 같은 분모를 �
     expect(publicCourseCounts([])).toEqual({ cities: new Set(INDEXED_COURSES.map((c) => c.region)).size, courses: INDEXED_COURSES.length });
   });
 });
+
+describe("COURSE_STALE_NOTICE", () => {
+  it("갱신 시점을 약속하지 않는다", async () => {
+    const { COURSE_STALE_NOTICE } = await import("./coursePages");
+    expect(COURSE_STALE_NOTICE).not.toMatch(/오늘 안에|갱신될 예정/);
+    expect(COURSE_STALE_NOTICE.length).toBeGreaterThan(0);
+  });
+});
