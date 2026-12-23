@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { INDEXED_COURSES } from "./indexedCourses";
 import { isJapanCity, KLOOK_CITY_IDS, lodgingAffiliateProviders, readTpEnv, mergeLodgingProviders, nextIsoDate, stayDatesFromItems, type TpEnv } from "./lodgingAffiliate";
 import type { BookingProvider } from "./affiliates";
 
@@ -96,8 +97,8 @@ describe("Klook 호텔", () => {
     expect(u.searchParams.get("u")).toBe("https://www.klook.com/ko/destination/c29-osaka/3-hotel/");
   });
 
-  it("확인된 12개 도시는 도시별 호텔 페이지, 확인 못 한 도시는 공통 랜딩 /ko/hotels/ — 짐작하지 않는다", () => {
-    expect(Object.keys(KLOOK_CITY_IDS).sort()).toEqual(["경주", "다낭", "도쿄", "방콕", "부산", "세부", "오사카", "제주", "타이베이", "하노이", "홍콩", "후쿠오카"].sort());
+  it("확인된 13개 도시는 도시별 호텔 페이지, 확인 못 한 도시는 공통 랜딩 /ko/hotels/ — 짐작하지 않는다", () => {
+    expect(Object.keys(KLOOK_CITY_IDS).sort()).toEqual(["경주", "다낭", "도쿄", "방콕", "부산", "삿포로", "세부", "오사카", "제주", "타이베이", "하노이", "홍콩", "후쿠오카"].sort());
     const target = (city: string, region: "international" | "domestic") => new URL(new URL(lodgingAffiliateProviders({ city, region }, readTpEnv()).find((p) => p.key === "klook-hotel")!.url).searchParams.get("u")!).pathname;
     expect(target("도쿄", "international")).toBe("/ko/destination/c28-tokyo/3-hotel/");
     expect(target("부산", "domestic")).toBe("/ko/destination/c46-busan/3-hotel/");
@@ -106,6 +107,18 @@ describe("Klook 호텔", () => {
     expect(target("제주", "domestic")).toBe("/ko/destination/c20544-jeju/3-hotel/");
     expect(target("경주", "domestic")).toBe("/ko/destination/c8928-gyeongju/3-hotel/");
     for (const [city, region] of [["광주", "domestic"], ["아틀란티스", "international"]] as const) expect(target(city, region)).toBe("/ko/hotels/"); // 확인 못 한 도시는 공통 랜딩
+  });
+
+  it("삿포로: 도시 숙소 페이지(c133938-sapporo) + 추적 파라미터 그대로", () => {
+    const klook = lodgingAffiliateProviders({ city: "삿포로", region: "international", day: 0 }, readTpEnv()).find((p) => p.key === "klook-hotel")!;
+    const u = new URL(klook.url);
+    expect(Object.fromEntries(u.searchParams)).toMatchObject({ campaign_id: "137", marker: "765548", p: "4110", sub_id: "tradule_삿포로_0" });
+    expect(new URL(u.searchParams.get("u")!).pathname).toBe("/ko/destination/c133938-sapporo/3-hotel/");
+  });
+
+  it("색인 코스 지역은 전부 KLOOK_CITY_IDS 에 있다 — 새 지역이 공통 랜딩으로 새지 않게", () => {
+    const missing = [...new Set(INDEXED_COURSES.map((c) => c.region))].filter((r) => !KLOOK_CITY_IDS[r]);
+    expect(missing).toEqual([]);
   });
 
   it("날짜·좌표·인원을 도착 URL 에 싣지 않는다", () => {

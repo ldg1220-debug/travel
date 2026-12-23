@@ -47,6 +47,8 @@ export const KLOOK_CITY_IDS: Readonly<Record<string, string>> = {
   후쿠오카: "c5209-fukuoka",
   제주: "c20544-jeju",
   경주: "c8928-gyeongju",
+  // 작업지시서 2026-12-23 — 삿포로(나중에 추가된 색인 지역이라 빠져 공통 랜딩으로 갔다). 출처: https://www.klook.com/en-US/destination/c133938-sapporo/
+  삿포로: "c133938-sapporo",
 };
 
 export function readTpEnv(): TpEnv {
