@@ -3274,6 +3274,72 @@ export function dropNoAltLatinMeals(dayGroups: FinalStop[][], pool: readonly Pla
   });
 }
 
+const CHAIN_SWAP_KM = 3;
+
+/** 표시 이름·원래 이름 둘 다의 브랜드 키(둘 중 하나라도 겹치면 같은 체인). */
+function chainKeysOf(s: { name?: string }): string[] {
+  const raw = String(s.name ?? "");
+  return [...new Set([courseWideBrandKey(raw), courseWideBrandKey(cleanDisplayName(raw))].filter(Boolean))];
+}
+
+/**
+ * 식사·한글 표기 단계가 끝난 뒤 코스 전체에서 같은 체인의 식당·카페를 한 번 더 거른다(지시서 2026-12-23).
+ * 뒤 날짜·인기 낮은 쪽을 먼저 뺀다. 빼면 그날 식사가 0이 되는 식당은 이미 받은 풀의 다른 브랜드 식당으로 바꾸고, 마땅한 후보가 없으면 그대로 둔다.
+ * 명소는 건드리지 않는다. 새 검색 없음.
+ */
+export function dedupeSameChainFinal(dayGroups: FinalStop[][], pool: readonly Place[], region: string, overseas: boolean): FinalStop[][] {
+  const days = dayGroups.map((d) => [...d]);
+  const eligible = (s: FinalStop) => (isRestaurantStop(s) || isCafeStop(s)) && !isDayFacility(s) && !isLodging(s);
+  const entries = days.flatMap((d, di) => d.map((s) => ({ s, di })));
+  const byKey = new Map<string, FinalStop[]>();
+  for (const { s } of entries.filter((e) => eligible(e.s))) for (const k of chainKeysOf(s)) byKey.set(k, [...(byKey.get(k) ?? []), s]);
+  const dayOf = (s: FinalStop) => days.findIndex((d) => d.includes(s));
+  const toDrop = new Set<FinalStop>();
+  for (const group of byKey.values()) {
+    const live = [...new Set(group)].filter((s) => !toDrop.has(s));
+    if (live.length < 2) continue;
+    // 남길 하나: 앞 날짜 → 인기 높은 쪽
+    const keeper = [...live].sort((a, b) => dayOf(a) - dayOf(b) || popularityOf(b) - popularityOf(a))[0];
+    for (const s of live) if (s !== keeper) toDrop.add(s);
+  }
+  let removed = 0;
+  let replaced = 0;
+  let kept = 0;
+  for (const s of toDrop) {
+    const di = dayOf(s);
+    const day = days[di];
+    const idx = day.indexOf(s);
+    const mealsLeft = day.filter((x) => x !== s && !toDrop.has(x) && isRestaurantStop(x)).length;
+    if (!isRestaurantStop(s) || mealsLeft >= 1) {
+      day.splice(idx, 1);
+      removed++;
+      console.log(`[chain-dedupe] region=${region} day=${di + 1} name=${s.name} reason=same-chain-dropped`);
+      continue;
+    }
+    const all = days.flat().filter((x) => x !== s);
+    const usedKeys = new Set(all.flatMap((x) => (eligible(x) ? chainKeysOf(x) : [])));
+    const alt = pool
+      .filter((p) => {
+        const food = isEatingPlaceType((p.category ?? "").toLowerCase()) || liveCategoryBucket(p.category ?? "") === "음식점" || courseSpotCategory({ category: p.category ?? "", name: p.name ?? "" }) === "음식점";
+        if (!food || isCafePlace(p) || isLodging(p) || (overseas && isKoreanRestaurant(p))) return false;
+        if (haversineKm(s, p) > CHAIN_SWAP_KM) return false;
+        if (chainKeysOf(p).some((k) => usedKeys.has(k))) return false;
+        return !isAlreadyInCourse(p, all) && !all.some((o) => isDuplicateStop(o, p as FinalStop, region));
+      })
+      .sort((a, b) => Number(isLatinOnlyName(a.name)) - Number(isLatinOnlyName(b.name)) || haversineKm(s, a) - haversineKm(s, b) || popularityOf(b) - popularityOf(a))[0];
+    if (alt) {
+      day[idx] = { ...alt, slotKey: s.slotKey, slotLabel: s.slotLabel, hour: s.hour, meal: true } as FinalStop;
+      replaced++;
+      console.log(`[chain-dedupe] region=${region} day=${di + 1} name=${s.name} reason=same-chain-replaced-with=${alt.name}`);
+    } else {
+      kept++;
+      console.log(`[chain-dedupe] region=${region} day=${di + 1} name=${s.name} reason=same-chain-kept-no-alt(meal>=1)`);
+    }
+  }
+  if (toDrop.size > 0) console.log(`[chain-dedupe] region=${region} removed=${removed} replaced=${replaced} kept=${kept}`);
+  return days;
+}
+
 /** 영문만인 스파·마사지 업체는 관광 장소 칸에서 뺀다(대체하지 않음 — 뒤 단계가 빈 자리를 채운다). 하루에 다른 스팟이 없으면 그대로 둔다. */
 export function dropLatinOnlySpas(dayGroups: FinalStop[][]): FinalStop[][] {
   return dayGroups.map((stops) => {
@@ -5439,6 +5505,7 @@ export async function buildBrief(
       { overseas: scope === "overseas", pool: mealPool, takeFetchFailure: mealTracker.take },
     );
     if (scope === "overseas") capped = dropNoAltLatinMeals(preferHangulMeals(capped, [...mealPool.values()], region), [...mealPool.values()], region);
+    capped = dedupeSameChainFinal(capped, [...mealPool.values()], region, scope === "overseas");
   }
   capped = dropGenericSceneryStops(dedupeFinalDayGroupsByDictionary(capped, region)); // 채우기 단계가 들인 스팟까지 마지막으로 한 번 더
   const finalDayGroups = orderDaysWithLog(`${scope}/${region}`, markNightViewStops(indexedCourse ? moveFacilityDayOffLast(capped) : capped, region), (s) => hasRatingHint(scope, region, s));
@@ -5476,6 +5543,7 @@ export async function buildBrief(
         region,
       );
       if (scope === "overseas") rebalanced = dropNoAltLatinMeals(preferHangulMeals(rebalanced, [...mealPool.values()], region), [...mealPool.values()], region);
+      rebalanced = dedupeSameChainFinal(rebalanced, [...mealPool.values()], region, scope === "overseas");
     }
     rebalanced = dropGenericSceneryStops(dedupeFinalDayGroupsByDictionary(rebalanced, region)); // 라우팅 뒤 재배치·식사 보강으로 들어온 스팟까지(2026-12-05)
     // 구성이 바뀐 날만 순서를 다시 계산한다(같은 구성의 날은 이미 라우팅된 순서 그대로 — 재라우팅 방지).
@@ -5500,6 +5568,7 @@ export async function buildBrief(
       if (st && !g.fetchFailed) Object.assign(g, { fetchFailed: true, failStatus: st });
     }
     repaired = dedupeFinalDayGroupsByDictionary(repaired, region);
+    repaired = dedupeSameChainFinal(repaired, [...mealPool.values()], region, scope === "overseas");
     const sameIds = (a: FinalStop[], b: FinalStop[]) => a.length === b.length && a.every((s, k) => s.id === b[k].id);
     const changedDays = repaired.map((stops, i) => !sameIds(stops, before[i]));
     console.log(`[day-meals] region=${region} repair-pass changed=[${changedDays.join(",")}]`);

@@ -50,6 +50,7 @@ import {
   seedMealPool,
   makeMealFetchTracker,
   preferHangulMeals,
+  dedupeSameChainFinal,
   type MealDiag,
   mealSearchCenter,
   dropLatinOnlySpas,
@@ -3842,6 +3843,42 @@ describe("색인 코스 마무리", () => {
       const none = preferHangulMeals([[plain("a", "융캉제", 25.03, 121.53), meal("m", bad)]], [], "타이베이");
       expect(none[0].filter((x) => x.meal).map((x) => x.name)).toEqual([bad]);
     }
+  });
+
+  describe("dedupeSameChainFinal — 식사·한글 표기 뒤 체인 중복 (지시서 2026-12-23)", () => {
+    const meal = (id: string, name: string, lat: number, extra: Partial<FinalStop> = {}) => stop(id, lat, 121.53, { name, category: "restaurant", meal: true, slotKey: "lunch", slotLabel: "점심", hour: 12, ...extra });
+    it("(a) 원래 이름이 섞여도(표시 이름 기준 같은 체인) 1곳만 남는다 — 같은 날 식사가 더 있으면 뒤 지점을 뺀다", () => {
+      const days = [
+        [plain("a", "융캉제", 25.03, 121.53), meal("m1", "딘타이펑 신셩점", 25.031), meal("m2", "국수집 하나", 25.032)],
+        [plain("b", "중정기념당", 25.035, 121.52), meal("m3", "딘타이펑 101점", 25.033), meal("m4", "국수집 둘", 25.034)],
+      ];
+      const out = dedupeSameChainFinal(days, [], "타이베이", true);
+      const names = out.flat().map((x) => x.name);
+      expect(names.filter((n) => n.startsWith("딘타이펑"))).toEqual(["딘타이펑 신셩점"]);
+      expect(out[1].some((x) => x.meal)).toBe(true);
+    });
+    it("(a2) 원래 이름 鼎泰豐/Din Tai Fung 은 표시 이름(딘타이펑)이 같으면 이름이 아니라 어느 한쪽 키만 겹쳐도 같은 체인", () => {
+      const days = [[plain("a", "융캉제", 25.03, 121.53), meal("m1", "鼎泰豐 新生店", 25.031), meal("x", "국수집", 25.0315)], [plain("b", "중정", 25.035, 121.52), meal("m2", "鼎泰豐 101店", 25.033), meal("y", "국수집 둘", 25.034)]];
+      const out = dedupeSameChainFinal(days, [], "타이베이", true);
+      expect(out.flat().filter((x) => x.name.startsWith("鼎泰豐"))).toHaveLength(1);
+    });
+    it("(b) 식당이 하나뿐인 날의 지점은 빼지 않는다 — 다른 브랜드 후보가 있으면 대체, 없으면 유지", () => {
+      const mk = () => [
+        [plain("a", "융캉제", 25.03, 121.53), meal("m1", "딘타이펑 신셩점", 25.031)],
+        [plain("b", "중정기념당", 25.035, 121.52), meal("m2", "딘타이펑 101점", 25.033)],
+      ];
+      const alt = place("alt", { name: "융허 두유가게", lat: 25.034, lng: 121.531, category: "taiwanese_restaurant", searchRank: 1 });
+      const swapped = dedupeSameChainFinal(mk(), [alt], "타이베이", true);
+      expect(swapped[1].find((x) => x.meal)?.name).toBe("융허 두유가게");
+      expect(swapped[1].find((x) => x.meal)?.slotKey).toBe("lunch");
+      const kept = dedupeSameChainFinal(mk(), [], "타이베이", true);
+      expect(kept[1].find((x) => x.meal)?.name).toBe("딘타이펑 101점");
+    });
+    it("(c) 명소 '타이베이101 전망대' 는 같은 체인 판정 대상이 아니다", () => {
+      const days = [[plain("a", "타이베이101 전망대", 25.033, 121.564), meal("m1", "딘타이펑 101점", 25.0331, { id: "m1" })]];
+      const out = dedupeSameChainFinal(days, [], "타이베이", true);
+      expect(out[0]).toHaveLength(2);
+    });
   });
 
   it("ensureDayMeals(제주형 국내): 3일 모두 식당이 없어도 공유 풀 후보로 하루 1곳씩 넣고, 공유 풀에 받은 후보를 남긴다", async () => {
