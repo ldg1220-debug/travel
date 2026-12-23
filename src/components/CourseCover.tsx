@@ -12,10 +12,11 @@ export const COURSE_COVER_QUALITY = 60;
 export const courseCoverStripSrc = (photoSrc: string) => photoSrc.replace("/course-covers/photos/", "/course-covers/strips/");
 
 export default function CourseCover({ photo, region }: { photo: CourseCoverPhoto; region: string }) {
-  // priority/lazy 모두 쓰지 않는다: 띠가 작아 LCP 후보가 되지 않고, 지도의 fetchPriority="high" 를 건드리지 않는다.
+  // 첫 화면 안(iPhone 13 기준 위에서 110px)이라 next/image 기본값 lazy 를 끄고 loading="eager" 로 바로 받는다.
+  // priority/preload/fetchPriority="high" 는 쓰지 않는다: 지도(data-lcp="map")의 preload·높은 우선순위를 뺏지 않기 위해.
   return (
     <figure className="m-0">
-      <Image src={courseCoverStripSrc(photo.src)} alt={`${region} ${photo.spot} 사진`} width={COURSE_COVER_WIDTH} height={COURSE_COVER_HEIGHT} sizes={COURSE_COVER_SIZES} quality={COURSE_COVER_QUALITY} data-lcp="cover" className={COURSE_COVER_CLASS} />
+      <Image src={courseCoverStripSrc(photo.src)} alt={`${region} ${photo.spot} 사진`} width={COURSE_COVER_WIDTH} height={COURSE_COVER_HEIGHT} sizes={COURSE_COVER_SIZES} quality={COURSE_COVER_QUALITY} loading="eager" data-lcp="cover" className={COURSE_COVER_CLASS} />
       <figcaption className="mt-1 text-[10.5px] text-slate-500">
         사진: {photo.credit} · {photo.license} ·{" "}
         <a href={photo.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">

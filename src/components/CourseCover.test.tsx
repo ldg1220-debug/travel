@@ -23,4 +23,10 @@ describe("CourseCover", () => {
     expect(html).toContain('height="480"');
     expect(html).toContain("commons.wikimedia.org");
   });
+
+  it("loading=eager 이고 fetchpriority=high 는 없다 (지도 우선순위 유지)", () => {
+    const html = renderToStaticMarkup(<CourseCover photo={courseCoverPhoto("도쿄")!} region="도쿄" />);
+    expect(html).toContain('loading="eager"');
+    expect(html.toLowerCase()).not.toContain("fetchpriority");
+  });
 });
