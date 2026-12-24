@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { countDistinctVisitors, visitorKey, buildFunnel, kstDayKey, recentKstDays, stepPercent, usageLevel } from "./adminMetrics";
 import { sanitizeVisitorId } from "./visitorId";
 import { isRobotVisit } from "./robotVisit";
-import { classifyLanding, classifyVisitSource } from "./visitSource";
+import { classifyLanding, classifyVisitSource, VISIT_SOURCES } from "./visitSource";
 import { FEATURE_EVENT_NAMES } from "./featureEvents";
 
 const CHROME = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile Safari/604.1";
@@ -37,6 +38,28 @@ describe("유입 경로 분류", () => {
     expect(classifyVisitSource({ referrerHost: "example.org" })).toBe("other");
     expect(classifyVisitSource({})).toBe("direct");
     expect(classifyVisitSource({ referrerHost: "" })).toBe("direct");
+  });
+  it("우리가 붙인 utm 은 채널별로 센다 — 인스타 DM 은 referrer 가 인스타여도 DM", () => {
+    expect(classifyVisitSource({ utmSource: "instagram_dm", referrerHost: "l.instagram.com" })).toBe("instagram_dm");
+    expect(classifyVisitSource({ utmSource: " Instagram_DM " })).toBe("instagram_dm");
+    expect(classifyVisitSource({ utmSource: "naver_blog" })).toBe("naver_blog");
+    expect(classifyVisitSource({ utmSource: "threads" })).toBe("threads");
+  });
+  it("네이버 블로그·스레드 referrer 는 검색·SNS 와 따로 센다", () => {
+    expect(classifyVisitSource({ referrerHost: "blog.naver.com" })).toBe("naver_blog");
+    expect(classifyVisitSource({ referrerHost: "m.blog.naver.com" })).toBe("naver_blog");
+    expect(classifyVisitSource({ referrerHost: "m.search.naver.com" })).toBe("search");
+    expect(classifyVisitSource({ referrerHost: "l.threads.com" })).toBe("threads");
+    expect(classifyVisitSource({ referrerHost: "www.threads.net" })).toBe("threads");
+  });
+  it("모르는 utm 은 referrer 로 분류한다", () => {
+    expect(classifyVisitSource({ utmSource: "newsletter", referrerHost: "www.google.com" })).toBe("search");
+    expect(classifyVisitSource({ utmSource: "constructor" })).toBe("other");
+  });
+  it("관리자 화면에 모든 유입 경로의 한글 이름이 있다", () => {
+    const page = readFileSync("src/app/(app)/admin/page.tsx", "utf8");
+    const labels = page.match(/const SOURCE_LABELS[^=]*= \{([^}]*)\}/)?.[1] ?? "";
+    for (const s of VISIT_SOURCES) expect(labels, s).toContain(`${s}: "`);
   });
   it("자기 사이트 referrer 는 direct, 다른 utm 만 있으면 other", () => {
     expect(classifyVisitSource({ referrerHost: "travel.app", ownHost: "travel.app" })).toBe("direct");
