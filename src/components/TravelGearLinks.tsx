@@ -22,8 +22,8 @@ export function TravelGearLinks({
   if (links.length === 0) return null;
   return (
     <section aria-label="여행 준비물" className={className}>
-      <p className="mb-1 text-[13px] font-semibold text-slate-700 dark:text-slate-200">여행 준비물</p>
-      <p className="mb-2 text-[11px] text-slate-500">이 링크는 제휴 링크이며, 구매 시 트레쥴에 수수료가 지급될 수 있어요. 가격·재고는 구매처에서 확인하세요.</p>
+      <p className="mb-1 text-[13px] font-semibold text-gh-ink-2 dark:text-slate-200">여행 준비물</p>
+      <p className="mb-2 text-[11px] text-gh-muted">이 링크는 제휴 링크이며, 구매 시 트레쥴에 수수료가 지급될 수 있어요. 가격·재고는 구매처에서 확인하세요.</p>
       <ul className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         {links.map((p) => (
           <li key={`${p.kind}-${p.url}`} className="shrink-0">
@@ -32,7 +32,7 @@ export function TravelGearLinks({
               target="_blank"
               rel="sponsored nofollow noopener"
               onClick={() => trackFeatureEvent("gear_click", surface, { provider: "coupang", kind: p.kind, region })}
-              className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full border border-slate-300 bg-white px-3.5 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
+              className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full border border-gh-line bg-white px-3.5 text-[12.5px] font-semibold text-gh-ink-2 hover:bg-gh-cream-deep dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
             >
               {p.label}
             </a>

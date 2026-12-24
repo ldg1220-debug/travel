@@ -8,6 +8,7 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import Link from "next/link";
 import { preload } from "react-dom";
+import { ChevronDown, MapPin } from "lucide-react";
 import { courseCoverPhoto } from "@/lib/courseCoverPhotos";
 import CourseCover from "@/components/CourseCover";
 import { GoogleAttribution } from "@/components/GoogleAttribution";
@@ -33,6 +34,7 @@ import {
   courseRegionHubPath,
   dayDisplayLabel,
   groupSpotsByDay,
+  pickRepresentativeSpots,
   withSearchParams,
   COURSE_STALE_NOTICE,
 } from "@/lib/coursePages";
@@ -52,8 +54,10 @@ import { TravelGearLinks } from "@/components/TravelGearLinks";
 import { EsimAffiliateLinks } from "@/components/EsimAffiliateLinks";
 import { courseEsimSubId, esimAffiliateLinks } from "@/lib/travelpayoutsEsim";
 import { lodgingAffiliateProviders } from "@/lib/lodgingAffiliate";
+import { GhCard, ghButtonPrimary } from "@/components/ui/gh";
 import CourseLink from "@/components/CourseLink";
 import { CourseBuildingNotice } from "./CourseBuildingNotice";
+import { CourseSummaryActions } from "./CourseSummaryActions";
 
 /**
  * `/course/{지역}/{일수}` — 작업지시서 2026-09-18 "트레쥴이 구글에
@@ -392,32 +396,33 @@ async function CoursePageBody({ params, searchParams }: CoursePageProps) {
       <div className="mx-auto max-w-2xl px-4 py-10 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-6">
         {/* 정상 페이지와 같은 BreadcrumbList(화면의 빵부스러기와 동일) */}
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(buildCourseBreadcrumbJsonLd(loaded.region, loaded.days)) }} />
-        <nav aria-label="breadcrumb" className="text-[12px] text-slate-500">
-          <Link href="/" className="hover:underline">트레쥴</Link> › <Link href={COURSE_HUB_PATH} className="hover:underline">여행 코스 모음</Link> › <Link href={courseRegionHubPath(loaded.region)} className="hover:underline">{loaded.region}</Link> › <span>{label}</span>
+        <nav aria-label="breadcrumb" className="text-[13px] text-gh-muted dark:text-slate-400">
+          <Link href="/" className="hover:underline">트레쥴</Link> › <Link href={COURSE_HUB_PATH} className="hover:underline">여행 코스 모음</Link> › <Link href={courseRegionHubPath(loaded.region)} className="hover:underline">{loaded.region}</Link> › <span className="text-gh-ink-2 dark:text-slate-300">{label}</span>
         </nav>
+        {/* 12/18 합의 — '새로 고치는 중' 화면은 #808 이 같은 자리를 고치는 중이라 제목·문단·버튼 3줄은 손대지 않는다(충돌 방지). 병합 뒤 토큰만 따로 교체. */}
         <h1 className="mt-3 text-2xl font-bold text-slate-900 dark:text-slate-100">{loaded.region} {label} 코스를 새로 고치는 중이에요</h1>
         <p className="mt-2 text-[13.5px] text-slate-600 dark:text-slate-300">코스를 새로 고치는 중이에요 — 잠시 후 다시 열어 주세요.</p>
         <Link href={courseRegionHubPath(loaded.region)} className="mt-5 flex h-11 w-full items-center justify-center rounded-2xl bg-brand-700 text-[14px] font-semibold text-white transition-colors hover:bg-brand-800">
           {loaded.region} 코스 모아 보기
         </Link>
         {/* 숙소·eSIM 은 지역 이름만으로 만든 검색 링크라 Google 호출이 없다. 클릭은 placement="refreshing" 으로 정상 본문과 구분. */}
-        <p className="mt-6 text-[12.5px] text-slate-500">코스를 새로 고치는 동안 숙소·eSIM 은 먼저 둘러볼 수 있어요</p>
+        <p className="mt-6 text-[12.5px] text-gh-muted">코스를 새로 고치는 동안 숙소·eSIM 은 먼저 둘러볼 수 있어요</p>
         <LodgingAffiliateLinks
           region={loaded.region}
           providers={lodgingAffiliateProviders({ city: loaded.region, region: resolveScope(loaded.region) === "domestic" ? "domestic" : "international" })}
           placement="refreshing"
-          className="mt-3 rounded-2xl border border-slate-100 px-3 py-2 dark:border-slate-800"
+          className="mt-3 rounded-2xl border border-gh-line px-3 py-2 dark:border-slate-800"
         />
         {resolveScope(loaded.region) !== "domestic" && (
           <EsimAffiliateLinks region={loaded.region} links={esimAffiliateLinks(courseEsimSubId(loaded.region), loaded.region)} placement="refreshing" />
         )}
         {others.length > 0 && (
-          <nav aria-label="다른 코스" className="mt-8 border-t border-slate-100 pt-4 dark:border-slate-800">
-            <p className="text-[13px] font-semibold text-slate-800 dark:text-slate-100">다른 코스 둘러보기</p>
+          <nav aria-label="다른 코스" className="mt-8 border-t border-gh-line pt-4 dark:border-slate-800">
+            <p className="text-[13px] font-semibold text-gh-ink-2 dark:text-slate-100">다른 코스 둘러보기</p>
             <ul className="mt-2 space-y-1.5">
               {others.map((p) => (
                 <li key={`${p.region}-${p.days}`}>
-                  <CourseLink href={courseCanonicalPath(p.region, p.days)} className="text-[13.5px] text-brand-700 hover:underline">{p.region} {dayDisplayLabel(p.region, p.days)} 코스</CourseLink>
+                  <CourseLink href={courseCanonicalPath(p.region, p.days)} className="text-[13.5px] text-gh-plum hover:underline dark:text-brand-300">{p.region} {dayDisplayLabel(p.region, p.days)} 코스</CourseLink>
                 </li>
               ))}
             </ul>
@@ -430,15 +435,15 @@ async function CoursePageBody({ params, searchParams }: CoursePageProps) {
     const label = dayDisplayLabel(loaded.region, loaded.days);
     return (
       <div className="mx-auto max-w-2xl px-4 py-10 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-6">
-        <nav aria-label="breadcrumb" className="text-[12px] text-slate-500">
-          <Link href="/" className="hover:underline">트레쥴</Link> › <Link href={COURSE_HUB_PATH} className="hover:underline">여행 코스 모음</Link> › <span>{loaded.region} {label}</span>
+        <nav aria-label="breadcrumb" className="text-[13px] text-gh-muted dark:text-slate-400">
+          <Link href="/" className="hover:underline">트레쥴</Link> › <Link href={COURSE_HUB_PATH} className="hover:underline">여행 코스 모음</Link> › <span className="text-gh-ink-2 dark:text-slate-300">{loaded.region} {label}</span>
         </nav>
-        <h1 className="mt-3 text-2xl font-bold text-slate-900 dark:text-slate-100">{loaded.region} {label} 코스를 준비하고 있어요</h1>
-        <p className="mt-2 text-[13.5px] text-slate-600 dark:text-slate-300">앱에서 이 코스를 바로 만들 수 있어요.</p>
+        <h1 className="mt-3 text-2xl font-extrabold text-gh-ink dark:text-slate-100">{loaded.region} {label} 코스를 준비하고 있어요</h1>
+        <p className="mt-2 text-[15px] text-gh-ink-2 dark:text-slate-300">앱에서 이 코스를 바로 만들 수 있어요.</p>
         <CourseCtaLink
           region={loaded.region}
           days={loaded.days}
-          className="mt-5 flex h-11 w-full items-center justify-center rounded-2xl bg-brand-700 text-[14px] font-semibold text-white transition-colors hover:bg-brand-800"
+          className={`${ghButtonPrimary} mt-5 w-full`}
         >
           앱에서 만들기
         </CourseCtaLink>
@@ -478,12 +483,16 @@ async function CoursePageBody({ params, searchParams }: CoursePageProps) {
   // 828w 는 품질 30 새 주소(q=) — 도쿄 실측 51.5KB. 1080w 는 q20 으로도 60KB 초과라 srcSet 에서 뺐다(배율 3 폰도 828w).
   const map828 = mapBase ? courseMapWebpSrc(mapBase, 828, 30) : null;
   const mapSrcSet = map640 && map828 ? `${map640} 640w, ${map828} 828w` : null;
+  // P1-1 2단 레이아웃 — 좌측 7/12(≈640px), 그 아래(1023px 미만)는 전체 폭. preload 와 <img sizes> 가 같은 값이어야 한다.
+  const mapSizes = "(max-width: 1023px) 100vw, 640px";
+  const [repSpot] = pickRepresentativeSpots(brief.spots, 1, region);
+  // 표지(CourseCover)가 390·768·1280px 모두에서 LCP 요소가 된다 — preload 는 유지하되 지도는 낮은 우선순위(fetchPriority="low")로 내려 표지 다운로드에 대역폭을 내어 준다(12/18 합의 · 표지 사진 LCP).
   if (map828 && mapSrcSet) {
-    preload(map828, { as: "image", imageSrcSet: mapSrcSet, imageSizes: "(max-width: 672px) 100vw, 672px", fetchPriority: "high" });
+    preload(map828, { as: "image", imageSrcSet: mapSrcSet, imageSizes: mapSizes, fetchPriority: "low" });
   }
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-6">
+    <div className="mx-auto max-w-6xl px-4 py-6 pb-12 sm:px-6 md:pb-16">
       {/* JSON-LD는 스크립트가 아니라 데이터라 XSS 경로가 아니다(작업지시서 §4 "JSON-LD ItemList + TouristTrip"). */}
       {indexed && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(touristTripJsonLd) }} />}
       {indexed && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }} />}
@@ -492,186 +501,227 @@ async function CoursePageBody({ params, searchParams }: CoursePageProps) {
       <TravelpayoutsDriveScript />
       {/* 작업지시서 2026-12-09 — 실제 방문자 LCP·INP·CLS 계측(사람만, 화면 변화 없음). */}
       {indexed && <CourseWebVitals />}
-      <nav aria-label="breadcrumb" className="text-[12px] text-slate-500">
-        <Link href="/" className="hover:underline">트레쥴</Link> › <Link href={COURSE_HUB_PATH} className="hover:underline">여행 코스 모음</Link> › <Link href={courseRegionHubPath(region)} className="hover:underline">{region}</Link> › <span>{daysLabel}</span>
-      </nav>
-      {coverPhoto && <CourseCover photo={coverPhoto} region={region} />}
-      <p className="mt-3 text-[12px] font-semibold uppercase tracking-wide text-brand-600">{region}</p>
-      <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100">
-        {region} {daysLabel} 코스
-      </h1>
-      <p className="mt-2 text-[13.5px] text-slate-600 dark:text-slate-300">{intro}</p>
-      {loaded.stale && (
-        // 2026-12-14 — 지난 저장본을 그대로 보여주는 중이라는 사실을 숨기지 않는다(새 가격·영업시간이 아닐 수 있음).
-        <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-[12px] text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-          {COURSE_STALE_NOTICE}
-        </p>
-      )}
 
-      {map828 && mapSrcSet && (
-        // 첫 화면 LCP 지도 — /_next/image 를 거치지 않고 원본 라우트가 직접 내리는 WebP(640w·828w)를 쓴다.
-        // 작업지시서 2026-12-03: 최적화본은 방문이 적어 캐시 MISS(1.3초)가 잦았다. 원본 라우트 응답은 s-maxage 30일 CDN HIT.
-        // 파라미터 없는 원본 PNG 응답은 그대로(블로그·OG·course-brief). 1200×630 비율 유지로 CLS 없음.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={map828}
-          srcSet={mapSrcSet}
-          alt={`${region} ${daysLabel} 코스 동선 지도`}
-          width={1200}
-          height={630}
-          sizes="(max-width: 672px) 100vw, 672px"
-          fetchPriority="high"
-          data-lcp="map"
-          decoding="async"
-          className="mt-4 h-auto w-full rounded-2xl border border-slate-200 dark:border-slate-700"
-        />
-      )}
-
-      <CourseCtaLink
-        region={region}
-        days={brief.days}
-        className="mt-5 flex h-11 w-full items-center justify-center rounded-2xl bg-brand-700 text-[14px] font-semibold text-white transition-colors hover:bg-brand-800"
-      >
-        이 코스로 내 일정 만들기
-      </CourseCtaLink>
-
-      {/* 숙소 제휴(작업지시서 2026-12-14 "워밍 몫 절감·전환" §2) — 같은 페이지의 "이 코스로 내 일정 만들기" 클릭이 위 11 : 아래 1(7일)이라
-          제휴 블록도 본문(일자별 카드) 뒤에서 지도·CTA 바로 아래로 올린다. 링크·문구·고지는 그대로이고 위치만 바뀐다. */}
-      <LodgingAffiliateLinks region={region} providers={lodgingLinks} className="mt-4 rounded-2xl border border-slate-100 px-3 py-2 dark:border-slate-800" />
-      {/* 여행 준비물 제휴(쿠팡 파트너스) — env 가 비면 렌더 0. */}
-      <TravelGearLinks region={region} surface="course" />
-
-      {/* 일자별 카드 — 장소 · 종류 · 다음 이동을 텍스트로 렌더한다(이미지만 X, 블로그 일자 카드와 같은 데이터). */}
-      <div className="mt-6 space-y-5">
-        {dayGroups.map((group) => (
-          <section key={group.day} aria-labelledby={`day-${group.day}`} className="rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
-            <h2 id={`day-${group.day}`} className="text-[15px] font-bold text-slate-900 dark:text-slate-100">
-              {group.day}일차
-              <span className="ml-2 text-[12px] font-normal text-slate-500 dark:text-slate-400">
-                {group.spots.length}곳{group.distanceKm != null ? ` · 이동 ${group.distanceKm.toFixed(1)}km` : ""}
-                {group.facilityDay ? " · 종일 시설 일정" : ""}
-              </span>
-            </h2>
-            {group.facilityMeal && <p className="mt-1 text-[12.5px] text-slate-500 dark:text-slate-400">식사는 시설 안 식당 이용</p>}
-            <ol className="mt-3 space-y-3">
-              {group.spots.map((spot, i) => {
-                const next = group.spots[i + 1];
-                const transit = buildTransitLine(spot, next);
-                const transitUrl = transitDirectionsUrl(spot, next);
-                return (
-                <li key={`${spot.day}-${spot.order}`} className="flex gap-3">
-                  <span className="mt-0.5 w-5 shrink-0 text-right text-[13px] tabular-nums text-slate-500">{spot.order}</span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <CourseSpotDetail name={spot.name} category={spot.category} lat={spot.lat} lng={spot.lng} placeId={spot.placeId} region={region} days={brief.days} />
-                      {hasTicketLink(spot, region) && ticketLinkUrl(spot, region) && <TicketLink inline url={ticketLinkUrl(spot, region) as string} region={region} spot={spot.name} />}
-                    </div>
-                    <p className="text-[12.5px] text-slate-500 dark:text-slate-400">
-                      {buildSpotMetaLine(spot, next)}
-                      {transit && transitUrl && (
-                        <>
-                          {" · "}
-                          <TransitLink url={transitUrl} region={region} days={brief.days} />
-                        </>
-                      )}
-                    </p>
-                  </div>
-                </li>
-                );
-              })}
-            </ol>
-          </section>
-        ))}
-      </div>
-      {/* 광고 — 일자별 카드(본문)를 다 읽은 지점. 2026-12-14 수익화 초안: env 없으면 아무것도 안 나온다. */}
-      <AdSlot kind="inline" className="mt-6" />
-      {transitNotes.map((note) => (
-        <p key={note} className="mt-3 text-[12px] text-slate-500 dark:text-slate-400">
-          {note}
-        </p>
-      ))}
-      {/* 긴 페이지를 끝까지 읽은 사람을 위한 두 번째 진입점 — 같은 링크, placement 로만 구분한다. */}
-      <CourseCtaLink
-        region={region}
-        days={brief.days}
-        placement="bottom"
-        className="mt-5 flex h-11 w-full items-center justify-center rounded-2xl bg-brand-700 text-[14px] font-semibold text-white transition-colors hover:bg-brand-800"
-      >
-        이 코스로 내 일정 만들기
-      </CourseCtaLink>
-      {/* 평점은 코스에 없다 — 이름·위치가 Google 콘텐츠라 출처만 밝힌다(작업지시서 2026-10-20). */}
-      <GoogleAttribution variant="place" className="mt-3" />
-
-      {/* 항공권 — 날짜 고르기 + 검색. 가격은 "최근 검색된 최저가"(예시)이고 없으면 가격 줄만 안내로 바뀐다. */}
-      <FlightPriceCard card={flightCard} region={region} days={brief.days} surface="course" />
-      {/* 해외 코스만 — 각 사 홈페이지로 가는 제휴 링크(특정 상품 추천 아님). */}
-      {resolveScope(region) !== "domestic" && <EsimAffiliateLinks region={region} links={esimAffiliateLinks(courseEsimSubId(region), region)} />}
-
-      {/* 광고 — 본문 끝(관련 코스로 넘어가기 전). */}
-      <AdSlot kind="bottom" className="mt-8 border-t border-slate-100 pt-4 dark:border-slate-800" />
-
-      {(related.sameRegion.length > 0 || related.sameCountry.length > 0 || related.otherDestinations.length > 0) && (
-        <nav aria-label="관련 코스" className="mt-8 border-t border-slate-100 pt-4 dark:border-slate-800">
-          {related.sameRegion.length > 0 && (
-            <div>
-              <p className="mb-2 text-[13px] font-semibold text-slate-700 dark:text-slate-200">{region} 다른 일정</p>
-              <ul className="flex flex-wrap gap-2">
-                {related.sameRegion.map((p) => (
-                  <li key={`${p.region}-${p.days}`}>
-                    <CourseLink href={courseCanonicalPath(p.region, p.days)} className="inline-flex min-h-11 items-center rounded-full border border-slate-200 px-3 py-1 text-[12.5px] text-brand-700 hover:bg-slate-50 dark:border-slate-700 dark:text-brand-400">
-                      {p.region} {dayDisplayLabel(p.region, p.days)}
-                    </CourseLink>
-                  </li>
-                ))}
-              </ul>
-            </div>
+      {/* P1-1 — 데스크톱 12열 그리드: 좌측 7(커버·H1·소개·지도·일자별) / 우측 5(lg:sticky 요약 카드).
+          모바일 DOM 순서는 머리말 → 요약 카드 → 지도·일자별 — 상세 진입 직후 요약 카드의 CTA 가 먼저 보인다. */}
+      <div className="lg:grid lg:grid-cols-12 lg:gap-x-8">
+        <div className="min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-1">
+          <nav aria-label="breadcrumb" className="text-[13px] text-gh-muted dark:text-slate-400">
+            <Link href="/" className="hover:underline">트레쥴</Link> › <Link href={COURSE_HUB_PATH} className="hover:underline">여행 코스 모음</Link> › <Link href={courseRegionHubPath(region)} className="hover:underline">{region}</Link> › <span className="text-gh-ink-2 dark:text-slate-300">{daysLabel}</span>
+          </nav>
+          {coverPhoto && <CourseCover photo={coverPhoto} region={region} />}
+          <p className="mt-4 text-[12px] font-semibold uppercase tracking-wide text-gh-plum dark:text-brand-300">{region}</p>
+          <h1 className="mt-1 text-[length:clamp(1.75rem,2.4vw,2.5rem)] font-extrabold leading-tight tracking-[-0.03em] text-gh-ink dark:text-slate-100">
+            {region} {daysLabel} 코스
+          </h1>
+          <p className="mt-2 max-w-[42rem] text-[15px] leading-[1.65] text-gh-ink-2 dark:text-slate-300">{intro}</p>
+          {loaded.stale && (
+            // 2026-12-14 — 지난 저장본을 그대로 보여주는 중이라는 사실을 숨기지 않는다(새 가격·영업시간이 아닐 수 있음).
+            <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-[12px] text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              {COURSE_STALE_NOTICE}
+            </p>
           )}
-          {related.sameCountry.length > 0 && (
-            <div className="mt-4">
-              <p className="mb-2 text-[13px] font-semibold text-slate-700 dark:text-slate-200">같은 나라·지역의 다른 코스</p>
-              <ul className="flex flex-wrap gap-2">
-                {related.sameCountry.map((p) => (
-                  <li key={`${p.region}-${p.days}`}>
-                    <CourseLink href={courseCanonicalPath(p.region, p.days)} className="inline-flex min-h-11 items-center rounded-full border border-slate-200 px-3 py-1 text-[12.5px] text-brand-700 hover:bg-slate-50 dark:border-slate-700 dark:text-brand-400">
-                      {p.region} {dayDisplayLabel(p.region, p.days)}
-                    </CourseLink>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {related.otherDestinations.length > 0 && (
-            <div className="mt-4">
-              <p className="mb-2 text-[13px] font-semibold text-slate-700 dark:text-slate-200">다른 여행지 코스</p>
-              <ul className="flex flex-wrap gap-2">
-                {related.otherDestinations.map((p) => (
-                  <li key={`${p.region}-${p.days}`}>
-                    <CourseLink href={courseCanonicalPath(p.region, p.days)} className="inline-flex min-h-11 items-center rounded-full border border-slate-200 px-3 py-1 text-[12.5px] text-brand-700 hover:bg-slate-50 dark:border-slate-700 dark:text-brand-400">
-                      {p.region} {dayDisplayLabel(p.region, p.days)}
-                    </CourseLink>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </nav>
-      )}
-
-      {relatedPosts.length > 0 && (
-        <div className="mt-8 border-t border-slate-100 pt-4 dark:border-slate-800">
-          <p className="mb-2 text-[13px] font-semibold text-slate-700 dark:text-slate-200">{region} 여행 후기</p>
-          <ul className="space-y-1.5">
-            {relatedPosts.map((post) => (
-              <li key={post.id}>
-                {/* Drive가 로드된 문서(이 페이지)에서 토큰 민감 목적지(/trip)로 가는 링크는 전체 문서 이동 — documentNavigation.ts */}
-                <a href={`/trip/${post.id}`} className="inline-flex min-h-11 items-center text-[13px] text-brand-700 hover:underline dark:text-brand-400">
-                  {post.title}
-                </a>
-              </li>
-            ))}
-          </ul>
         </div>
-      )}
+
+        <aside className="mt-5 min-w-0 lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1 lg:mt-0">
+          <div className="space-y-3 lg:sticky lg:top-20">
+            <GhCard className="p-5">
+              <p className="text-[12px] font-semibold uppercase tracking-wide text-gh-plum dark:text-brand-300">{region}</p>
+              <h2 className="mt-0.5 text-[22px] font-extrabold leading-tight tracking-[-0.02em] text-gh-ink dark:text-slate-100">{region} {daysLabel}</h2>
+              <p className="mt-1.5 text-[13px] font-semibold text-gh-ink-2 dark:text-slate-300">
+                {brief.spots.length}곳 · 총 이동 {brief.totalDistanceKm.toFixed(1)}km
+              </p>
+              {repSpot && (
+                <p className="mt-1 flex items-center gap-1 text-[13px] text-gh-muted dark:text-slate-400">
+                  <MapPin size={13} aria-hidden="true" className="shrink-0 text-gh-coral" />
+                  <span className="truncate">{repSpot} 포함</span>
+                </p>
+              )}
+              <CourseCtaLink region={region} days={brief.days} placement="top" className={`${ghButtonPrimary} mt-4 w-full`}>
+                이 코스로 내 일정 만들기
+              </CourseCtaLink>
+              <CourseSummaryActions />
+            </GhCard>
+
+            {/* 12/18 합의 — 숙소 제휴는 #681 클릭 근거(위 CTA 11 : 아래 1)에 따라 기본 펼침(open). */}
+            {lodgingLinks.some((p) => p.isAffiliate) && (
+              <details open className="group rounded-2xl border border-gh-line bg-white px-4 py-1 shadow-[var(--gh-shadow-card)] dark:border-slate-800 dark:bg-slate-900">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-[13px] font-semibold text-gh-ink-2 dark:text-slate-200 [&::-webkit-details-marker]:hidden">
+                  숙소 제휴 링크 보기
+                  <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-gh-muted transition-transform group-open:rotate-180" />
+                </summary>
+                <LodgingAffiliateLinks region={region} providers={lodgingLinks} title={`${region} 숙소 보기`} className="mt-1 border-t border-gh-line pb-3 pt-3 dark:border-slate-800" />
+              </details>
+            )}
+          </div>
+        </aside>
+
+        <div className="mt-6 min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-2 lg:mt-0">
+          {map828 && mapSrcSet && (
+            // 첫 화면 LCP 지도 — /_next/image 를 거치지 않고 원본 라우트가 직접 내리는 WebP(640w·828w)를 쓴다.
+            // 작업지시서 2026-12-03: 최적화본은 방문이 적어 캐시 MISS(1.3초)가 잦았다. 원본 라우트 응답은 s-maxage 30일 CDN HIT.
+            // 파라미터 없는 원본 PNG 응답은 그대로(블로그·OG·course-brief). 1200×630 비율 유지로 CLS 없음.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={map828}
+              srcSet={mapSrcSet}
+              alt={`${region} ${daysLabel} 코스 동선 지도`}
+              width={1200}
+              height={630}
+              sizes={mapSizes}
+              fetchPriority="low"
+              data-lcp="map"
+              decoding="async"
+              className="h-auto w-full rounded-2xl border border-gh-line dark:border-slate-700"
+            />
+          )}
+
+          {/* 여행 준비물 제휴(쿠팡 파트너스) — env 가 비면 렌더 0. */}
+          <TravelGearLinks region={region} surface="course" />
+
+          {/* 일자별 카드 — 장소 · 종류 · 다음 이동을 텍스트로 렌더한다(이미지만 X, 블로그 일자 카드와 같은 데이터). */}
+          <div className="mt-6 space-y-5">
+            {dayGroups.map((group) => (
+              <section key={group.day} aria-labelledby={`day-${group.day}`} className="rounded-2xl border border-gh-line bg-white p-4 shadow-[var(--gh-shadow-card)] dark:border-slate-700 dark:bg-slate-900">
+                <h2 id={`day-${group.day}`} className="text-[16px] font-extrabold tracking-tight text-gh-ink dark:text-slate-100">
+                  {group.day}일차
+                  <span className="ml-2 text-[12.5px] font-normal text-gh-muted dark:text-slate-400">
+                    {group.spots.length}곳{group.distanceKm != null ? ` · 이동 ${group.distanceKm.toFixed(1)}km` : ""}
+                    {group.facilityDay ? " · 종일 시설 일정" : ""}
+                  </span>
+                </h2>
+                {group.facilityMeal && <p className="mt-1 text-[12.5px] text-gh-muted dark:text-slate-400">식사는 시설 안 식당 이용</p>}
+                <ol className="mt-3 space-y-3">
+                  {group.spots.map((spot, i) => {
+                    const next = group.spots[i + 1];
+                    const transit = buildTransitLine(spot, next);
+                    const transitUrl = transitDirectionsUrl(spot, next);
+                    return (
+                    <li key={`${spot.day}-${spot.order}`} className="flex gap-3">
+                      <span className="mt-0.5 w-5 shrink-0 text-right text-[13px] tabular-nums text-gh-muted">{spot.order}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <CourseSpotDetail name={spot.name} category={spot.category} lat={spot.lat} lng={spot.lng} placeId={spot.placeId} region={region} days={brief.days} />
+                          {hasTicketLink(spot, region) && ticketLinkUrl(spot, region) && <TicketLink inline url={ticketLinkUrl(spot, region) as string} region={region} spot={spot.name} />}
+                        </div>
+                        <p className="text-[12.5px] text-gh-muted dark:text-slate-400">
+                          {buildSpotMetaLine(spot, next)}
+                          {transit && transitUrl && (
+                            <>
+                              {" · "}
+                              <TransitLink url={transitUrl} region={region} days={brief.days} />
+                            </>
+                          )}
+                        </p>
+                      </div>
+                    </li>
+                    );
+                  })}
+                </ol>
+              </section>
+            ))}
+          </div>
+          {/* 광고 — 일자별 카드(본문)를 다 읽은 지점. 2026-12-14 수익화 초안: env 없으면 아무것도 안 나온다. */}
+          <AdSlot kind="inline" className="mt-6" />
+          {transitNotes.map((note) => (
+            <p key={note} className="mt-3 text-[12px] text-gh-muted dark:text-slate-400">
+              {note}
+            </p>
+          ))}
+          {/* 긴 페이지를 끝까지 읽은 사람을 위한 두 번째 진입점 — 데스크톱에서만. 모바일은 화면 하단 sticky CTA 가 상시 보인다. */}
+          <div className="mt-5 hidden lg:block">
+            <CourseCtaLink
+              region={region}
+              days={brief.days}
+              placement="bottom"
+              className={`${ghButtonPrimary} w-full`}
+            >
+              이 코스로 내 일정 만들기
+            </CourseCtaLink>
+          </div>
+          {/* 평점은 코스에 없다 — 이름·위치가 Google 콘텐츠라 출처만 밝힌다(작업지시서 2026-10-20). */}
+          <GoogleAttribution variant="place" className="mt-3" />
+
+          {/* 항공권 — 날짜 고르기 + 검색. 가격은 "최근 검색된 최저가"(예시)이고 없으면 가격 줄만 안내로 바뀐다. */}
+          <FlightPriceCard card={flightCard} region={region} days={brief.days} surface="course" />
+          {/* 해외 코스만 — 각 사 홈페이지로 가는 제휴 링크(특정 상품 추천 아님). */}
+          {resolveScope(region) !== "domestic" && <EsimAffiliateLinks region={region} links={esimAffiliateLinks(courseEsimSubId(region), region)} />}
+
+          {/* 광고 — 본문 끝(관련 코스로 넘어가기 전). */}
+          <AdSlot kind="bottom" className="mt-8 border-t border-gh-line pt-4 dark:border-slate-800" />
+
+          {(related.sameRegion.length > 0 || related.sameCountry.length > 0 || related.otherDestinations.length > 0) && (
+            <nav aria-label="관련 코스" className="mt-8 border-t border-gh-line pt-4 dark:border-slate-800">
+              {related.sameRegion.length > 0 && (
+                <div>
+                  <p className="mb-2 text-[13px] font-semibold text-gh-ink-2 dark:text-slate-200">{region} 다른 일정</p>
+                  <ul className="flex flex-wrap gap-2">
+                    {related.sameRegion.map((p) => (
+                      <li key={`${p.region}-${p.days}`}>
+                        <CourseLink href={courseCanonicalPath(p.region, p.days)} className="inline-flex min-h-11 items-center rounded-full border border-gh-line px-3 py-1 text-[12.5px] text-gh-plum hover:bg-gh-cream-deep dark:border-slate-700 dark:text-brand-300">
+                          {p.region} {dayDisplayLabel(p.region, p.days)}
+                        </CourseLink>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {related.sameCountry.length > 0 && (
+                <div className="mt-4">
+                  <p className="mb-2 text-[13px] font-semibold text-gh-ink-2 dark:text-slate-200">같은 나라·지역의 다른 코스</p>
+                  <ul className="flex flex-wrap gap-2">
+                    {related.sameCountry.map((p) => (
+                      <li key={`${p.region}-${p.days}`}>
+                        <CourseLink href={courseCanonicalPath(p.region, p.days)} className="inline-flex min-h-11 items-center rounded-full border border-gh-line px-3 py-1 text-[12.5px] text-gh-plum hover:bg-gh-cream-deep dark:border-slate-700 dark:text-brand-300">
+                          {p.region} {dayDisplayLabel(p.region, p.days)}
+                        </CourseLink>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {related.otherDestinations.length > 0 && (
+                <div className="mt-4">
+                  <p className="mb-2 text-[13px] font-semibold text-gh-ink-2 dark:text-slate-200">다른 여행지 코스</p>
+                  <ul className="flex flex-wrap gap-2">
+                    {related.otherDestinations.map((p) => (
+                      <li key={`${p.region}-${p.days}`}>
+                        <CourseLink href={courseCanonicalPath(p.region, p.days)} className="inline-flex min-h-11 items-center rounded-full border border-gh-line px-3 py-1 text-[12.5px] text-gh-plum hover:bg-gh-cream-deep dark:border-slate-700 dark:text-brand-300">
+                          {p.region} {dayDisplayLabel(p.region, p.days)}
+                        </CourseLink>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </nav>
+          )}
+
+          {relatedPosts.length > 0 && (
+            <div className="mt-8 border-t border-gh-line pt-4 dark:border-slate-800">
+              <p className="mb-2 text-[13px] font-semibold text-gh-ink-2 dark:text-slate-200">{region} 여행 후기</p>
+              <ul className="space-y-1.5">
+                {relatedPosts.map((post) => (
+                  <li key={post.id}>
+                    {/* Drive가 로드된 문서(이 페이지)에서 토큰 민감 목적지(/trip)로 가는 링크는 전체 문서 이동 — documentNavigation.ts */}
+                    <a href={`/trip/${post.id}`} className="inline-flex min-h-11 items-center text-[13px] text-gh-plum hover:underline dark:text-brand-300">
+                      {post.title}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 모바일 고정(sticky) CTA — BottomTabBar(fixed, h-14+safe-area) 바로 위에 붙는다. md 이상에서는 숨김.
+          12/18 합의 — 페이지 맨 아래 CTA(placement="bottom")와 섞이지 않게 placement="sticky" 로 따로 기록한다. */}
+      <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] z-20 -mx-4 mt-6 border-t border-gh-line bg-gh-cream/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 md:hidden dark:border-slate-800 dark:bg-slate-900/95">
+        <CourseCtaLink region={region} days={brief.days} placement="sticky" className={`${ghButtonPrimary} w-full`}>
+          이 코스로 내 일정 만들기
+        </CourseCtaLink>
+      </div>
     </div>
   );
 }

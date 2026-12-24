@@ -56,6 +56,8 @@ vi.mock("@/lib/server/courseBuildStatus", async (importOriginal) => {
 
 const recordVisitMock = vi.fn();
 vi.mock("@/lib/server/courseVisits", () => ({ recordCourseVisit: (...a: unknown[]) => recordVisitMock(...a) }));
+const trackEventMock = vi.fn();
+vi.mock("@/lib/trackFeatureEvent", () => ({ trackFeatureEvent: (...a: unknown[]) => trackEventMock(...a) }));
 // 기본은 사람(브라우저 UA + Accept-Language) — 색인 대상이 아닌 코스도 사람이 열면 그 자리에서 만든다(2026-10-28).
 const HUMAN_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
 const uaRef = { value: HUMAN_UA as string | null };
@@ -124,7 +126,8 @@ describe("코스 페이지 대기 화면(loading.tsx) 제거 — 2026-12-21 cour
     const { default: CoursePage } = await import("./page");
     const html = renderToStaticMarkup(await CoursePage({ params: Promise.resolve({ region: "경주", days: "2박3일" }) }));
     expect(html).not.toContain("코스를 만드는 중이에요");
-    expect(html).not.toContain('role="status"');
+    // 공유 버튼의 알림 영역(role=status)은 본문에 있다 — 대기 껍데기(스피너)가 없는지로 본다.
+    expect(html).not.toContain("animate-spin");
     expect(html.match(/<h1[ >]/g)).toHaveLength(1);
     expect(html).toContain("경주 2박3일 코스");
   });
@@ -343,16 +346,19 @@ describe("generateMetadata와 CoursePage가 같은 입력에 대해 항상 일�
   });
 });
 
-describe("코스 상세 지도 이미지 우선순위 (2026-11-30 course-lcp-priority)", () => {
-  it("동선 지도 <img> 가 fetchPriority high 로 렌더되고 lazy 가 아니다", async () => {
+describe("코스 상세 지도 이미지 우선순위 (2026-11-30 course-lcp-priority → 2026-12-18 표지 LCP 합의로 조정)", () => {
+  it("동선 지도 <img> 는 lazy 가 아니고 fetchPriority low — 지도 preload 는 유지하되 표지(high)에 대역폭을 내어 준다", async () => {
     getCourseBriefMock.mockResolvedValue(thickBrief({ imageUrl: "/api/content/course-map?region=%EA%B2%BD%EC%A3%BC&days=3" }));
     const { default: CoursePage } = await import("./page");
     const element = await CoursePage({ params: Promise.resolve({ region: "경주", days: "2박3일" }) });
     const { renderToStaticMarkup } = await import("react-dom/server");
     const html = renderToStaticMarkup(element);
     const img = html.match(/<img[^>]*course-map[^>]*>/)?.[0] ?? "";
-    expect(img).toContain('fetchPriority="high"');
+    expect(img).toContain('fetchPriority="low"');
     expect(img).not.toContain('loading="lazy"');
+    // 표지 사진이 LCP 후보 — fetchPriority high 로 먼저 받는다.
+    const cover = html.match(/<img[^>]*data-lcp="cover"[^>]*>/)?.[0] ?? "";
+    expect(cover.toLowerCase()).toContain('fetchpriority="high"');
   });
 });
 
@@ -504,17 +510,89 @@ describe("코스 페이지 첫 지도 이미지", () => {
     const img = found.find((e) => String(e.props.alt).endsWith("코스 동선 지도"));
     expect(img).toBeTruthy();
     expect(img.props.alt).toBe("경주 2박3일 코스 동선 지도");
-    expect(img.props.sizes).toBe("(max-width: 672px) 100vw, 672px");
+    expect(img.props.sizes).toBe("(max-width: 1023px) 100vw, 640px");
     const base = "/api/content/course-map?region=%EA%B2%BD%EC%A3%BC&days=3&v=abc1234567";
     expect(img.props.src).toBe(`${base}&fmt=webp&w=828&q=30`);
     expect(img.props.srcSet).toBe(`${base}&fmt=webp&w=640 640w, ${base}&fmt=webp&w=828&q=30 828w`);
     expect(img.props.width).toBe(1200);
     expect(img.props.height).toBe(630);
-    expect(img.props.fetchPriority).toBe("high");
+    // 표지가 LCP 요소(로컬 실측)라 지도는 낮은 우선순위로 내린다 — preload 는 유지(12/18 합의).
+    expect(img.props.fetchPriority).toBe("low");
     const { renderToStaticMarkup } = await import("react-dom/server");
     const html = renderToStaticMarkup(img);
     expect(html).toContain("srcSet=");
     expect(html).not.toContain("/_next/image"); // 최적화 캐시 MISS 를 피해 원본 라우트 WebP 를 직접 받는다
+  });
+});
+
+// 2026-12-18 PR #701 합의 수정 + 피클 A(코스 상세 디자인) — 기본 펼침·저장 제거·sticky 계측·커버 LCP 표식.
+describe("코스 상세 디자인 A — 12/18 합의 수정", () => {
+  beforeEach(() => {
+    getCourseBriefMock.mockReset();
+    getCourseBriefMock.mockResolvedValue(
+      thickBrief({ imageUrl: "https://www.tradule.co.kr/api/content/course-map?region=%EA%B2%BD%EC%A3%BC&days=3&v=abc1234567" }),
+    );
+    uaRef.value = HUMAN_UA;
+    trackEventMock.mockReset();
+  });
+
+  const renderHtml = async () => {
+    const { default: CoursePage } = await import("./page");
+    const tree = await CoursePage({ params: Promise.resolve({ region: "경주", days: "2박3일" }) });
+    return { tree, html: renderToStaticMarkup(tree) };
+  };
+
+  it("숙소 제휴 링크는 기본 펼침(<details open>)이고, 저장 버튼·localStorage 코드가 없다", async () => {
+    const { html } = await renderHtml();
+    expect(html).toContain("<details open");
+    expect(html).toContain("숙소 제휴 링크 보기");
+    expect(html).toMatch(/숙소 보기/);
+    // 12/18 합의 — 저장 버튼 제거, 공유만 남긴다.
+    expect(html).toContain("공유");
+    expect(html).not.toContain("tradule_saved_courses");
+    expect(html).not.toMatch(/>저장(됨)?</);
+    expect(html).not.toContain("이 코스를 저장하려면 로그인");
+  });
+
+  it("모바일 고정 CTA 는 placement='sticky' 로 기록하고 페이지 맨 아래 CTA 는 'bottom' 이다", async () => {
+    const { tree } = await renderHtml();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const findEl = (n: any, pred: (p: any) => boolean): any => {
+      if (!n || typeof n !== "object") return null;
+      if (Array.isArray(n)) {
+        for (const c of n) {
+          const hit = findEl(c, pred);
+          if (hit) return hit;
+        }
+        return null;
+      }
+      if (pred(n.props ?? {})) return n;
+      return n.props?.children ? findEl(n.props.children, pred) : null;
+    };
+    const stickyBar = findEl(tree, (p) => typeof p.className === "string" && p.className.includes("sticky bottom-[calc(3.5rem"));
+    expect(stickyBar).toBeTruthy();
+    expect(stickyBar.props.className).toContain("md:hidden");
+    const stickyCta = findEl(stickyBar, (p) => p.placement === "sticky");
+    expect(stickyCta).toBeTruthy();
+    const stickyAnchor = stickyCta.type(stickyCta.props);
+    stickyAnchor.props.onClick();
+    expect(trackEventMock).toHaveBeenLastCalledWith("course_page_cta_click", "course", expect.objectContaining({ placement: "sticky", region: "경주", days: 3 }));
+
+    trackEventMock.mockReset();
+    const bottomWrap = findEl(tree, (p) => typeof p.className === "string" && p.className.includes("hidden lg:block"));
+    expect(bottomWrap).toBeTruthy();
+    const bottomCta = findEl(bottomWrap, (p) => p.placement === "bottom");
+    expect(bottomCta).toBeTruthy();
+    bottomCta.type(bottomCta.props).props.onClick();
+    expect(trackEventMock).toHaveBeenLastCalledWith("course_page_cta_click", "course", expect.objectContaining({ placement: "bottom" }));
+  });
+
+  it("표지 사진(데스크톱 16:7·모바일 16:9)은 data-lcp=cover, 지도는 data-lcp=map 이다", async () => {
+    const { html } = await renderHtml();
+    expect(html).toContain('data-lcp="cover"');
+    expect(html).toContain('data-lcp="map"');
+    expect(html).toContain("aspect-[16/9]");
+    expect(html).toContain("lg:aspect-[16/7]");
   });
 });
 

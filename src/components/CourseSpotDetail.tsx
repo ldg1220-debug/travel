@@ -71,36 +71,36 @@ export function CourseSpotDetail(props: CourseSpotDetailProps) {
           trackFeatureEvent("course_spot_detail", "course", { region, days });
         }}
         aria-haspopup="dialog"
-        className="min-h-11 text-left text-[14px] font-medium text-slate-800 underline decoration-slate-300 decoration-dotted underline-offset-4 hover:text-brand-700 dark:text-slate-100"
+        className="min-h-11 text-left text-[14px] font-medium text-gh-ink underline decoration-gh-line decoration-dotted underline-offset-4 hover:text-gh-plum dark:text-slate-100"
       >
         {name}
       </button>
       {open && (
         <div className="fixed inset-0 z-[80] flex items-end justify-center" role="dialog" aria-modal="true" aria-label={`${name} 상세`}>
-          <div className="absolute inset-0 bg-slate-900/40" onClick={() => setOpen(false)} />
-          <div className="relative flex max-h-[85vh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl dark:bg-slate-900">
+          <div className="absolute inset-0 bg-gh-ink/40" onClick={() => setOpen(false)} />
+          <div className="relative flex max-h-[85vh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl border border-gh-line bg-gh-cream shadow-[var(--gh-shadow-popover)] dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-start gap-2 px-5 pt-4">
               <div className="min-w-0 flex-1">
-                <p className="break-words text-[17px] font-semibold leading-tight text-slate-900 dark:text-slate-100">{name}</p>
-                <p className="mt-0.5 break-words text-[12px] text-slate-500 dark:text-slate-400">{details?.address ?? category}</p>
+                <p className="break-words text-[17px] font-semibold leading-tight text-gh-ink dark:text-slate-100">{name}</p>
+                <p className="mt-0.5 break-words text-[12px] text-gh-muted dark:text-slate-400">{details?.address ?? category}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="닫기"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gh-cream-deep text-gh-ink-2 dark:bg-slate-800"
               >
                 <X size={16} />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto px-5 pb-6 pt-3">
-              {loading && <p className="text-[12.5px] text-slate-500">장소 정보를 불러오는 중…</p>}
+              {loading && <p className="text-[12.5px] text-gh-muted">장소 정보를 불러오는 중…</p>}
               {!loading && details && (details.rating != null || details.openNow != null) && (
                 <div className="flex flex-wrap items-center gap-2 text-[12px]">
                   {details.rating != null && (
-                    <span className="font-semibold text-slate-700 dark:text-slate-200">
+                    <span className="font-semibold text-gh-ink-2 dark:text-slate-200">
                       ★ {details.rating.toFixed(1)}
-                      {details.reviewCount != null && <span className="font-normal text-slate-500"> · 리뷰 {details.reviewCount.toLocaleString()}</span>}
+                      {details.reviewCount != null && <span className="font-normal text-gh-muted"> · 리뷰 {details.reviewCount.toLocaleString()}</span>}
                     </span>
                   )}
                   {details.openNow != null && (
@@ -129,8 +129,8 @@ export function CourseSpotDetail(props: CourseSpotDetailProps) {
               {reviews.length > 0 && (
                 <div className="mt-4 space-y-2.5">
                   {reviews.map((r, i) => (
-                    <div key={i} className="rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-slate-800">
-                      <div className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-700 dark:text-slate-200">
+                    <div key={i} className="rounded-xl bg-gh-cream-deep px-3 py-2.5 dark:bg-slate-800">
+                      <div className="flex items-center gap-1.5 text-[12px] font-semibold text-gh-ink-2 dark:text-slate-200">
                         {r.authorPhotoUri && (
                           // eslint-disable-next-line @next/next/no-img-element -- Google 리뷰 작성자 사진(정책상 표시 필수)
                           <img src={r.authorPhotoUri} alt="" referrerPolicy="no-referrer" loading="lazy" className="h-5 w-5 rounded-full object-cover" />
@@ -140,12 +140,12 @@ export function CourseSpotDetail(props: CourseSpotDetailProps) {
                         ) : (
                           <span className="truncate">{r.author}</span>
                         )}
-                        {r.rating != null && <span className="font-normal text-slate-500">· ★ {r.rating}</span>}
-                        {r.when && <span className="font-normal text-slate-500">· {r.when}</span>}
+                        {r.rating != null && <span className="font-normal text-gh-muted">· ★ {r.rating}</span>}
+                        {r.when && <span className="font-normal text-gh-muted">· {r.when}</span>}
                       </div>
-                      {r.text && <p className="mt-1 line-clamp-4 text-[12px] leading-relaxed text-slate-600 dark:text-slate-300">{r.text}</p>}
+                      {r.text && <p className="mt-1 line-clamp-4 text-[12px] leading-relaxed text-gh-ink-2 dark:text-slate-300">{r.text}</p>}
                       {r.googleMapsUri && (
-                        <a href={r.googleMapsUri} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-[11px] font-semibold text-slate-500 hover:underline">
+                        <a href={r.googleMapsUri} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-[11px] font-semibold text-gh-muted hover:underline">
                           Google Maps에서 원문 보기
                         </a>
                       )}

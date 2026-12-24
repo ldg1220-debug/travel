@@ -18,11 +18,13 @@ import { trackFeatureEvent } from "@/lib/trackFeatureEvent";
  * 이동을 막지 않는다).
  */
 /** course_page_cta_click props — source:"course" 로 saveFunnelBySource 에서 코스 출처로 잡힌다. */
-export function courseCtaProps(region: string, days: number, placement: "top" | "bottom", fromBlog: boolean): Record<string, unknown> {
+export type CourseCtaPlacement = "top" | "bottom" | "sticky";
+
+export function courseCtaProps(region: string, days: number, placement: CourseCtaPlacement, fromBlog: boolean): Record<string, unknown> {
   return fromBlog ? { region, days, placement, fromBlog, source: "course" } : { region, days, placement, source: "course" };
 }
 
-export function CourseCtaLink({ region, days, className, children, placement = "top" }: { region: string; days: number; className?: string; children: React.ReactNode; placement?: "top" | "bottom" }) {
+export function CourseCtaLink({ region, days, className, children, placement = "top" }: { region: string; days: number; className?: string; children: React.ReactNode; placement?: CourseCtaPlacement }) {
   return (
     <a
       href={`/api/content/course-open?region=${encodeURIComponent(region)}&days=${days}`}

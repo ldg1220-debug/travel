@@ -13,8 +13,8 @@ export function TicketLink({ url, region, spot, surface = "course", inline = fal
       className={
         inline
           ? // 이름 줄 오른쪽 — 줄 높이는 그대로, 터치 영역은 padding + 음수 margin 으로 확보
-            "-my-3 shrink-0 py-3 pl-2 text-[12px] font-medium leading-[20px] text-[#c2410c] hover:underline"
-          : "mt-1 inline-flex min-h-11 items-center text-[12px] font-medium text-[#c2410c] hover:underline"
+            "-my-3 shrink-0 py-3 pl-2 text-[12px] font-medium leading-[20px] text-gh-plum hover:underline dark:text-brand-300"
+          : "mt-1 inline-flex min-h-11 items-center text-[12px] font-medium text-gh-plum hover:underline dark:text-brand-300"
       }
     >
       입장권 확인

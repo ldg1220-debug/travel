@@ -96,7 +96,7 @@ export interface AffiliateClickStats {
   bySurface: AffiliateSurfaceTotal[];
   /** 지역(props.region, 없으면 "unknown") 별 오늘·7일 제휴 클릭 합 — 7일 많은 순 상위 12개. 실패 시 null. */
   byRegion: AffiliateRegionTotal[] | null;
-  /** 코스 페이지 "내 일정 만들기" CTA(course_page_cta_click) placement(top/bottom) 별 오늘·7일 클릭 수 — 저장 흐름 진입 지표. */
+  /** 코스 페이지 "내 일정 만들기" CTA(course_page_cta_click) placement(top/bottom/sticky) 별 오늘·7일 클릭 수 — 저장 흐름 진입 지표. sticky 는 모바일 화면 하단에 붙어 있는 고정 CTA. */
   courseCta: { placement: string; today: number; last7d: number }[];
   /** course_page_cta_click 중 블로그 유입(props.fromBlog) 오늘·7일 클릭 수. */
   courseCtaFromBlog: { today: number; last7d: number };
