@@ -3,7 +3,7 @@ import { PLACES_CONTENT_TTL_MS, PLACES_LATLNG_TTL_MS } from "@/lib/server/places
 import { currentMapsSource, isBackgroundSource, isMapsBudgetExhausted, isMapsThrottled, reserveMapsOp, runWithMapsRoute, runWithMapsSource } from "@/lib/server/mapsBudget";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
-import { acquireSyncBuildLock, bumpCourseCounter, bumpHumanEntry, checkSyncBuildSkip, isSyncBuiltToday, releaseSyncBuildLock, recordSyncBuildResult, type HumanEntry, recordAnchorReport, classifyLandmarkFailure, recordLandmarkGuardSkip, recordLandmarkRegion, recordRebuildEvent, recordUserAgent, recordHumanUserAgent, recordHumanUaCourse } from "@/lib/server/courseBuildStatus";
+import { acquireSyncBuildLock, bumpCourseCounter, bumpHumanEntry, checkSyncBuildSkip, isSyncBuiltToday, releaseSyncBuildLock, recordSyncBuildResult, type HumanEntry, recordAnchorReport, classifyLandmarkFailure, recordLandmarkGuardSkip, recordLandmarkRegion, landmarkRecordForBuild, recordRebuildEvent, recordUserAgent, recordHumanUserAgent, recordHumanUaCourse } from "@/lib/server/courseBuildStatus";
 import { recordDeferredRebuild } from "@/lib/server/courseVisits";
 import { isIndexedCourse } from "@/lib/indexedCourses";
 import type { Place } from "@/lib/types";
@@ -5687,7 +5687,7 @@ export async function buildBrief(
     const anchorReport = landmarkTrace.finish(allSpots.map((x) => x.name));
     if (lmFetch) {
       const dict = REQUIRED_LANDMARK_NAMES[region] ?? [];
-      void recordLandmarkRegion(`${region}/${daysToLabel(days)}`, {
+      void recordLandmarkRegion(`${region}/${daysToLabel(days)}`, landmarkRecordForBuild({
         at: new Date().toISOString(),
         poolSize: lmFetch.pool.length,
         namedFound: lmFetch.namedFound,
@@ -5696,7 +5696,7 @@ export async function buildBrief(
         dictSize: dict.length,
         fetchFailed: lmFetch.fetchFailed,
         ...(lmFetch.failStatus ? { failStatus: lmFetch.failStatus } : {}),
-      });
+      }, { searchFailed, cacheable: isCacheableBrief(allSpots, style, days, region) })); // 2026-12-24 저장 안 되는 실패 빌드는 직전 기록을 덮지 않는다
     }
         // 작업지시서 2026-12-21 — 최소 개수에 모자라거나 채운 코스는 단계별 장소 수·빠진 이름과 사유·채운 이름을 남긴다(health lastAnchorReport.spotFlow).
     const spotFlow: SpotFlowReport | undefined =

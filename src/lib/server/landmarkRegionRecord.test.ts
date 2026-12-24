@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const queryMock = vi.fn();
 vi.mock("./db", () => ({ pool: { query: (...a: unknown[]) => queryMock(...a) } }));
 
-import { classifyLandmarkFailure, recordLandmarkRegion, zeroLandmarkWarning, type LandmarkRegionRecord } from "./courseBuildStatus";
+import { classifyLandmarkFailure, landmarkRecordForBuild, recordLandmarkRegion, zeroLandmarkWarning, type LandmarkRegionRecord } from "./courseBuildStatus";
 import { fetchLandmarkPoolTraced } from "./courseBrief";
 import type { Place } from "@/lib/types";
 
@@ -121,5 +121,30 @@ describe("fetchLandmarkPoolTraced — 조용한 실패 표시", () => {
     }, "domestic/경주");
     expect(r).toEqual({ pool: [place], namedFound: 1, namedFailed: [], fetchFailed: false });
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+// 작업지시서 2026-12-24 — 저장 안 된 빌드가 직전 기록을 덮어쓰지 않게
+describe("landmarkRecordForBuild", () => {
+  it("① 저장되는 빌드는 그대로 기록한다", () => {
+    const r = rec();
+    expect(landmarkRecordForBuild(r, { searchFailed: true, cacheable: true })).toEqual(r);
+    expect(landmarkRecordForBuild(r, { searchFailed: false, cacheable: true })).toEqual(r);
+  });
+
+  it("② 검색 실패 + 저장 안 되는 빌드(장소 0곳)는 paced 경로로 바꿔 lastPacedAt 만 남게 한다", async () => {
+    const out = landmarkRecordForBuild(rec({ placedDict: [] }), { searchFailed: true, cacheable: false });
+    expect(out).toMatchObject({ fetchFailed: true, failStatus: "paced" });
+    expect(zeroLandmarkWarning({ "홍콩/2박3일": out })).toBeNull();
+    queryMock.mockReset();
+    queryMock.mockResolvedValue({ rows: [] });
+    await recordLandmarkRegion("홍콩/2박3일", out);
+    expect(JSON.parse(queryMock.mock.calls[0][1][1])["홍콩/2박3일"]).toEqual({ lastPacedAt: out.at });
+  });
+
+  it("③ 검색 실패 없이 명소 0곳인 빌드는 그대로 기록한다(진짜 경고 유지)", () => {
+    const out = landmarkRecordForBuild(rec({ placedDict: [] }), { searchFailed: false, cacheable: false });
+    expect(out.fetchFailed).toBe(false);
+    expect(zeroLandmarkWarning({ "제주/2박3일": out })).toContain("제주/2박3일");
   });
 });
