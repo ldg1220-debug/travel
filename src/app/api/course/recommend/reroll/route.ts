@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { Place } from "@/lib/types";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
 import { curateCourseWithLlm } from "@/lib/server/courseLlm";
+import { reserveCourseLlmCall } from "@/lib/server/courseRecommendGuard";
 import { applyDisplayNamesToStops } from "@/lib/server/placeDisplayNames";
 import { rerollSlotV2 } from "@/lib/server/courseRecommendV2";
 import {
@@ -77,7 +78,7 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
   const candidates = await fetchSlotCandidates(scope, city, slot);
   if (candidates.length === 0) return NextResponse.json({ stop: null, source: "mock" });
 
-  const llmPicks = await curateCourseWithLlm(city, THEME_LABELS[theme], [
+  const llmSlots = [
     {
       slotKey: slot.key,
       slotLabel: slot.label,
@@ -85,7 +86,8 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
         .filter((c) => !excludeIds.has(c.id))
         .map((c) => ({ id: c.id, name: c.name, rating: c.rating, reviews: c.reviewCount, category: c.category })),
     },
-  ]);
+  ];
+  const llmPicks = (await reserveCourseLlmCall(request, "courseLlm")) ? await curateCourseWithLlm(city, THEME_LABELS[theme], llmSlots) : null;
   const llmPick = llmPicks?.[0];
 
   let chosen: Place | undefined;
