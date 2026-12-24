@@ -579,8 +579,13 @@ describe("코스 상세 디자인 A — 12/18 합의 수정", () => {
     expect(trackEventMock).toHaveBeenLastCalledWith("course_page_cta_click", "course", expect.objectContaining({ placement: "sticky", region: "경주", days: 3 }));
 
     trackEventMock.mockReset();
-    const bottomWrap = findEl(tree, (p) => typeof p.className === "string" && p.className.includes("hidden lg:block"));
+    // 2026-12-25 — 맨 아래 CTA 는 md 이상(768px~)에서 보인다. lg:block 이면 768~1023px 에서 sticky(md:hidden)와 같이 사라져 버튼이 빈다.
+    const bottomWrap = findEl(tree, (p) => typeof p.className === "string" && p.className.includes("hidden md:block"));
     expect(bottomWrap).toBeTruthy();
+    expect(bottomWrap.props.className).not.toContain("hidden lg:block");
+    // 768~1023px: sticky 는 숨고(md:hidden) 맨 아래 CTA 는 보인다(hidden md:block) — 두 클래스가 같은 md 경계를 쓴다.
+    expect(stickyBar.props.className).toContain("md:hidden");
+    expect(bottomWrap.props.className).toContain("hidden md:block");
     const bottomCta = findEl(bottomWrap, (p) => p.placement === "bottom");
     expect(bottomCta).toBeTruthy();
     bottomCta.type(bottomCta.props).props.onClick();

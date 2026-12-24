@@ -628,8 +628,9 @@ async function CoursePageBody({ params, searchParams }: CoursePageProps) {
               {note}
             </p>
           ))}
-          {/* 긴 페이지를 끝까지 읽은 사람을 위한 두 번째 진입점 — 데스크톱에서만. 모바일은 화면 하단 sticky CTA 가 상시 보인다. */}
-          <div className="mt-5 hidden lg:block">
+          {/* 긴 페이지를 끝까지 읽은 사람을 위한 두 번째 진입점 — 태블릿·데스크톱(md 이상). 그보다 좁은 모바일은 화면 하단 sticky CTA(md 미만)가 상시 보인다.
+             2026-12-25 — 이전 hidden lg:block 은 768~1023px 구간에서 sticky(md:hidden)와 함께 사라져 버튼이 비었다. */}
+          <div className="mt-5 hidden md:block">
             <CourseCtaLink
               region={region}
               days={brief.days}

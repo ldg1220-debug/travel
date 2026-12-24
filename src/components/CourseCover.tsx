@@ -5,20 +5,21 @@ import type { CourseCoverPhoto } from "@/lib/courseCoverPhotos";
 export const COURSE_COVER_SIZES = "(max-width: 1023px) 100vw, 720px";
 export const COURSE_COVER_CLASS = "aspect-[16/9] w-full rounded-3xl object-cover object-center lg:aspect-[16/7]";
 
-/** 띠 전용 사진(1600×480, 10:3) — photos 의 같은 파일명. 작업지시서 2026-12-01 course-cover-strip. */
+/** 표지 사진(1600×900, 16:9) — photos/ 의 파일을 그대로 쓴다.
+ *  이전에 쓰던 띠 사진(strips/, 1600×480)은 16:9·16:7 칸에서 확대·잘림이 생기고, 삿포로는 strips 파일이 없어 운영에서 404 가 났다(2026-12-25 Claude Code 리뷰).
+ *  photos/ 에는 13개 색인 도시가 모두 있다. */
 export const COURSE_COVER_WIDTH = 1600;
-export const COURSE_COVER_HEIGHT = 480;
+export const COURSE_COVER_HEIGHT = 900;
 export const COURSE_COVER_QUALITY = 60;
-export const courseCoverStripSrc = (photoSrc: string) => photoSrc.replace("/course-covers/photos/", "/course-covers/strips/");
 
 export default function CourseCover({ photo, region }: { photo: CourseCoverPhoto; region: string }) {
-  // 첫 화면 안이라 lazy 로 두지 않고 fetchPriority="high" — 2026-12-18 PR #701 합의(표지 사진 LCP).
+  // 첫 화면 안이라 lazy 로 두지 않고 fetchPriority=\"high\" — 2026-12-18 PR #701 합의(표지 사진 LCP).
   // 표지가 16:9·16:7 로 커지면서 390·768·1280px 모두에서 LCP 요소가 된다(로컬 실측).
   // next/image priority(preload)는 쓰지 않는다 — 지도 preload 와 겹치지 않게 우선순위는 fetchPriority 로만 다룬다.
   return (
     <figure className="relative m-0 mt-3 overflow-hidden rounded-3xl">
       <Image
-        src={courseCoverStripSrc(photo.src)}
+        src={photo.src}
         alt={`${region} ${photo.spot} 사진`}
         width={COURSE_COVER_WIDTH}
         height={COURSE_COVER_HEIGHT}
@@ -29,9 +30,10 @@ export default function CourseCover({ photo, region }: { photo: CourseCoverPhoto
         data-lcp="cover"
         className={COURSE_COVER_CLASS}
       />
-      {/* 사진 출처는 사진 아래 별도 줄 대신 우하단 오버레이 칩 — 원본 링크는 칩 전체. */}
-      <figcaption className="absolute bottom-2 right-2 max-w-[85%] truncate rounded bg-black/45 px-1.5 py-0.5 text-[10px] leading-tight text-white/85 backdrop-blur-sm">
-        <a href={photo.sourceUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">
+      {/* 사진 출처는 사진 아래 별도 줄 대신 우하단 오버레이 칩 — 원본 링크는 칩 전체.
+          작가 이름이 긴 도시(하노이 "Rolf Müller (User:Rolfmueller)")도 390px 에서 잘리지 않게 truncate 대신 줄바꿈(최대 2줄, 넘치면 …). */}
+      <figcaption className="absolute bottom-2 right-2 max-w-[85%] rounded bg-black/45 px-1.5 py-0.5 text-right text-[10px] leading-tight text-white/85 backdrop-blur-sm">
+        <a href={photo.sourceUrl} target="_blank" rel="noopener noreferrer" className="line-clamp-2 break-words hover:underline">
           사진: {photo.credit} · {photo.license} · 원본(Wikimedia Commons)
         </a>
       </figcaption>
