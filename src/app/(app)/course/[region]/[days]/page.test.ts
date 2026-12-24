@@ -54,6 +54,12 @@ vi.mock("@/lib/server/courseBuildStatus", async (importOriginal) => {
   return { ...actual, recordCoursePageVisit: (...a: unknown[]) => recordPageVisitMock(...a), bumpCourseCounter: (...a: unknown[]) => bumpCounterMock(...a), recordBlogLandingCourse: vi.fn(), recordHumanOutcome: (...a: unknown[]) => recordOutcomeMock(...a) };
 });
 
+const readSkeletonMock = vi.fn().mockResolvedValue(null);
+vi.mock("@/lib/server/courseSkeleton", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/server/courseSkeleton")>();
+  return { ...actual, readCourseSkeleton: (...x: unknown[]) => readSkeletonMock(...x) };
+});
+
 const recordVisitMock = vi.fn();
 vi.mock("@/lib/server/courseVisits", () => ({ recordCourseVisit: (...a: unknown[]) => recordVisitMock(...a) }));
 // 기본은 사람(브라우저 UA + Accept-Language) — 색인 대상이 아닌 코스도 사람이 열면 그 자리에서 만든다(2026-10-28).
@@ -589,6 +595,26 @@ describe("색인 코스 저장본 없음 + 빌드 실패", () => {
     expect(html).toContain("경주 2박3일 코스");
     expect(html).not.toContain("TouristTrip");
     expect(bumpCounterMock).toHaveBeenCalledWith("indexedUnavailable");
+  });
+
+  it("안내 화면에 대표 명소를 보여 준다 — 순서표가 없으면 목록, 모든 날에 명소가 있으면 일차별(#702)", async () => {
+    getCourseBriefMock.mockRejectedValue(new Error("transient"));
+    const { default: CoursePage } = await import("./page");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const render = async (p: Promise<{ region: string; days: string }>) => renderToStaticMarkup((await CoursePage({ params: p })) as React.ReactElement);
+    const three = Promise.resolve({ region: "경주", days: "2박3일" });
+    const list = await render(three);
+    expect(list).toContain("경주 대표 명소");
+    expect(list).toContain("불국사 · 석굴암");
+    readSkeletonMock.mockResolvedValueOnce({ region: "경주", days: 3, stops: [
+      { day: 1, order: 1, slot: "place", landmark: "불국사" },
+      { day: 2, order: 2, slot: "place", landmark: "첨성대" },
+      { day: 2, order: 3, slot: "place", landmark: "대릉원" },
+      { day: 3, order: 4, slot: "place", landmark: "월정교" },
+    ] });
+    const byDay = await render(three);
+    expect(byDay).toContain("일차별 대표 명소");
+    expect(byDay).toContain("첨성대 → 대릉원");
   });
 
   it("색인 코스가 동기 빌드 건너뜀(SyncBuildSkippedError)이어도 noindex 없는 안내", async () => {

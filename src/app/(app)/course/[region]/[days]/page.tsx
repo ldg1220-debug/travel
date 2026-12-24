@@ -12,7 +12,8 @@ import { courseCoverPhoto } from "@/lib/courseCoverPhotos";
 import CourseCover from "@/components/CourseCover";
 import { GoogleAttribution } from "@/components/GoogleAttribution";
 import { applyDisplayNames, applyDisplayNamesStale } from "@/lib/server/placeDisplayNames";
-import { DegradedBriefError, getCourseBrief, peekBrief, peekStaleBrief, resolveScope, SyncBuildSkippedError, UnsupportedRegionError, type CourseBrief, type CourseDays } from "@/lib/server/courseBrief";
+import { briefCacheKey, DegradedBriefError, getCourseBrief, peekBrief, peekStaleBrief, resolveScope, SyncBuildSkippedError, UnsupportedRegionError, type CourseBrief, type CourseDays } from "@/lib/server/courseBrief";
+import { landmarkOutline, readCourseSkeleton } from "@/lib/server/courseSkeleton";
 import { fetchRelatedTripPosts } from "@/lib/server/coursePageLinks";
 import { CoursePageUnavailableError, judgeCourseBrief, resolveCoursePageRoute } from "@/lib/server/coursePageGate";
 import { fetchConfirmedCoursePages, parentOfRegion, pickRelatedCourseLinks } from "@/lib/server/coursePageIndex";
@@ -388,6 +389,8 @@ async function CoursePageBody({ params, searchParams }: CoursePageProps) {
     const confirmed = await fetchConfirmedCoursePages().catch(() => []);
     const related = pickRelatedCourseLinks({ region: loaded.region, days: loaded.days }, confirmed, parentOfRegion);
     const others = [...related.sameRegion, ...related.sameCountry, ...related.otherDestinations].slice(0, 6);
+    // 우리 명소 사전의 이름만 쓴다 — Google 호출도, Google 에서 받은 이름도 없다(#702).
+    const outline = landmarkOutline(loaded.region, loaded.days, await readCourseSkeleton(briefCacheKey(resolveScope(loaded.region), loaded.region, loaded.days)));
     return (
       <div className="mx-auto max-w-2xl px-4 py-10 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-6">
         {/* 정상 페이지와 같은 BreadcrumbList(화면의 빵부스러기와 동일) */}
@@ -397,6 +400,23 @@ async function CoursePageBody({ params, searchParams }: CoursePageProps) {
         </nav>
         <h1 className="mt-3 text-2xl font-bold text-slate-900 dark:text-slate-100">{loaded.region} {label} 코스를 새로 고치는 중이에요</h1>
         <p className="mt-2 text-[13.5px] text-slate-600 dark:text-slate-300">코스를 새로 고치는 중이에요 — 잠시 후 다시 열어 주세요.</p>
+        {outline && (
+          <section aria-labelledby="refreshing-landmarks" className="mt-5 rounded-2xl border border-slate-100 px-4 py-3 dark:border-slate-800">
+            <h2 id="refreshing-landmarks" className="text-[15px] font-semibold text-slate-900 dark:text-slate-100">
+              {outline.kind === "days" ? "일차별 대표 명소" : `${loaded.region} 대표 명소`}
+            </h2>
+            {outline.kind === "days" ? (
+              <ol className="mt-2 space-y-1.5 text-[14px] text-slate-700 dark:text-slate-200">
+                {outline.groups.map((g) => (
+                  <li key={g.day}><span className="font-semibold">{g.day}일차</span> {g.names.join(" → ")}</li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-2 text-[14px] text-slate-700 dark:text-slate-200">{outline.names.join(" · ")}</p>
+            )}
+            {outline.kind === "days" && <p className="mt-2 text-[12.5px] text-slate-500">식당·카페와 나머지 장소는 코스를 새로 고친 뒤에 보여 드려요.</p>}
+          </section>
+        )}
         <Link href={courseRegionHubPath(loaded.region)} className="mt-5 flex h-11 w-full items-center justify-center rounded-2xl bg-brand-700 text-[14px] font-semibold text-white transition-colors hover:bg-brand-800">
           {loaded.region} 코스 모아 보기
         </Link>
