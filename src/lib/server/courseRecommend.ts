@@ -1533,6 +1533,11 @@ export function matchesRequiredLandmark(region: string, name: string): boolean {
   return (REQUIRED_LANDMARK_NAMES[region] ?? []).some((n) => matchesLandmarkName(name, n));
 }
 
+/** no-name-match 진단용 — 상위 결과 이름 최대 5개를 " | " 로 잇는다. */
+export function formatNoMatchNames(hits: ReadonlyArray<{ name: string }>): string {
+  return hits.slice(0, 5).map((h) => h.name).join(" | ");
+}
+
 export async function fetchLandmarkCandidates(
   scope: "overseas" | "domestic",
   city: string,
@@ -1572,7 +1577,7 @@ export async function fetchLandmarkCandidates(
         });
         const hit = hits.find((p) => matchesLandmarkName(p.name, name));
         if (!hit) {
-          const reason = failStatus != null ? `search-failed(status=${failStatus})` : hits.length === 0 ? "no-results" : `no-name-match(first=${hits[0].name})`;
+          const reason = failStatus != null ? `search-failed(status=${failStatus})` : hits.length === 0 ? "no-results" : `no-name-match(first=${formatNoMatchNames(hits)})`;
           namedLog.set(name, { hit: "none", reason });
           return null;
         }
