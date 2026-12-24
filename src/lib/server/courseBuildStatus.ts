@@ -397,6 +397,15 @@ export async function recordLandmarkRegion(course: string, rec: LandmarkRegionRe
   }
 }
 
+/**
+ * 작업지시서 2026-12-24 — 검색이 실패했고 이번 빌드가 저장되지 않으면(장소 0곳 등) 그 빌드의 placedDict 는 실제 코스가 아니므로 직전 기록을 덮어쓰지 않게
+ * 페이싱 경로(`lastPacedAt` 만 덧붙임)로 바꾼다. 저장되는 빌드, 또는 검색 실패 없이 명소가 0곳인 빌드(진짜 경고)는 그대로 기록한다.
+ */
+export function landmarkRecordForBuild(rec: LandmarkRegionRecord, build: { searchFailed: boolean; cacheable: boolean }): LandmarkRegionRecord {
+  if (build.searchFailed && !build.cacheable) return { ...rec, fetchFailed: true, failStatus: "paced" };
+  return rec;
+}
+
 /** `대표 명소 0곳 코스: 경주/2박3일, 제주/2박3일` — 저장된 빌드 기록의 placedDict 가 0개이고 사전이 있는 코스만(페이싱 실패 기록·lastPacedAt 만 있는 기록 제외). 없으면 null. */
 export function zeroLandmarkWarning(byRegion: Record<string, LandmarkRegionRecord> | null | undefined): string | null {
   const zero = Object.entries(byRegion ?? {})
