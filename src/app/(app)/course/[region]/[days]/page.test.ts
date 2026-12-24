@@ -599,6 +599,27 @@ describe("코스 상세 디자인 A — 12/18 합의 수정", () => {
     expect(html).toContain("aspect-[16/9]");
     expect(html).toContain("lg:aspect-[16/7]");
   });
+
+  it("지도 칸은 lg 2단에서도 위 간격(mt-6)을 유지한다 — 소개글 아래 간격 0 방지", async () => {
+    const { tree } = await renderHtml();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const walk = (n: any): any => {
+      if (!n || typeof n !== "object") return null;
+      if (Array.isArray(n)) {
+        for (const c of n) {
+          const hit = walk(c);
+          if (hit) return hit;
+        }
+        return null;
+      }
+      if (typeof n.props?.className === "string" && n.props.className.includes("lg:row-start-2")) return n;
+      return n.props?.children ? walk(n.props.children) : null;
+    };
+    const mapColumn = walk(tree);
+    expect(mapColumn).toBeTruthy();
+    expect(mapColumn.props.className).toContain("mt-6");
+    expect(mapColumn.props.className).not.toContain("lg:mt-0");
+  });
 });
 
 // 작업지시서 2026-11-27 course-map-avif — AVIF 우선 + 지도용 품질 60 허용(75 는 다른 이미지 기본값이라 유지).

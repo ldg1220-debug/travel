@@ -556,7 +556,8 @@ async function CoursePageBody({ params, searchParams }: CoursePageProps) {
           </div>
         </aside>
 
-        <div className="mt-6 min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-2 lg:mt-0">
+        {/* 2026-12-25 — lg 2단에서도 지도 위 mt-6 간격을 유지한다(소개글 바로 밑에 붙지 않게). */}
+        <div className="mt-6 min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-2">
           {map828 && mapSrcSet && (
             // 첫 화면 LCP 지도 — /_next/image 를 거치지 않고 원본 라우트가 직접 내리는 WebP(640w·828w)를 쓴다.
             // 작업지시서 2026-12-03: 최적화본은 방문이 적어 캐시 MISS(1.3초)가 잦았다. 원본 라우트 응답은 s-maxage 30일 CDN HIT.
