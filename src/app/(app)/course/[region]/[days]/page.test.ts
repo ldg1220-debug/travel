@@ -622,6 +622,136 @@ describe("코스 상세 디자인 A — 12/18 합의 수정", () => {
   });
 });
 
+// 2026-12-25 — 768px 미만 모바일 지도 우선 레이아웃 (Claude Code 리뷰 반영).
+// · 768px 미만: 사진 → 제목·소개 → 지도 → 숙소 → 여행 준비물 → 일자별. 요약 카드 숨김·공유는 제목 옆 아이콘·CTA 는 하단 고정 하나.
+// · 768~1023px: 사진 → 제목·소개 → 지도 → 요약 카드 → 숙소 → 일정.
+// · 1024px 이상: 기존 12열 2단 그대로(좌 7 = 머리말 row1·지도 row2·일정 row3 / 우 5 = 요약·숙소 row-span-3).
+describe("코스 상세 모바일 지도 우선 레이아웃 (2026-12-25)", () => {
+  beforeEach(() => {
+    getCourseBriefMock.mockReset();
+    getCourseBriefMock.mockResolvedValue(
+      thickBrief({ imageUrl: "https://www.tradule.co.kr/api/content/course-map?region=%EA%B2%BD%EC%A3%BC&days=3&v=abc1234567" }),
+    );
+    uaRef.value = HUMAN_UA;
+    trackEventMock.mockReset();
+  });
+
+  const renderPage = async () => {
+    const { default: CoursePage } = await import("./page");
+    const tree = await CoursePage({ params: Promise.resolve({ region: "경주", days: "2박3일" }) });
+    return { tree, html: renderToStaticMarkup(tree) };
+  };
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const findEl = (n: any, pred: (p: any, el: any) => boolean): any => {
+    if (!n || typeof n !== "object") return null;
+    if (Array.isArray(n)) {
+      for (const c of n) {
+        const hit = findEl(c, pred);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    if (pred(n.props ?? {}, n)) return n;
+    return n.props?.children ? findEl(n.props.children, pred) : null;
+  };
+
+  it("DOM 순서는 머리말 → 지도 → 요약·숙소 → 일정이고, 지도는 일정 칸과 떨어진 별도 칸이다", async () => {
+    const { tree, html } = await renderPage();
+    const grid = findEl(tree, (_p, el) => typeof el.props?.className === "string" && el.props.className.includes("lg:grid lg:grid-cols-12"));
+    expect(grid).toBeTruthy();
+    const cells = (Array.isArray(grid.props.children) ? grid.props.children : [grid.props.children]).filter(Boolean);
+    expect(cells).toHaveLength(4);
+    // 1) 머리말 — lg row 1
+    expect(cells[0].props.className).toContain("lg:row-start-1");
+    expect(cells[0].props.className).toContain("lg:col-start-1");
+    // 2) 지도 — lg row 2, 별도 칸. 일정(day section)을 품지 않는다.
+    expect(cells[1].props.className).toContain("lg:row-start-2");
+    expect(cells[1].props.className).toContain("lg:col-start-1");
+    expect(findEl(cells[1], (p) => p["data-lcp"] === "map")).toBeTruthy();
+    expect(findEl(cells[1], (_p, el) => el.type === "section")).toBeNull();
+    // 3) 요약·숙소 — lg col 8~12 · row-span-3 (머리말·지도·일정 세 줄을 덮는 sticky 기둥)
+    expect(cells[2].type).toBe("aside");
+    expect(cells[2].props.className).toContain("lg:col-start-8");
+    expect(cells[2].props.className).toContain("lg:row-start-1");
+    expect(cells[2].props.className).toContain("lg:row-span-3");
+    expect(cells[2].props.className).not.toContain("lg:row-span-2");
+    // 4) 일정 — lg row 3, 일자별 카드·하단 CTA 를 품고 지도는 없다.
+    expect(cells[3].props.className).toContain("lg:row-start-3");
+    expect(cells[3].props.className).toContain("lg:col-start-1");
+    expect(findEl(cells[3], (p) => p["data-lcp"] === "map")).toBeNull();
+    expect(html).toContain('id="day-1"');
+    // 모바일·태블릿 화면 순서도 HTML 순서와 같다: 사진 → 제목·소개 → 지도 → 숙소 → 일자별.
+    const iIntro = html.indexOf("총 이동 19.8km");
+    const iMap = html.indexOf('data-lcp="map"');
+    const iLodging = html.indexOf("숙소 제휴 링크 보기");
+    const iDays = html.indexOf('id="day-1"');
+    expect(iIntro).toBeGreaterThan(-1);
+    expect(iMap).toBeGreaterThan(iIntro);
+    expect(iLodging).toBeGreaterThan(iMap);
+    expect(iDays).toBeGreaterThan(iLodging);
+  });
+
+  it("768px 미만: 요약 카드는 hidden md:block 으로 숨기고, 공유는 제목 오른쪽 아이콘 버튼(44px · aria-label=공유), CTA 는 하단 고정(sticky) 하나만", async () => {
+    const { tree, html } = await renderPage();
+    const ghCard = findEl(tree, (_p, el) => typeof el.type === "function" && el.type.name === "GhCard");
+    expect(ghCard).toBeTruthy();
+    expect(ghCard.props.className).toContain("hidden");
+    expect(ghCard.props.className).toContain("md:block");
+    // 요약 카드의 위 CTA 는 모바일에서 카드째 숨는다(768px 이상에서만 보인다).
+    const topCta = findEl(ghCard, (p) => p.placement === "top");
+    expect(topCta).toBeTruthy();
+    // 하단 고정 CTA 는 md:hidden / 맨 아래 CTA 는 hidden md:block — 768px 미만에서 보이는 CTA 는 sticky 하나뿐이다.
+    const stickyBar = findEl(tree, (p) => typeof p.className === "string" && p.className.includes("sticky bottom-[calc(3.5rem"));
+    expect(stickyBar.props.className).toContain("md:hidden");
+    expect(findEl(stickyBar, (p) => p.placement === "sticky")).toBeTruthy();
+    const bottomWrap = findEl(tree, (p) => typeof p.className === "string" && p.className.includes("hidden md:block"));
+    expect(bottomWrap.props.className).toContain("hidden md:block");
+    // 제목(h1) 오른쪽에 아이콘 전용 공유 — h1 은 페이지에 하나만.
+    expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+    expect(html.match(/<div class="mt-1 flex items-center justify-between gap-2"><h1[^>]*>경주 2박3일 코스<\/h1><div class="relative shrink-0 md:hidden">/)).toBeTruthy();
+    const shareIconBtn = html.match(/<button[^>]*aria-label="공유"[^>]*>/)?.[0] ?? "";
+    expect(shareIconBtn).toContain("h-11");
+    expect(shareIconBtn).toContain("w-11");
+    expect(shareIconBtn).toContain("min-h-11");
+    expect(html.match(/aria-label="공유"/g)).toHaveLength(1);
+  });
+
+  it("숙소 칸: 휴대폰에서는 접는 제목줄을 숨기되(summary hidden md:flex) 제휴 고지·제목·클릭 추적(lodging_click)은 그대로", async () => {
+    const { tree, html } = await renderPage();
+    const details = findEl(tree, (_p, el) => el.type === "details");
+    expect(details).toBeTruthy();
+    expect(details.props.open).toBe(true);
+    const summary = findEl(details, (_p, el) => el.type === "summary");
+    expect(summary.props.className).toContain("hidden");
+    expect(summary.props.className).toContain("md:flex");
+    // 제휴 고지 문구와 "{지역} 숙소 보기" 제목은 그대로 나온다.
+    expect(html).toContain("일부 링크는 제휴 링크로");
+    expect(html).toContain("경주 숙소 보기");
+    const lodging = findEl(details, (p) => p.title === "경주 숙소 보기");
+    expect(lodging).toBeTruthy();
+    // 숙소 클릭 추적 — 실제 앵커의 onClick 을 불러 lodging_click 이 남는지 확인한다.
+    const lodgingTree = lodging.type(lodging.props);
+    const link = findEl(lodgingTree, (_p, el) => el.type === "a" && typeof el.props?.onClick === "function");
+    expect(link).toBeTruthy();
+    expect(link.props.rel).toContain("sponsored");
+    link.props.onClick();
+    expect(trackEventMock).toHaveBeenCalledWith("lodging_click", "course", expect.objectContaining({ region: "경주", day: null, hasDates: false }));
+  });
+
+  it("디스크톱(1024px 이상) 배치: 좌 7칸 머리말·지도·일정 · 우 5칸 sticky 요약 기둥 — 이전 2단 그대로", async () => {
+    const { tree } = await renderPage();
+    const mapCol = findEl(tree, (p) => typeof p.className === "string" && p.className.includes("lg:row-start-2"));
+    expect(mapCol.props.className).toContain("mt-6");
+    expect(mapCol.props.className).toContain("lg:col-span-7");
+    const aside = findEl(tree, (_p, el) => el.type === "aside");
+    expect(aside.props.className).toContain("lg:col-span-5");
+    expect(aside.props.className).toContain("lg:col-start-8");
+    expect(aside.props.className).toContain("lg:row-span-3");
+    expect(findEl(aside, (p) => typeof p.className === "string" && p.className.includes("lg:sticky lg:top-20"))).toBeTruthy();
+  });
+});
+
 // 작업지시서 2026-11-27 course-map-avif — AVIF 우선 + 지도용 품질 60 허용(75 는 다른 이미지 기본값이라 유지).
 describe("next.config images 설정", () => {
   it("formats 는 avif→webp 순, qualities 는 60·75 를 허용하고 로컬 패턴은 course-map 만", async () => {

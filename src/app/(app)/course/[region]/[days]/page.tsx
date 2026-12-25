@@ -502,8 +502,11 @@ async function CoursePageBody({ params, searchParams }: CoursePageProps) {
       {/* 작업지시서 2026-12-09 — 실제 방문자 LCP·INP·CLS 계측(사람만, 화면 변화 없음). */}
       {indexed && <CourseWebVitals />}
 
-      {/* P1-1 — 데스크톱 12열 그리드: 좌측 7(커버·H1·소개·지도·일자별) / 우측 5(lg:sticky 요약 카드).
-          모바일 DOM 순서는 머리말 → 요약 카드 → 지도·일자별 — 상세 진입 직후 요약 카드의 CTA 가 먼저 보인다. */}
+      {/* 2026-12-25 모바일 지도 우선 레이아웃 — DOM 순서(키보드·화면 읽기 순서)를 화면 순서와 같게 둔다:
+          머리말(사진·제목·소개) → 지도 → 요약·숙소 → 일정(여행 준비물·일자별).
+          · 768px 미만: 요약 카드(GhCard)는 숨기고(`hidden md:block`) 제목 오른쪽 공유 아이콘·지도·숙소(접는 줄 없이)·일정만.
+          · 768~1023px: 지도 → 요약 카드 → 숙소 → 일정(1단).
+          · lg(1024px 이상) 12열 그리드: 좌 7 = 머리말(row 1)·지도(row 2)·일정(row 3) / 우 5 = 요약·숙소(row 1~3 span, lg:sticky). */}
       <div className="lg:grid lg:grid-cols-12 lg:gap-x-8">
         <div className="min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-1">
           <nav aria-label="breadcrumb" className="text-[13px] text-gh-muted dark:text-slate-400">
@@ -511,9 +514,13 @@ async function CoursePageBody({ params, searchParams }: CoursePageProps) {
           </nav>
           {coverPhoto && <CourseCover photo={coverPhoto} region={region} />}
           <p className="mt-4 text-[12px] font-semibold uppercase tracking-wide text-gh-plum dark:text-brand-300">{region}</p>
-          <h1 className="mt-1 text-[length:clamp(1.75rem,2.4vw,2.5rem)] font-extrabold leading-tight tracking-[-0.03em] text-gh-ink dark:text-slate-100">
-            {region} {daysLabel} 코스
-          </h1>
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <h1 className="min-w-0 text-[length:clamp(1.75rem,2.4vw,2.5rem)] font-extrabold leading-tight tracking-[-0.03em] text-gh-ink dark:text-slate-100">
+              {region} {daysLabel} 코스
+            </h1>
+            {/* 768px 미만 — 요약 카드를 숨기면서 공유 버튼이 사라지지 않게 제목 오른쪽에 아이콘 버튼(44px)을 둔다. 768px 이상은 요약 카드의 공유 버튼을 그대로 쓴다. */}
+            <CourseSummaryActions iconOnly className="md:hidden" />
+          </div>
           <p className="mt-2 max-w-[42rem] text-[15px] leading-[1.65] text-gh-ink-2 dark:text-slate-300">{intro}</p>
           {loaded.stale && (
             // 2026-12-14 — 지난 저장본을 그대로 보여주는 중이라는 사실을 숨기지 않는다(새 가격·영업시간이 아닐 수 있음).
@@ -523,40 +530,7 @@ async function CoursePageBody({ params, searchParams }: CoursePageProps) {
           )}
         </div>
 
-        <aside className="mt-5 min-w-0 lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1 lg:mt-0">
-          <div className="space-y-3 lg:sticky lg:top-20">
-            <GhCard className="p-5">
-              <p className="text-[12px] font-semibold uppercase tracking-wide text-gh-plum dark:text-brand-300">{region}</p>
-              <h2 className="mt-0.5 text-[22px] font-extrabold leading-tight tracking-[-0.02em] text-gh-ink dark:text-slate-100">{region} {daysLabel}</h2>
-              <p className="mt-1.5 text-[13px] font-semibold text-gh-ink-2 dark:text-slate-300">
-                {brief.spots.length}곳 · 총 이동 {brief.totalDistanceKm.toFixed(1)}km
-              </p>
-              {repSpot && (
-                <p className="mt-1 flex items-center gap-1 text-[13px] text-gh-muted dark:text-slate-400">
-                  <MapPin size={13} aria-hidden="true" className="shrink-0 text-gh-coral" />
-                  <span className="truncate">{repSpot} 포함</span>
-                </p>
-              )}
-              <CourseCtaLink region={region} days={brief.days} placement="top" className={`${ghButtonPrimary} mt-4 w-full`}>
-                이 코스로 내 일정 만들기
-              </CourseCtaLink>
-              <CourseSummaryActions />
-            </GhCard>
-
-            {/* 12/18 합의 — 숙소 제휴는 #681 클릭 근거(위 CTA 11 : 아래 1)에 따라 기본 펼침(open). */}
-            {lodgingLinks.some((p) => p.isAffiliate) && (
-              <details open className="group rounded-2xl border border-gh-line bg-white px-4 py-1 shadow-[var(--gh-shadow-card)] dark:border-slate-800 dark:bg-slate-900">
-                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-[13px] font-semibold text-gh-ink-2 dark:text-slate-200 [&::-webkit-details-marker]:hidden">
-                  숙소 제휴 링크 보기
-                  <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-gh-muted transition-transform group-open:rotate-180" />
-                </summary>
-                <LodgingAffiliateLinks region={region} providers={lodgingLinks} title={`${region} 숙소 보기`} className="mt-1 border-t border-gh-line pb-3 pt-3 dark:border-slate-800" />
-              </details>
-            )}
-          </div>
-        </aside>
-
-        {/* 2026-12-25 — lg 2단에서도 지도 위 mt-6 간격을 유지한다(소개글 바로 밑에 붙지 않게). */}
+        {/* 지도 칸 — 일정 칸에서 떼어 별도 칸으로 둔다(HTML 순서 = 화면 순서). 2026-12-25 — lg 2단에서도 지도 위 mt-6 간격을 유지한다(소개글 바로 밑에 붙지 않게). */}
         <div className="mt-6 min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-2">
           {map828 && mapSrcSet && (
             // 첫 화면 LCP 지도 — /_next/image 를 거치지 않고 원본 라우트가 직접 내리는 WebP(640w·828w)를 쓴다.
@@ -576,7 +550,45 @@ async function CoursePageBody({ params, searchParams }: CoursePageProps) {
               className="h-auto w-full rounded-2xl border border-gh-line dark:border-slate-700"
             />
           )}
+        </div>
 
+        <aside className="mt-5 min-w-0 lg:col-span-5 lg:col-start-8 lg:row-span-3 lg:row-start-1 lg:mt-0">
+          <div className="space-y-3 lg:sticky lg:top-20">
+            {/* 요약 카드(제목·곳 수·거리·버튼) — 768px 미만에서는 숨긴다. 같은 정보가 소개글에 이미 있고, 공유는 제목 오른쪽 아이콘·CTA 는 하단 고정 버튼이 맡는다. */}
+            <GhCard className="hidden p-5 md:block">
+              <p className="text-[12px] font-semibold uppercase tracking-wide text-gh-plum dark:text-brand-300">{region}</p>
+              <h2 className="mt-0.5 text-[22px] font-extrabold leading-tight tracking-[-0.02em] text-gh-ink dark:text-slate-100">{region} {daysLabel}</h2>
+              <p className="mt-1.5 text-[13px] font-semibold text-gh-ink-2 dark:text-slate-300">
+                {brief.spots.length}곳 · 총 이동 {brief.totalDistanceKm.toFixed(1)}km
+              </p>
+              {repSpot && (
+                <p className="mt-1 flex items-center gap-1 text-[13px] text-gh-muted dark:text-slate-400">
+                  <MapPin size={13} aria-hidden="true" className="shrink-0 text-gh-coral" />
+                  <span className="truncate">{repSpot} 포함</span>
+                </p>
+              )}
+              <CourseCtaLink region={region} days={brief.days} placement="top" className={`${ghButtonPrimary} mt-4 w-full`}>
+                이 코스로 내 일정 만들기
+              </CourseCtaLink>
+              <CourseSummaryActions />
+            </GhCard>
+
+            {/* 12/18 합의 — 숙소 제휴는 #681 클릭 근거(위 CTA 11 : 아래 1)에 따라 기본 펼침(open).
+                2026-12-25 — 768px 미만에서는 접는 제목줄(숙소 제휴 링크 보기)을 숨기고 숙소 칸만 바로 보여 준다(제목줄과 '{region} 숙소 보기'가 겹치지 않게). 제휴 고지 문구는 그대로 남는다. */}
+            {lodgingLinks.some((p) => p.isAffiliate) && (
+              <details open className="group rounded-2xl border border-gh-line bg-white px-4 py-1 shadow-[var(--gh-shadow-card)] dark:border-slate-800 dark:bg-slate-900">
+                <summary className="hidden min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-[13px] font-semibold text-gh-ink-2 md:flex dark:text-slate-200 [&::-webkit-details-marker]:hidden">
+                  숙소 제휴 링크 보기
+                  <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-gh-muted transition-transform group-open:rotate-180" />
+                </summary>
+                <LodgingAffiliateLinks region={region} providers={lodgingLinks} title={`${region} 숙소 보기`} className="border-t-0 pb-3 pt-3 md:mt-1 md:border-t md:border-gh-line dark:border-slate-800" />
+              </details>
+            )}
+          </div>
+        </aside>
+
+        {/* 일정 칸 — 여행 준비물·일자별 카드·하단 CTA·관련 코스. lg 2단에서는 지도(row 2) 아래 row 3. */}
+        <div className="min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-3">
           {/* 여행 준비물 제휴(쿠팡 파트너스) — env 가 비면 렌더 0. */}
           <TravelGearLinks region={region} surface="course" />
 
