@@ -6,7 +6,7 @@ import { pool } from "./db";
  *   place_id 무기한 / 위도·경도 최대 30일 / 그 밖의 값(이름·평점·리뷰 수·주소·사진·영업시간·타입 …) 보관 불가.
  * 그래서 이름·평점 같은 "콘텐츠"가 들어 있는 DB 캐시는 읽기 TTL 을 26시간(= 하루 1회 워밍 크론 + 2시간 여유)으로 두고,
  * 읽기 TTL 이 지난 행은 이 모듈의 purge 가 물리적으로 지운다(읽기 쪽만 막고 행을 남겨 두면 "보관"이다).
- * 좌표만 담은 행(course-map-input)은 30일.
+ * 좌표만 담은 행(course-map-input · course-skeleton)은 30일.
  */
 export const PLACES_CONTENT_TTL_MS = 26 * 60 * 60 * 1000;
 export const PLACES_LATLNG_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -31,7 +31,7 @@ export interface PurgeResult {
 /**
  * place_candidate_cache 에서 보관 기간이 지난 Places 유래 행을 지운다.
  *  - 콘텐츠(이름·평점 …): 후보 풀(`overseas:%`·`domestic:%`), 최종 브리프(`content-brief:%`), 평점 보강(`content-brief-rating:%`) — PLACES_CONTENT_PURGE_MS 초과
- *  - 좌표: 지도 입력(`course-map-input:%`) — 30일 초과
+ *  - 좌표: 지도 입력(`course-map-input:%`) · 코스 순서표(`course-skeleton:%`) — 30일 초과
  * 사이트맵 기록(`course-sitemap:%` — 지역·일수만 있다)·`blob-ops:%`(카운터)는 Places 데이터가 아니라 건드리지 않는다.
  * 워밍 크론이 끝에 부른다(쓰기 경로의 5% 확률 청소는 보조일 뿐 — 보관 기간의 근거가 될 수 없다).
  */
@@ -43,7 +43,7 @@ export async function purgeExpiredPlacesCache(): Promise<PurgeResult> {
     [String(PLACES_CONTENT_PURGE_MS)],
   );
   const latLng = await pool.query(
-    `delete from place_candidate_cache where created_at < now() - ($1 || ' milliseconds')::interval and cache_key like 'course-map-input:%'`,
+    `delete from place_candidate_cache where created_at < now() - ($1 || ' milliseconds')::interval and (cache_key like 'course-map-input:%' or cache_key like 'course-skeleton:%')`,
     [String(PLACES_LATLNG_TTL_MS)],
   );
   // /discover 큐레이션 지표(spot_place_metrics) — place_id 는 무기한 보관 가능, 평점 등 값은 콘텐츠라 28시간 초과 행을 지운다.

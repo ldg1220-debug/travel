@@ -1,4 +1,5 @@
 import { regionCoords } from "@/lib/regionTypicalDays";
+import { writeCourseSkeleton } from "@/lib/server/courseSkeleton";
 import { PLACES_CONTENT_TTL_MS, PLACES_LATLNG_TTL_MS } from "@/lib/server/placesRetention";
 import { currentMapsSource, isBackgroundSource, isMapsBudgetExhausted, isMapsThrottled, reserveMapsOp, runWithMapsRoute, runWithMapsSource } from "@/lib/server/mapsBudget";
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -579,6 +580,7 @@ async function writeBriefCache(key: string, brief: CourseBrief): Promise<void> {
      on conflict (cache_key) do update set payload = excluded.payload, created_at = now()`,
     [key, JSON.stringify(brief)],
   );
+  await writeCourseSkeleton(key, brief); // 순서표(#702) — 실패는 안에서 삼킨다
 }
 
 /** 하버사인 거리(km) → mode 속도로 환산한 이동 시간(분), 반올림. */

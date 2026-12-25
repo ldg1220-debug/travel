@@ -31,6 +31,8 @@ describe("placesRetention", () => {
     expect(contentParams).toEqual([String(PLACES_CONTENT_PURGE_MS)]);
     const [latLngSql, latLngParams] = queryMock.mock.calls[1];
     expect(latLngSql).toContain("course-map-input:%");
+    expect(latLngSql).toContain("course-skeleton:%");
+    expect(contentSql).not.toContain("course-skeleton");
     expect(latLngParams).toEqual([String(PLACES_LATLNG_TTL_MS)]);
   });
 
