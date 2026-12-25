@@ -113,9 +113,31 @@ describe("인기 여행 코스 섹션 (홈·/discover·/course)", () => {
     confirmedMock.mockResolvedValue(names.flatMap((n) => ([1, 2, 3] as const).map((d) => ({ region: n, days: d, lastModified: new Date("2026-12-01T00:00:00Z") }))));
     const plain = renderToStaticMarkup(await PopularCoursesSection({}));
     const embedded = renderToStaticMarkup(await PopularCoursesSection({ embedded: true }));
-    expect(plain).toContain("11개 지역 · 일자별 동선"); // 카드에 보이는 지역 수(limit 12)가 아니라 확인된 코스 전체
+    expect(plain).toContain("11개 도시 · 일자별 동선"); // 카드에 보이는 지역 수가 아니라 확인된 코스 전체 — 홈 여권 스탬프와 같은 "도시" 명칭
+    expect(plain).not.toContain("개 지역 · 일자별 동선");
     expect(plain).toContain("전체 33개 코스 보기");
     expect(embedded).toContain("전체 33개 코스 보기");
+  });
+
+  it("P1-2(#698): 카드·칩·머리말이 Golden Hour 토큰 — 선택 칩은 FilterChip 색, 출처는 사진 위 오버레이, 하단은 실질 메타", async () => {
+    confirmedMock.mockResolvedValue(SAMPLE);
+    const html = renderToStaticMarkup(await PopularCoursesSection({}));
+    // 카드 표면 · 텍스트 토큰, 구 브랜드 색 없음.
+    expect(html).toContain("border-gh-line");
+    expect(html).toContain("shadow-[var(--gh-shadow-card)]");
+    expect(html).not.toContain("border-slate-200");
+    expect(html).not.toContain("brand-700");
+    expect(html).not.toContain("bg-brand-700");
+    expect(html).toContain("text-gh-plum");
+    // 선택 칩은 FilterChip 과 같은 색·aria-pressed 유지, 미선택 칩은 gh-line.
+    const selectedChip = html.match(/<button[^>]*aria-pressed="true"[^>]*>/)?.[0] ?? "";
+    expect(selectedChip).toContain("bg-[#fde6da]");
+    expect(selectedChip).toContain("border-[#f3cdb9]");
+    expect(html.match(/aria-pressed="false"/g)?.length).toBe(2);
+    // 사진 출처는 사진 위 오버레이(black/45)로 이동, 하단 줄은 실질 메타(곳 수·이동 km). SAMPLE 11개 지역 중 표지 사진이 있는 9개.
+    expect(html.match(/bg-black\/45/g)).toHaveLength(9);
+    expect(html).toContain("12곳 · 이동 22.9km");
+    expect(html).not.toContain("text-[11.5px]");
   });
 
   it("homeFeature 기본(enabled:false)이면 시안 B 문구가 나오지 않는다", async () => {

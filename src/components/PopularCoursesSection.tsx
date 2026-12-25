@@ -17,6 +17,8 @@ type Page = Awaited<ReturnType<typeof fetchConfirmedCoursePages>>[number];
 function toItem(p: Page): PopularCardItem {
   const cover = courseCoverPhoto(p.region);
   const reps = p.info && p.info.reps.length > 0 ? p.info.reps.join(" · ") : cover ? `${cover.spot} 등 대표 명소` : "명소·맛집·이동 순서까지 한눈에";
+  // 카드 하단 실질 메타 — 사진 크레딧을 사진 위 오버레이로 옮긴 자리에 들어간다. 브리프 요약이 없으면 빈 줄.
+  const meta = p.info ? `${p.info.spotCount}곳${p.info.totalDistanceKm != null ? ` · 이동 ${p.info.totalDistanceKm.toFixed(1)}km` : ""}` : null;
   return {
     key: `${p.region}-${p.days}`,
     href: courseCanonicalPath(p.region, p.days),
@@ -25,6 +27,7 @@ function toItem(p: Page): PopularCardItem {
     badgeDays: daysToLabel(p.days),
     scope: regionMeta(p.region)?.scope === "domestic" ? "domestic" : "overseas",
     reps,
+    meta,
     cover: cover ? { src: cover.src, credit: cover.credit, license: cover.license, spot: cover.spot } : null,
   };
 }
@@ -36,7 +39,10 @@ function toItem(p: Page): PopularCardItem {
  * 아무것도 그리지 않는다. 클라이언트 화면 아래에 이어 붙는 정적 링크 목록이다.
  *
  * 2026-12-07 popular-courses-design — 큰 카드 3열(시안 A). src/data/homeFeature.json 이 켜져 있고 기간·코스 조건이 맞을 때만
- * 대표 코스 강조(시안 B, 홈 embedded 에서만). 거르기 버튼은 클라이언트에서 hidden 만 바꾸므로 링크는 처음 HTML 에 모두 있다.
+ * 대표 코스 강조(시안 B, 홈 embedded 에서만). 거르기 칩은 클라이언트에서 hidden 만 바꾸므로 링크는 처음 HTML 에 모두 있다.
+ *
+ * 2026-12-26 P1-2(#698) — 카드·칩·머리말을 Golden Hour 토큰으로 통일, 사진 크레딧은 사진 위 오버레이로, 카드 하단은
+ * 실질 메타(곳 수·이동 km)로. 머리말 명칭은 홈 여권 스탬프와 같은 "N개 도시" 로 통일한다.
  */
 export async function PopularCoursesSection({ limit = POPULAR_CARD_CAP, embedded = false }: { limit?: number; /** 홈처럼 이미 본문 폭 컨테이너 안에 놓일 때 — 자체 max-w·여백을 빼고 본문과 같은 폭·배경을 쓴다. */ embedded?: boolean }) {
   const confirmed = await fetchConfirmedCoursePages();
@@ -47,10 +53,15 @@ export async function PopularCoursesSection({ limit = POPULAR_CARD_CAP, embedded
   const counts = publicCourseCounts(confirmed);
   const cfg = homeFeatureConfig as HomeFeatureConfig;
   const items = popular.filter((p) => !(featuredPage && p.region === featuredPage.region)).map(toItem);
+  const seeAllLink = (
+    <Link href={COURSE_HUB_PATH} className="inline-flex min-h-11 items-center rounded-full border border-gh-ink/80 px-5 text-[14px] font-bold text-gh-ink hover:bg-white dark:border-slate-500 dark:text-slate-100 dark:hover:bg-slate-800">
+      전체 {counts.courses}개 코스 보기
+    </Link>
+  );
   return (
     <section aria-labelledby="popular-courses-heading" className={embedded ? "mb-8" : "mx-auto max-w-6xl px-4 pb-24 pt-6 sm:px-6"}>
       {embedded ? (
-        // 홈(Golden Hour Editorial 1단계, 2026-12-08) — 에디토리얼 머리말. /discover·/course 는 다음 단계까지 예전 머리말.
+        // 홈(Golden Hour Editorial 1단계, 2026-12-08) — 에디토리얼 머리말.
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
             <p className="flex items-center gap-2 text-gh-plum dark:text-brand-300">
@@ -62,23 +73,20 @@ export async function PopularCoursesSection({ limit = POPULAR_CARD_CAP, embedded
             </h2>
             <p className="mt-1.5 text-[14px] text-gh-ink-2 dark:text-slate-400">명소·맛집·이동 순서까지 일자별로 짜 둔 코스를 골라 내 일정으로 담아 가세요.</p>
           </div>
-          <Link href={COURSE_HUB_PATH} className="inline-flex min-h-11 items-center rounded-full border border-gh-ink/80 px-5 text-[14px] font-bold text-gh-ink hover:bg-white dark:border-slate-500 dark:text-slate-100 dark:hover:bg-slate-800">
-            전체 {counts.courses}개 코스 보기
-          </Link>
+          {seeAllLink}
         </div>
       ) : (
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[14px] font-bold text-brand-700 dark:text-brand-400">{counts.cities}개 지역 · 일자별 동선</p>
-          <h2 id="popular-courses-heading" className="mt-1 text-xl font-extrabold text-slate-900 dark:text-slate-100 lg:text-[30px]">
-            인기 여행 코스
-          </h2>
-          <p className="mt-1.5 text-[14px] text-slate-600 dark:text-slate-400">명소·맛집·이동 순서까지 짜 둔 코스를 골라 내 일정으로 담아 가세요.</p>
+        // 탐색·/course — Golden Hour 토큰 + "N개 도시" 명칭 통일(#698).
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[13px] font-bold tracking-wide text-gh-plum dark:text-brand-300">{counts.cities}개 도시 · 일자별 동선</p>
+            <h2 id="popular-courses-heading" className="mt-1 text-[26px] font-extrabold tracking-[-0.03em] text-gh-ink dark:text-slate-100 lg:text-[36px]">
+              인기 여행 코스
+            </h2>
+            <p className="mt-1.5 text-[14px] text-gh-ink-2 dark:text-slate-400">명소·맛집·이동 순서까지 짜 둔 코스를 골라 내 일정으로 담아 가세요.</p>
+          </div>
+          {seeAllLink}
         </div>
-        <Link href={COURSE_HUB_PATH} className="inline-flex min-h-11 items-center rounded-xl border border-brand-700 px-4 text-[14px] font-bold text-brand-700 hover:bg-brand-50 dark:border-brand-400 dark:text-brand-400 dark:hover:bg-slate-800">
-          전체 {counts.courses}개 코스 보기
-        </Link>
-      </div>
       )}
       {featuredPage ? (
         <FeaturedLayout featured={{ ...toItem(featuredPage), label: cfg.label, title: cfg.title, subtitle: cfg.subtitle }} items={items} embedded={embedded} />
