@@ -21,6 +21,8 @@ const BOT_TOKENS = [
   "tradulecowork",
   // 작업지시서 2026-12-20 "human-visit-ua" — Mozilla/ 를 달았지만 .NET 서버(Kestrel)·Google App Engine 서버 호출(AppEngine-Google)이 붙이는 토큰. 브라우저가 아니다.
   "kestrel", "appengine-google",
+  // 작업지시서 2026-12-25 "dataprovider-bot-ua" — `Mozilla/5.0 (compatible; Dataprovider.com)`, 색인 코스 13개 순회
+  "dataprovider",
 ];
 const BOT_PATTERN = new RegExp(`\\b(?:${BOT_TOKENS.join("|")})\\b`, "i");
 // 일반 패턴 — 이름 목록에 없는 수집기·스크립트 클라이언트. (브라우저 토큰 `Claude/3.x` 는 해당 없음)
