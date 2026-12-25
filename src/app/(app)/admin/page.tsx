@@ -105,7 +105,7 @@ function StatCard({ label, value, sub }: { label: string; value: number; sub?: s
 }
 
 
-const SOURCE_LABELS: Record<string, string> = { blog: "블로그", search: "검색", social: "SNS", direct: "직접", other: "기타" };
+const SOURCE_LABELS: Record<string, string> = { blog: "블로그", naver_blog: "네이버 블로그", instagram_dm: "인스타 DM", threads: "스레드", search: "검색", social: "그 외 SNS", direct: "직접", other: "기타" };
 const LANDING_LABELS: Record<string, string> = { home: "홈", course: "코스", discover: "탐색", planner: "플래너", other: "기타" };
 const AFFILIATE_LABELS: Record<string, string> = { lodging_click: "숙소", esim_click: "eSIM", ticket_click: "입장권", flight_click: "항공권", gear_click: "준비물" };
 const FUNNEL_LABELS: Record<string, string> = {
@@ -259,7 +259,7 @@ function CoreMetricsSection({ core, errors }: { core: AdminStats["core"]; errors
           </>)}
         </CoreCard>
 
-        <CoreCard title="유입 경로 (사람 방문)" note="어디서 들어왔나 — 검색·블로그 비중이 늘면 노출이 좋아지는 것. 왼쪽 숫자 7일 · 오른쪽 30일">
+        <CoreCard title="유입 경로 (사람 방문)" note="어디서 들어왔나 — 검색·블로그 비중이 늘면 노출이 좋아지는 것. 왼쪽 숫자 7일 · 오른쪽 30일. 네이버 블로그·인스타 DM·스레드는 2026-12-25 이후 배포본부터 따로 센다(그 전 기록은 검색·SNS·기타)">
           {core?.visitSources ? core.visitSources.map((r) => (
             <Row key={r.source} label={SOURCE_LABELS[r.source] ?? r.source} cols={[r.last7, r.last30]} />
           )) : <FailedNote />}
