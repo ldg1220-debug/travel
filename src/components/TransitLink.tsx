@@ -10,7 +10,7 @@ export function TransitLink({ url, region, days }: { url: string; region: string
       target="_blank"
       rel="noopener nofollow"
       onClick={() => trackFeatureEvent("transit_link_click", "course", { region, days })}
-      className="text-[12px] font-medium text-brand-700 hover:underline"
+      className="text-[12px] font-medium text-gh-plum hover:underline dark:text-brand-300"
     >
       대중교통 경로 ↗<span className="sr-only"> (새 창)</span>
     </a>

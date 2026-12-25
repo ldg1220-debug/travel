@@ -46,7 +46,7 @@ export function FlightPriceCard({
   surface,
   defaultDepart,
   defaultReturn,
-  className = "mt-6 border-t border-slate-100 pt-4 dark:border-slate-800",
+  className = "mt-6 border-t border-gh-line pt-4 dark:border-slate-800",
 }: {
   card: FlightCard | null;
   region: string;
@@ -109,7 +109,7 @@ export function FlightPriceCard({
   if (!hasDates) {
     priceLine = card ? (
       <>
-        최근 검색된 최저가 <strong className="text-slate-900 dark:text-slate-100">{won(card.price)}</strong> ({md(card.departDate)} 출발 기준 · {routeLabel(card.transfers)}) · {fromLabel} → {region} {card.returnDate ? "왕복" : "편도"}
+        최근 검색된 최저가 <strong className="text-gh-ink dark:text-slate-100">{won(card.price)}</strong> ({md(card.departDate)} 출발 기준 · {routeLabel(card.transfers)}) · {fromLabel} → {region} {card.returnDate ? "왕복" : "편도"}
       </>
     ) : (
       <>날짜를 고르면 그 날짜로 검색해요</>
@@ -119,7 +119,7 @@ export function FlightPriceCard({
   } else if (picked.card) {
     priceLine = (
       <>
-        고른 날짜 최저가(참고) <strong className="text-slate-900 dark:text-slate-100">{won(picked.card.price)}</strong> · {md(picked.card.departDate)}
+        고른 날짜 최저가(참고) <strong className="text-gh-ink dark:text-slate-100">{won(picked.card.price)}</strong> · {md(picked.card.departDate)}
         {picked.card.returnDate ? `~${md(picked.card.returnDate)}` : ""} · {routeLabel(picked.card.transfers)}
       </>
     );
@@ -127,12 +127,12 @@ export function FlightPriceCard({
     priceLine = <>이 날짜 참고 가격 없음 — 검색에서 확인</>;
   }
 
-  const inputCls = "min-h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[15px] text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
+  const inputCls = "min-h-11 w-full min-w-0 rounded-lg border border-gh-line bg-white px-3 py-2 text-[15px] text-gh-ink dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
   return (
     <section aria-label="항공권 검색" className={className}>
-      <p className="mb-1 text-[13px] font-semibold text-slate-700 dark:text-slate-200">항공권</p>
+      <p className="mb-1 text-[13px] font-semibold text-gh-ink-2 dark:text-slate-200">항공권</p>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-        <label className="flex min-w-0 flex-1 flex-col gap-1 text-[13px] text-slate-500">
+        <label className="flex min-w-0 flex-1 flex-col gap-1 text-[13px] text-gh-muted">
           가는 날
           <input
             type="date"
@@ -145,7 +145,7 @@ export function FlightPriceCard({
             }}
           />
         </label>
-        <label className="flex min-w-0 flex-1 flex-col gap-1 text-[13px] text-slate-500">
+        <label className="flex min-w-0 flex-1 flex-col gap-1 text-[13px] text-gh-muted">
           오는 날
           <input
             type="date"
@@ -160,7 +160,7 @@ export function FlightPriceCard({
         </label>
       </div>
       <div className="mt-2 flex items-center gap-3">
-        <label className="flex min-h-11 shrink-0 items-center gap-2 text-[14px] text-slate-600 dark:text-slate-300">
+        <label className="flex min-h-11 shrink-0 items-center gap-2 text-[14px] text-gh-ink-2 dark:text-slate-300">
           <input
             type="checkbox"
             className="h-5 w-5"
@@ -176,13 +176,13 @@ export function FlightPriceCard({
           target="_blank"
           rel="sponsored nofollow noreferrer"
           onClick={() => trackFeatureEvent("flight_click", surface, { provider: link.provider, region, days: days ?? null, hasDates })}
-          className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-full border border-brand-700/40 bg-white px-4 text-[14px] font-semibold text-brand-700 hover:bg-slate-50 dark:bg-slate-900"
+          className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-full border border-gh-line bg-white px-4 text-[14px] font-semibold text-gh-plum hover:bg-gh-cream-deep dark:bg-slate-900 dark:text-brand-300"
         >
           항공권 검색
         </a>
       </div>
-      <p className="mt-1 min-h-[34px] text-[12.5px] leading-snug text-slate-600 dark:text-slate-300">{priceLine}</p>
-      <p className="min-h-[30px] text-[12px] leading-snug text-slate-500">참고 가격 · 실제 가격은 예매 화면에서 확인 · 제휴 링크로 수수료가 지급될 수 있어요.</p>
+      <p className="mt-1 min-h-[34px] text-[12.5px] leading-snug text-gh-ink-2 dark:text-slate-300">{priceLine}</p>
+      <p className="min-h-[30px] text-[12px] leading-snug text-gh-muted">참고 가격 · 실제 가격은 예매 화면에서 확인 · 제휴 링크로 수수료가 지급될 수 있어요.</p>
     </section>
   );
 }

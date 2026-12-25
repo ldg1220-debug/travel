@@ -1,0 +1,79 @@
+import { createElement } from "react";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { courseCoverPhoto } from "@/lib/courseCoverPhotos";
+import CourseCover, { COURSE_COVER_CLASS, COURSE_COVER_QUALITY, COURSE_COVER_SIZES, COURSE_COVER_WIDTH, COURSE_COVER_HEIGHT } from "./CourseCover";
+
+const CITIES = ["도쿄", "오사카", "후쿠오카", "방콕", "다낭", "하노이", "세부", "홍콩", "타이베이", "부산", "제주", "경주", "삿포로"];
+
+const renderCover = (city: string) => renderToStaticMarkup(createElement(CourseCover, { photo: courseCoverPhoto(city)!, region: city }));
+
+/** CourseCover 가 실제로 <Image> 에 넘긴 src(/_next/image?url=…)를 풀어 사이트 루트 경로로 돌려준다. */
+function renderedCoverSrc(city: string): string {
+  const html = renderCover(city);
+  const match = html.match(/\/_next\/image\?url=([^&"]+)/);
+  expect(match, `${city}: next/image src 를 찾지 못함`).toBeTruthy();
+  return decodeURIComponent(match![1]);
+}
+
+// vitest 는 src/**/*.test.ts 만 실행한다 — 예전 CourseCover.test.tsx 는 CI 에서 돌지 않아 strips/ 누락(삿포로 404)을 놓쳤다.
+describe("CourseCover", () => {
+  it("Golden Hour 커버 비율(모바일 16:9 · 데스크톱 16:7) · sizes · 대체 텍스트를 갖고 lazy 가 아니다", () => {
+    expect(COURSE_COVER_CLASS).toContain("aspect-[16/9]");
+    expect(COURSE_COVER_CLASS).toContain("lg:aspect-[16/7]");
+    expect(COURSE_COVER_CLASS).toContain("rounded-3xl");
+    expect(COURSE_COVER_CLASS).not.toContain("aspect-video");
+    expect(COURSE_COVER_SIZES).toBe("(max-width: 1023px) 100vw, 720px");
+    const html = renderCover("도쿄");
+    expect(html).toContain('alt="도쿄 센소지 가미나리몬 사진"');
+    expect(html).toContain("sizes=");
+    expect(html).toContain("srcSet=");
+    expect(html).not.toContain('loading="lazy"');
+    expect(html).toContain("CC BY-SA 3.0");
+    // 16:9 표지 원본(1600×900) · quality 60 (next/image URL 은 인코딩되어 있다). 1600×480 띠(strips/)를 쓰지 않는다.
+    expect(html).toContain("photos%2Ftokyo.webp");
+    expect(html).not.toContain("strips%2Ftokyo.webp");
+    // 테스트 환경의 next/image 는 next.config qualities 를 모르고 기본 q=75 로 떨어지므로, 품질값은 export 상수로 확인한다(앱은 qualities [60,75] 사용).
+    expect(COURSE_COVER_QUALITY).toBe(60);
+    expect(COURSE_COVER_WIDTH).toBe(1600);
+    expect(COURSE_COVER_HEIGHT).toBe(900);
+    expect(html).toContain('width="1600"');
+    expect(html).toContain('height="900"');
+    expect(html).toContain("commons.wikimedia.org");
+    // 사진 크레딧은 사진 우하단 오버레이 칩(P1-1) — 작가 이름이 긴 도시도 390px 에서 잘리지 않게 줄바꿈으로 두고 truncate 는 쓰지 않는다.
+    expect(html).toContain("absolute bottom-2 right-2");
+    expect(html).toContain("bg-black/45");
+    expect(html).toContain("line-clamp-2");
+    expect(html).toContain("break-words");
+    expect(html).not.toContain("truncate");
+    expect(html).toContain('data-lcp="cover"');
+  });
+
+  it("loading=eager · fetchPriority=high — 표지가 LCP 후보라 가장 먼저 받는다(12/18 합의)", () => {
+    const html = renderCover("도쿄");
+    expect(html).toContain('loading="eager"');
+    expect(html.toLowerCase()).toContain('fetchpriority="high"');
+    // next/image priority(preload) 는 쓰지 않는다 — 표지 <img> 에 loading=eager·fetchPriority=high 만 준다(React 19 가 eager+high 이미지에 붙이는 preload link 는 렌더 결과에 있을 수 있다).
+    expect(html).toContain('loading="eager"');
+    expect(html).toContain('data-nimg="1"');
+  });
+
+  // 2026-12-25 — 기존 테스트는 photos/ 경로만 확인해 CourseCover 가 strips/ 를 가리켜 삿포로가 404 가 난 것을 놓쳤다.
+  // 그래서 courseCoverPhoto 가 아니라 CourseCover 가 실제로 렌더한 <Image> src 기준으로 13개 도시 파일 존재를 확인한다.
+  it.each(CITIES)("%s 표지 — CourseCover 가 참조하는 경로의 파일이 public 에 있다", (city) => {
+    const photo = courseCoverPhoto(city)!;
+    const src = renderedCoverSrc(city);
+    expect(src).toBe(photo.src);
+    expect(src).toMatch(/^\/course-covers\/photos\/[a-z]+\.webp$/);
+    expect(src).not.toContain("/strips/");
+    expect(existsSync(path.join(process.cwd(), "public", src)), `없는 표지 파일: ${src}`).toBe(true);
+  });
+
+  it("13개 색인 도시 표지 경로는 모두 서로 다르고, 삿포로도 photos/sapporo.webp 를 가리킨다", () => {
+    const srcs = CITIES.map(renderedCoverSrc);
+    expect(new Set(srcs).size).toBe(CITIES.length);
+    expect(srcs[CITIES.indexOf("삿포로")]).toBe("/course-covers/photos/sapporo.webp");
+  });
+});

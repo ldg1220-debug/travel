@@ -215,6 +215,7 @@ describe("저장 흐름 출처 빈칸 (2026-12-09)", () => {
   it("course_page_cta_click props 에 source=course, 기존 필드 유지", () => {
     expect(courseCtaProps("오사카", 3, "top", false)).toEqual({ region: "오사카", days: 3, placement: "top", source: "course" });
     expect(courseCtaProps("오사카", 3, "bottom", true)).toEqual({ region: "오사카", days: 3, placement: "bottom", fromBlog: true, source: "course" });
+    expect(courseCtaProps("오사카", 3, "sticky", false)).toEqual({ region: "오사카", days: 3, placement: "sticky", source: "course" });
   });
   it("담아가기 로그인 클릭은 source 포함, 일반 로그인은 미포함", () => {
     expect(loginProviderClickProps("google", "plan_copy", "course")).toEqual({ provider: "google", reason: "plan_copy", source: "course" });
