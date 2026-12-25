@@ -592,11 +592,12 @@ describe("코스 상세 디자인 A — 12/18 합의 수정", () => {
     expect(trackEventMock).toHaveBeenLastCalledWith("course_page_cta_click", "course", expect.objectContaining({ placement: "bottom" }));
   });
 
-  it("표지 사진(데스크톱 16:7·모바일 16:9)은 data-lcp=cover, 지도는 data-lcp=map 이다", async () => {
+  it("표지 사진(휴대폰 18:7·태블릿 16:9·데스크톱 16:7)은 data-lcp=cover, 지도는 data-lcp=map 이다", async () => {
     const { html } = await renderHtml();
     expect(html).toContain('data-lcp="cover"');
     expect(html).toContain('data-lcp="map"');
-    expect(html).toContain("aspect-[16/9]");
+    expect(html).toContain("aspect-[18/7]");
+    expect(html).toContain("md:aspect-[16/9]");
     expect(html).toContain("lg:aspect-[16/7]");
   });
 
@@ -758,7 +759,7 @@ describe("next.config images 설정", () => {
     const { default: config } = await import("../../../../../../next.config");
     expect(config.images?.formats).toEqual(["image/avif", "image/webp"]);
     expect(config.images?.qualities).toEqual([60, 75]);
-    expect(config.images?.localPatterns).toEqual([{ pathname: "/api/content/course-map" }, { pathname: "/course-covers/photos/*.webp" }, { pathname: "/course-covers/strips/*.webp" }, { pathname: "/api/blob/reviews/**" }]);
+    expect(config.images?.localPatterns).toEqual([{ pathname: "/api/content/course-map" }, { pathname: "/course-covers/photos/*.webp" }, { pathname: "/api/blob/reviews/**" }]);
   });
 });
 

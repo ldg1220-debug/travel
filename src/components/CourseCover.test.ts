@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { courseCoverPhoto } from "@/lib/courseCoverPhotos";
-import CourseCover, { COURSE_COVER_CLASS, COURSE_COVER_QUALITY, COURSE_COVER_SIZES, COURSE_COVER_WIDTH, COURSE_COVER_HEIGHT } from "./CourseCover";
+import CourseCover, { COURSE_COVER_CLASS, COURSE_COVER_MOBILE_FOCUS_CLASS, COURSE_COVER_QUALITY, COURSE_COVER_SIZES, COURSE_COVER_WIDTH, COURSE_COVER_HEIGHT } from "./CourseCover";
 
 const CITIES = ["도쿄", "오사카", "후쿠오카", "방콕", "다낭", "하노이", "세부", "홍콩", "타이베이", "부산", "제주", "경주", "삿포로"];
 
@@ -20,9 +20,12 @@ function renderedCoverSrc(city: string): string {
 
 // vitest 는 src/**/*.test.ts 만 실행한다 — 예전 CourseCover.test.tsx 는 CI 에서 돌지 않아 strips/ 누락(삿포로 404)을 놓쳤다.
 describe("CourseCover", () => {
-  it("Golden Hour 커버 비율(모바일 16:9 · 데스크톱 16:7) · sizes · 대체 텍스트를 갖고 lazy 가 아니다", () => {
-    expect(COURSE_COVER_CLASS).toContain("aspect-[16/9]");
+  it("Golden Hour 커버 비율(휴대폰 18:7 · 태블릿 16:9 · 데스크톱 16:7) · sizes · 대체 텍스트를 갖고 lazy 가 아니다", () => {
+    expect(COURSE_COVER_CLASS).toContain("aspect-[18/7]");
+    expect(COURSE_COVER_CLASS).toContain("md:aspect-[16/9]");
     expect(COURSE_COVER_CLASS).toContain("lg:aspect-[16/7]");
+    // 768px 이상(md·lg)은 이전 비율 그대로 — 접두어 없는 16:9 를 다시 넣지 않는다(그러면 휴대폰도 16:9 로 돌아간다).
+    expect(COURSE_COVER_CLASS).not.toMatch(/(^|\s)aspect-\[16\/9\]/);
     expect(COURSE_COVER_CLASS).toContain("rounded-3xl");
     expect(COURSE_COVER_CLASS).not.toContain("aspect-video");
     expect(COURSE_COVER_SIZES).toBe("(max-width: 1023px) 100vw, 720px");
@@ -49,6 +52,27 @@ describe("CourseCover", () => {
     expect(html).toContain("break-words");
     expect(html).not.toContain("truncate");
     expect(html).toContain('data-lcp="cover"');
+  });
+
+  // 2026-12-25 피클 지시 — 휴대폰(768px 미만) 표지 높이 202px → 140px 안팎. 768px 이상은 바뀌지 않는다.
+  it("휴대폰(<768px) 표지 — 18:7 띠와 도시별 세로 초점은 max-md 에서만 적용된다", () => {
+    expect(COURSE_COVER_MOBILE_FOCUS_CLASS).toBe("max-md:object-[50%_var(--cover-mobile-focus)]");
+    const html = renderCover("오사카");
+    expect(html).toContain("max-md:object-[50%_var(--cover-mobile-focus)]");
+    expect(html).toContain("--cover-mobile-focus:0%");
+    // 768px 이상은 이전처럼 object-center.
+    expect(COURSE_COVER_CLASS).toContain("object-center");
+  });
+
+  it.each(CITIES)("%s — 휴대폰 초점 mobileFocus 가 있고 18:7 띠(object-position)에 실린다", (city) => {
+    const photo = courseCoverPhoto(city)!;
+    expect(photo.mobileFocus).toMatch(/^\d{1,3}%$/);
+    const y = parseInt(photo.mobileFocus, 10);
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(y).toBeLessThanOrEqual(100);
+    const html = renderCover(city);
+    expect(html).toContain(`--cover-mobile-focus:${photo.mobileFocus}`);
+    expect(html).toContain("max-md:object-[50%_var(--cover-mobile-focus)]");
   });
 
   it("loading=eager · fetchPriority=high — 표지가 LCP 후보라 가장 먼저 받는다(12/18 합의)", () => {
