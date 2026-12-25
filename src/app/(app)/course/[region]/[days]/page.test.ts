@@ -67,6 +67,8 @@ vi.mock("@/lib/trackFeatureEvent", () => ({ trackFeatureEvent: (...a: unknown[])
 // 기본은 사람(브라우저 UA + Accept-Language) — 색인 대상이 아닌 코스도 사람이 열면 그 자리에서 만든다(2026-10-28).
 const HUMAN_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
 const uaRef = { value: HUMAN_UA as string | null };
+const preloadMock = vi.fn();
+vi.mock("react-dom", async (importOriginal) => ({ ...(await importOriginal<typeof import("react-dom")>()), preload: (...a: unknown[]) => preloadMock(...a) }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers(uaRef.value ? { "user-agent": uaRef.value, "accept-language": "ko-KR,ko;q=0.9" } : {}) }));
 
 vi.mock("@/lib/server/coursePageLinks", () => ({
@@ -353,15 +355,20 @@ describe("generateMetadata와 CoursePage가 같은 입력에 대해 항상 일�
 });
 
 describe("코스 상세 지도 이미지 우선순위 (2026-11-30 course-lcp-priority → 2026-12-18 표지 LCP 합의로 조정)", () => {
-  it("동선 지도 <img> 는 lazy 가 아니고 fetchPriority low — 지도 preload 는 유지하되 표지(high)에 대역폭을 내어 준다", async () => {
+  it("동선 지도 <img> 는 lazy 도 fetchPriority low 도 아니고(휴대폰 LCP), 768px 미만 preload 는 high·이상은 low", async () => {
+    preloadMock.mockClear();
     getCourseBriefMock.mockResolvedValue(thickBrief({ imageUrl: "/api/content/course-map?region=%EA%B2%BD%EC%A3%BC&days=3" }));
     const { default: CoursePage } = await import("./page");
     const element = await CoursePage({ params: Promise.resolve({ region: "경주", days: "2박3일" }) });
     const { renderToStaticMarkup } = await import("react-dom/server");
     const html = renderToStaticMarkup(element);
     const img = html.match(/<img[^>]*course-map[^>]*>/)?.[0] ?? "";
-    expect(img).toContain('fetchPriority="low"');
+    expect(img).not.toContain('fetchPriority="low"');
     expect(img).not.toContain('loading="lazy"');
+    const calls = preloadMock.mock.calls.map((c) => c[1] as { fetchPriority?: string; media?: string; imageSizes?: string });
+    expect(calls.find((o) => o.media === "(max-width: 767px)")?.fetchPriority).toBe("high");
+    expect(calls.find((o) => o.media === "(min-width: 768px)")?.fetchPriority).toBe("low");
+    expect(new Set(calls.map((o) => o.imageSizes)).size).toBe(calls.length); // React 중복 제거 키가 달라야 둘 다 나간다
     // 표지 사진이 LCP 후보 — fetchPriority high 로 먼저 받는다.
     const cover = html.match(/<img[^>]*data-lcp="cover"[^>]*>/)?.[0] ?? "";
     expect(cover.toLowerCase()).toContain('fetchpriority="high"');
@@ -522,8 +529,8 @@ describe("코스 페이지 첫 지도 이미지", () => {
     expect(img.props.srcSet).toBe(`${base}&fmt=webp&w=640 640w, ${base}&fmt=webp&w=828&q=30 828w`);
     expect(img.props.width).toBe(1200);
     expect(img.props.height).toBe(630);
-    // 표지가 LCP 요소(로컬 실측)라 지도는 낮은 우선순위로 내린다 — preload 는 유지(12/18 합의).
-    expect(img.props.fetchPriority).toBe("low");
+    // 휴대폰(768px 미만)은 지도가 LCP — <img> 에 low 를 주지 않는다(우선순위는 media 로 나눈 preload 가 정한다).
+    expect(img.props.fetchPriority).toBeUndefined();
     const { renderToStaticMarkup } = await import("react-dom/server");
     const html = renderToStaticMarkup(img);
     expect(html).toContain("srcSet=");

@@ -506,9 +506,13 @@ async function CoursePageBody({ params, searchParams }: CoursePageProps) {
   // P1-1 2단 레이아웃 — 좌측 7/12(≈640px), 그 아래(1023px 미만)는 전체 폭. preload 와 <img sizes> 가 같은 값이어야 한다.
   const mapSizes = "(max-width: 1023px) 100vw, 640px";
   const [repSpot] = pickRepresentativeSpots(brief.spots, 1, region);
-  // 표지(CourseCover)가 390·768·1280px 모두에서 LCP 요소가 된다 — preload 는 유지하되 지도는 낮은 우선순위(fetchPriority="low")로 내려 표지 다운로드에 대역폭을 내어 준다(12/18 합의 · 표지 사진 LCP).
+  // LCP 요소: 768px 미만(휴대폰)은 18:7 표지가 작아져 동선 지도(data-lcp="map")가, 768px 이상은 표지(data-lcp="cover")가 된다.
+  // 그래서 지도 preload 를 media 로 나눈다 — 768px 미만은 high(지도가 LCP), 이상은 low(표지 high 에 대역폭을 내어 줌, 12/18 합의).
+  // React 는 preload 를 imageSrcSet+imageSizes 로 중복 제거하므로 두 번째 imageSizes 문자열을 다르게 준다(<768px 에서 고르는 후보는 같다: 100vw).
+  // <img> 는 fetchPriority 를 두지 않는다 — preload 요청을 그대로 이어받는다(주소·srcSet·sizes 는 변경 없음).
   if (map828 && mapSrcSet) {
-    preload(map828, { as: "image", imageSrcSet: mapSrcSet, imageSizes: mapSizes, fetchPriority: "low" });
+    preload(map828, { as: "image", imageSrcSet: mapSrcSet, imageSizes: "100vw", fetchPriority: "high", media: "(max-width: 767px)" });
+    preload(map828, { as: "image", imageSrcSet: mapSrcSet, imageSizes: mapSizes, fetchPriority: "low", media: "(min-width: 768px)" });
   }
 
   return (
@@ -564,7 +568,6 @@ async function CoursePageBody({ params, searchParams }: CoursePageProps) {
               width={1200}
               height={630}
               sizes={mapSizes}
-              fetchPriority="low"
               data-lcp="map"
               decoding="async"
               className="h-auto w-full rounded-2xl border border-gh-line dark:border-slate-700"
