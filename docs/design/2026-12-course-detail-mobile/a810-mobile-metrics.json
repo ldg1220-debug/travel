@@ -1,0 +1,1718 @@
+{
+  "tokyo": {
+    "390": {
+      "url": "http://127.0.0.1:3126/course/%EB%8F%84%EC%BF%84/2%EB%B0%953%EC%9D%BC",
+      "status": 200,
+      "metrics": {
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "overflowX": false,
+        "docHeight": 2619,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "h1Count": 1,
+        "cover": {
+          "rect": {
+            "top": 112,
+            "bottom": 313,
+            "left": 16,
+            "right": 374,
+            "width": 358,
+            "height": 201
+          },
+          "complete": true,
+          "naturalWidth": 390,
+          "naturalHeight": 219
+        },
+        "h1": {
+          "rect": {
+            "top": 355,
+            "bottom": 390,
+            "left": 16,
+            "right": 199,
+            "width": 183,
+            "height": 35
+          },
+          "text": "도쿄 2박3일 코스"
+        },
+        "intro": {
+          "top": 403,
+          "bottom": 477,
+          "left": 16,
+          "right": 374,
+          "width": 358,
+          "height": 74
+        },
+        "mapImg": {
+          "rect": {
+            "top": 501,
+            "bottom": 703,
+            "left": 16,
+            "right": 374,
+            "width": 358,
+            "height": 202
+          },
+          "complete": true,
+          "naturalWidth": 390,
+          "naturalHeight": 219
+        },
+        "summaryCard": {
+          "visible": false,
+          "rect": {
+            "top": 0,
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "width": 0,
+            "height": 0
+          },
+          "className": "rounded-2xl border border-gh-line bg-white shadow-[var(--gh-shadow-card)] dark:border-slate-800 dark:bg-slate-900 hidden p-5 md:block"
+        },
+        "lodging": {
+          "visible": true,
+          "rect": {
+            "top": 723,
+            "bottom": 849,
+            "left": 16,
+            "right": 374,
+            "width": 358,
+            "height": 126
+          },
+          "summaryVisible": false,
+          "summaryText": "숙소 제휴 링크 보기",
+          "summaryClass": "hidden min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-[13px] font-semibold text-gh-ink-2 md:flex dark:text-slate-200 [&::-webkit-details-marker]:hidden",
+          "title": "도쿄 숙소 보기",
+          "disclosure": true,
+          "links": [
+            {
+              "text": "트립닷컴에서 도쿄 숙소 보기",
+              "visible": true,
+              "rel": "sponsored nofollow noreferrer"
+            },
+            {
+              "text": "Klook에서 숙소 보기",
+              "visible": true,
+              "rel": "sponsored nofollow noreferrer"
+            }
+          ]
+        },
+        "gearPresent": false,
+        "gear": null,
+        "daySection": {
+          "visible": true,
+          "rect": {
+            "top": 873,
+            "bottom": 1230,
+            "left": 16,
+            "right": 374,
+            "width": 358,
+            "height": 357
+          },
+          "heading": "1일차4곳"
+        },
+        "stickyBar": {
+          "visible": true,
+          "rect": {
+            "top": 719,
+            "bottom": 788,
+            "left": 0,
+            "right": 390,
+            "width": 390,
+            "height": 69
+          },
+          "className": "sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] z-20 -mx-4 mt-6 border-t border-gh-line bg-gh-cream/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 md:hidden dark:border-slate-800 dark:bg-slate-900/95"
+        },
+        "bottomWrap": {
+          "visible": false,
+          "rect": {
+            "top": 0,
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "width": 0,
+            "height": 0
+          },
+          "className": "mt-5 hidden md:block"
+        },
+        "shareIcon": {
+          "visible": true,
+          "rect": {
+            "top": 351,
+            "bottom": 395,
+            "left": 330,
+            "right": 374,
+            "width": 44,
+            "height": 44
+          },
+          "ariaLabel": "공유",
+          "wrapClass": "relative shrink-0 md:hidden",
+          "wrapVisible": true,
+          "wrapRect": {
+            "top": 351,
+            "bottom": 395,
+            "left": 330,
+            "right": 374,
+            "width": 44,
+            "height": 44
+          }
+        },
+        "fullShare": {
+          "visible": false,
+          "rect": {
+            "top": 0,
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "width": 0,
+            "height": 0
+          },
+          "text": "공유"
+        },
+        "ctas": [
+          {
+            "text": "이 코스로 내 일정 만들기",
+            "visible": false,
+            "rect": {
+              "top": 0,
+              "bottom": 0,
+              "left": 0,
+              "right": 0,
+              "width": 0,
+              "height": 0
+            },
+            "placementHint": "top",
+            "insideSticky": false,
+            "insideBottomWrap": false
+          },
+          {
+            "text": "이 코스로 내 일정 만들기",
+            "visible": false,
+            "rect": {
+              "top": 0,
+              "bottom": 0,
+              "left": 0,
+              "right": 0,
+              "width": 0,
+              "height": 0
+            },
+            "placementHint": "bottom",
+            "insideSticky": false,
+            "insideBottomWrap": true
+          },
+          {
+            "text": "이 코스로 내 일정 만들기",
+            "visible": true,
+            "rect": {
+              "top": 732,
+              "bottom": 776,
+              "left": 16,
+              "right": 374,
+              "width": 358,
+              "height": 44
+            },
+            "placementHint": "sticky",
+            "insideSticky": true,
+            "insideBottomWrap": false
+          }
+        ],
+        "visibleCtaPlacements": [
+          "sticky"
+        ],
+        "stickyTop": 719,
+        "mapVisibleAboveSticky": 202.34375,
+        "mapVisibleRatio": 1,
+        "titleRowShareAdjacent": true,
+        "titleRowClass": "mt-1 flex items-center justify-between gap-2",
+        "headingBeforeMapInDom": true,
+        "mapBeforeLodgingInDom": true,
+        "lodgingBeforeDaysInDom": true
+      },
+      "shareClick": {
+        "text": "링크를 복사했어요",
+        "role": "status",
+        "ariaLive": "polite",
+        "opacity": "1",
+        "visible": true,
+        "rect": {
+          "top": 321,
+          "bottom": 347,
+          "left": 271,
+          "right": 374
+        },
+        "events": [
+          {
+            "event": "web_vital",
+            "surface": "course",
+            "props": {
+              "metric": "LCP",
+              "value": 512,
+              "lcpKind": "cover",
+              "ttfbMs": 214,
+              "loadDelayMs": 70,
+              "loadMs": 110,
+              "renderDelayMs": 118
+            }
+          },
+          {
+            "event": "web_vital",
+            "surface": "course",
+            "props": {
+              "metric": "CLS",
+              "value": 0
+            }
+          },
+          {
+            "event": "course_page_cta_click",
+            "surface": "course",
+            "props": {
+              "region": "도쿄",
+              "days": 3,
+              "placement": "sticky",
+              "source": "course"
+            }
+          },
+          {
+            "event": "lodging_click",
+            "surface": "course",
+            "props": {
+              "provider": "trip",
+              "region": "도쿄",
+              "day": null,
+              "hasDates": false
+            }
+          }
+        ]
+      }
+    },
+    "768": {
+      "url": "http://127.0.0.1:3126/course/%EB%8F%84%EC%BF%84/2%EB%B0%953%EC%9D%BC",
+      "status": 200,
+      "metrics": {
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflowX": false,
+        "docHeight": 3243,
+        "viewport": {
+          "width": 768,
+          "height": 1024
+        },
+        "h1Count": 1,
+        "cover": {
+          "rect": {
+            "top": 120,
+            "bottom": 525,
+            "left": 24,
+            "right": 744,
+            "width": 720,
+            "height": 405
+          },
+          "complete": true,
+          "naturalWidth": 768,
+          "naturalHeight": 432
+        },
+        "h1": {
+          "rect": {
+            "top": 563,
+            "bottom": 598,
+            "left": 24,
+            "right": 207,
+            "width": 183,
+            "height": 35
+          },
+          "text": "도쿄 2박3일 코스"
+        },
+        "intro": {
+          "top": 606,
+          "bottom": 655,
+          "left": 24,
+          "right": 696,
+          "width": 672,
+          "height": 50
+        },
+        "mapImg": {
+          "rect": {
+            "top": 679,
+            "bottom": 1085,
+            "left": 24,
+            "right": 744,
+            "width": 720,
+            "height": 406
+          },
+          "complete": true,
+          "naturalWidth": 768,
+          "naturalHeight": 432
+        },
+        "summaryCard": {
+          "visible": true,
+          "rect": {
+            "top": 1105,
+            "bottom": 1378,
+            "left": 24,
+            "right": 744,
+            "width": 720,
+            "height": 273
+          },
+          "className": "rounded-2xl border border-gh-line bg-white shadow-[var(--gh-shadow-card)] dark:border-slate-800 dark:bg-slate-900 hidden p-5 md:block"
+        },
+        "lodging": {
+          "visible": true,
+          "rect": {
+            "top": 1390,
+            "bottom": 1565,
+            "left": 24,
+            "right": 744,
+            "width": 720,
+            "height": 175
+          },
+          "summaryVisible": true,
+          "summaryText": "숙소 제휴 링크 보기",
+          "summaryClass": "hidden min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-[13px] font-semibold text-gh-ink-2 md:flex dark:text-slate-200 [&::-webkit-details-marker]:hidden",
+          "title": "도쿄 숙소 보기",
+          "disclosure": true,
+          "links": [
+            {
+              "text": "트립닷컴에서 도쿄 숙소 보기",
+              "visible": true,
+              "rel": "sponsored nofollow noreferrer"
+            },
+            {
+              "text": "Klook에서 숙소 보기",
+              "visible": true,
+              "rel": "sponsored nofollow noreferrer"
+            }
+          ]
+        },
+        "gearPresent": false,
+        "gear": null,
+        "daySection": {
+          "visible": true,
+          "rect": {
+            "top": 1589,
+            "bottom": 1946,
+            "left": 24,
+            "right": 744,
+            "width": 720,
+            "height": 357
+          },
+          "heading": "1일차4곳"
+        },
+        "stickyBar": {
+          "visible": false,
+          "rect": {
+            "top": 0,
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "width": 0,
+            "height": 0
+          },
+          "className": "sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] z-20 -mx-4 mt-6 border-t border-gh-line bg-gh-cream/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 md:hidden dark:border-slate-800 dark:bg-slate-900/95"
+        },
+        "bottomWrap": {
+          "visible": true,
+          "rect": {
+            "top": 2720,
+            "bottom": 2764,
+            "left": 24,
+            "right": 744,
+            "width": 720,
+            "height": 44
+          },
+          "className": "mt-5 hidden md:block"
+        },
+        "shareIcon": {
+          "visible": false,
+          "rect": {
+            "top": 0,
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "width": 0,
+            "height": 0
+          },
+          "ariaLabel": "공유",
+          "wrapClass": "relative shrink-0 md:hidden",
+          "wrapVisible": false,
+          "wrapRect": {
+            "top": 0,
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "width": 0,
+            "height": 0
+          }
+        },
+        "fullShare": {
+          "visible": true,
+          "rect": {
+            "top": 1291,
+            "bottom": 1335,
+            "left": 45,
+            "right": 723,
+            "width": 678,
+            "height": 44
+          },
+          "text": "공유"
+        },
+        "ctas": [
+          {
+            "text": "이 코스로 내 일정 만들기",
+            "visible": true,
+            "rect": {
+              "top": 1239,
+              "bottom": 1283,
+              "left": 45,
+              "right": 723,
+              "width": 678,
+              "height": 44
+            },
+            "placementHint": "top",
+            "insideSticky": false,
+            "insideBottomWrap": false
+          },
+          {
+            "text": "이 코스로 내 일정 만들기",
+            "visible": true,
+            "rect": {
+              "top": 2720,
+              "bottom": 2764,
+              "left": 24,
+              "right": 744,
+              "width": 720,
+              "height": 44
+            },
+            "placementHint": "bottom",
+            "insideSticky": false,
+            "insideBottomWrap": true
+          },
+          {
+            "text": "이 코스로 내 일정 만들기",
+            "visible": false,
+            "rect": {
+              "top": 0,
+              "bottom": 0,
+              "left": 0,
+              "right": 0,
+              "width": 0,
+              "height": 0
+            },
+            "placementHint": "sticky",
+            "insideSticky": true,
+            "insideBottomWrap": false
+          }
+        ],
+        "visibleCtaPlacements": [
+          "top",
+          "bottom"
+        ],
+        "stickyTop": 0,
+        "mapVisibleAboveSticky": 0,
+        "mapVisibleRatio": 0,
+        "titleRowShareAdjacent": true,
+        "titleRowClass": "mt-1 flex items-center justify-between gap-2",
+        "headingBeforeMapInDom": true,
+        "mapBeforeLodgingInDom": true,
+        "lodgingBeforeDaysInDom": true,
+        "ctaEvents": [
+          {
+            "event": "web_vital",
+            "surface": "course",
+            "props": {
+              "metric": "LCP",
+              "value": 136,
+              "lcpKind": "cover",
+              "ttfbMs": 33,
+              "loadDelayMs": 5,
+              "loadMs": 10,
+              "renderDelayMs": 89
+            }
+          },
+          {
+            "event": "web_vital",
+            "surface": "course",
+            "props": {
+              "metric": "CLS",
+              "value": 0.0010056793689727783
+            }
+          },
+          {
+            "event": "course_page_cta_click",
+            "surface": "course",
+            "props": {
+              "region": "도쿄",
+              "days": 3,
+              "placement": "top",
+              "source": "course"
+            }
+          },
+          {
+            "event": "course_page_cta_click",
+            "surface": "course",
+            "props": {
+              "region": "도쿄",
+              "days": 3,
+              "placement": "bottom",
+              "source": "course"
+            }
+          },
+          {
+            "event": "lodging_click",
+            "surface": "course",
+            "props": {
+              "provider": "trip",
+              "region": "도쿄",
+              "day": null,
+              "hasDates": false
+            }
+          }
+        ]
+      },
+      "shareClick": null
+    },
+    "1280": {
+      "url": "http://127.0.0.1:3126/course/%EB%8F%84%EC%BF%84/2%EB%B0%953%EC%9D%BC",
+      "status": 200,
+      "metrics": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "overflowX": false,
+        "docHeight": 2587,
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "h1Count": 1,
+        "cover": {
+          "rect": {
+            "top": 120,
+            "bottom": 395,
+            "left": 88,
+            "right": 719,
+            "width": 631,
+            "height": 276
+          },
+          "complete": true,
+          "naturalWidth": 720,
+          "naturalHeight": 405
+        },
+        "h1": {
+          "rect": {
+            "top": 433,
+            "bottom": 472,
+            "left": 88,
+            "right": 292,
+            "width": 204,
+            "height": 38
+          },
+          "text": "도쿄 2박3일 코스"
+        },
+        "intro": {
+          "top": 480,
+          "bottom": 529,
+          "left": 88,
+          "right": 719,
+          "width": 631,
+          "height": 50
+        },
+        "mapImg": {
+          "rect": {
+            "top": 553,
+            "bottom": 909,
+            "left": 88,
+            "right": 719,
+            "width": 631,
+            "height": 356
+          },
+          "complete": true,
+          "naturalWidth": 828,
+          "naturalHeight": 466
+        },
+        "summaryCard": {
+          "visible": true,
+          "rect": {
+            "top": 88,
+            "bottom": 361,
+            "left": 751,
+            "right": 1192,
+            "width": 441,
+            "height": 273
+          },
+          "className": "rounded-2xl border border-gh-line bg-white shadow-[var(--gh-shadow-card)] dark:border-slate-800 dark:bg-slate-900 hidden p-5 md:block"
+        },
+        "lodging": {
+          "visible": true,
+          "rect": {
+            "top": 373,
+            "bottom": 548,
+            "left": 751,
+            "right": 1192,
+            "width": 441,
+            "height": 175
+          },
+          "summaryVisible": true,
+          "summaryText": "숙소 제휴 링크 보기",
+          "summaryClass": "hidden min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-[13px] font-semibold text-gh-ink-2 md:flex dark:text-slate-200 [&::-webkit-details-marker]:hidden",
+          "title": "도쿄 숙소 보기",
+          "disclosure": true,
+          "links": [
+            {
+              "text": "트립닷컴에서 도쿄 숙소 보기",
+              "visible": true,
+              "rel": "sponsored nofollow noreferrer"
+            },
+            {
+              "text": "Klook에서 숙소 보기",
+              "visible": true,
+              "rel": "sponsored nofollow noreferrer"
+            }
+          ]
+        },
+        "gearPresent": false,
+        "gear": null,
+        "daySection": {
+          "visible": true,
+          "rect": {
+            "top": 933,
+            "bottom": 1290,
+            "left": 88,
+            "right": 719,
+            "width": 631,
+            "height": 357
+          },
+          "heading": "1일차4곳"
+        },
+        "stickyBar": {
+          "visible": false,
+          "rect": {
+            "top": 0,
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "width": 0,
+            "height": 0
+          },
+          "className": "sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] z-20 -mx-4 mt-6 border-t border-gh-line bg-gh-cream/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 md:hidden dark:border-slate-800 dark:bg-slate-900/95"
+        },
+        "bottomWrap": {
+          "visible": true,
+          "rect": {
+            "top": 2064,
+            "bottom": 2108,
+            "left": 88,
+            "right": 719,
+            "width": 631,
+            "height": 44
+          },
+          "className": "mt-5 hidden md:block"
+        },
+        "shareIcon": {
+          "visible": false,
+          "rect": {
+            "top": 0,
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "width": 0,
+            "height": 0
+          },
+          "ariaLabel": "공유",
+          "wrapClass": "relative shrink-0 md:hidden",
+          "wrapVisible": false,
+          "wrapRect": {
+            "top": 0,
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "width": 0,
+            "height": 0
+          }
+        },
+        "fullShare": {
+          "visible": true,
+          "rect": {
+            "top": 274,
+            "bottom": 318,
+            "left": 772,
+            "right": 1171,
+            "width": 399,
+            "height": 44
+          },
+          "text": "공유"
+        },
+        "ctas": [
+          {
+            "text": "이 코스로 내 일정 만들기",
+            "visible": true,
+            "rect": {
+              "top": 222,
+              "bottom": 266,
+              "left": 772,
+              "right": 1171,
+              "width": 399,
+              "height": 44
+            },
+            "placementHint": "top",
+            "insideSticky": false,
+            "insideBottomWrap": false
+          },
+          {
+            "text": "이 코스로 내 일정 만들기",
+            "visible": true,
+            "rect": {
+              "top": 2064,
+              "bottom": 2108,
+              "left": 88,
+              "right": 719,
+              "width": 631,
+              "height": 44
+            },
+            "placementHint": "bottom",
+            "insideSticky": false,
+            "insideBottomWrap": true
+          },
+          {
+            "text": "이 코스로 내 일정 만들기",
+            "visible": false,
+            "rect": {
+              "top": 0,
+              "bottom": 0,
+              "left": 0,
+              "right": 0,
+              "width": 0,
+              "height": 0
+            },
+            "placementHint": "sticky",
+            "insideSticky": true,
+            "insideBottomWrap": false
+          }
+        ],
+        "visibleCtaPlacements": [
+          "top",
+          "bottom"
+        ],
+        "stickyTop": 0,
+        "mapVisibleAboveSticky": 0,
+        "mapVisibleRatio": 0,
+        "titleRowShareAdjacent": true,
+        "titleRowClass": "mt-1 flex items-center justify-between gap-2",
+        "headingBeforeMapInDom": true,
+        "mapBeforeLodgingInDom": true,
+        "lodgingBeforeDaysInDom": true,
+        "ctaEvents": [
+          {
+            "event": "web_vital",
+            "surface": "course",
+            "props": {
+              "metric": "LCP",
+              "value": 1608,
+              "lcpKind": "map",
+              "ttfbMs": 31,
+              "loadDelayMs": 6,
+              "loadMs": 24,
+              "renderDelayMs": 1547
+            }
+          },
+          {
+            "event": "web_vital",
+            "surface": "course",
+            "props": {
+              "metric": "CLS",
+              "value": 0.001198974609375
+            }
+          },
+          {
+            "event": "course_page_cta_click",
+            "surface": "course",
+            "props": {
+              "region": "도쿄",
+              "days": 3,
+              "placement": "top",
+              "source": "course"
+            }
+          },
+          {
+            "event": "course_page_cta_click",
+            "surface": "course",
+            "props": {
+              "region": "도쿄",
+              "days": 3,
+              "placement": "bottom",
+              "source": "course"
+            }
+          },
+          {
+            "event": "lodging_click",
+            "surface": "course",
+            "props": {
+              "provider": "trip",
+              "region": "도쿄",
+              "day": null,
+              "hasDates": false
+            }
+          }
+        ]
+      },
+      "shareClick": null
+    }
+  },
+  "osaka": {
+    "390": {
+      "url": "http://127.0.0.1:3126/course/%EC%98%A4%EC%82%AC%EC%B9%B4/2%EB%B0%953%EC%9D%BC",
+      "status": 200,
+      "metrics": {
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "overflowX": false,
+        "docHeight": 2671,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "h1Count": 1,
+        "cover": {
+          "rect": {
+            "top": 112,
+            "bottom": 313,
+            "left": 16,
+            "right": 374,
+            "width": 358,
+            "height": 201
+          },
+          "complete": true,
+          "naturalWidth": 390,
+          "naturalHeight": 219
+        },
+        "h1": {
+          "rect": {
+            "top": 355,
+            "bottom": 390,
+            "left": 16,
+            "right": 222,
+            "width": 206,
+            "height": 35
+          },
+          "text": "오사카 2박3일 코스"
+        },
+        "intro": {
+          "top": 403,
+          "bottom": 477,
+          "left": 16,
+          "right": 374,
+          "width": 358,
+          "height": 74
+        },
+        "mapImg": {
+          "rect": {
+            "top": 501,
+            "bottom": 703,
+            "left": 16,
+            "right": 374,
+            "width": 358,
+            "height": 202
+          },
+          "complete": true,
+          "naturalWidth": 390,
+          "naturalHeight": 219
+        },
+        "summaryCard": {
+          "visible": false,
+          "rect": {
+            "top": 0,
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "width": 0,
+            "height": 0
+          },
+          "className": "rounded-2xl border border-gh-line bg-white shadow-[var(--gh-shadow-card)] dark:border-slate-800 dark:bg-slate-900 hidden p-5 md:block"
+        },
+        "lodging": {
+          "visible": true,
+          "rect": {
+            "top": 723,
+            "bottom": 901,
+            "left": 16,
+            "right": 374,
+            "width": 358,
+            "height": 178
+          },
+          "summaryVisible": false,
+          "summaryText": "숙소 제휴 링크 보기",
+          "summaryClass": "hidden min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-[13px] font-semibold text-gh-ink-2 md:flex dark:text-slate-200 [&::-webkit-details-marker]:hidden",
+          "title": "오사카 숙소 보기",
+          "disclosure": true,
+          "links": [
+            {
+              "text": "트립닷컴에서 오사카 숙소 보기",
+              "visible": true,
+              "rel": "sponsored nofollow noreferrer"
+            },
+            {
+              "text": "Klook에서 숙소 보기",
+              "visible": true,
+              "rel": "sponsored nofollow noreferrer"
+            }
+          ]
+        },
+        "gearPresent": false,
+        "gear": null,
+        "daySection": {
+          "visible": true,
+          "rect": {
+            "top": 925,
+            "bottom": 1282,
+            "left": 16,
+            "right": 374,
+            "width": 358,
+            "height": 357
+          },
+          "heading": "1일차4곳"
+        },
+        "stickyBar": {
+          "visible": true,
+          "rect": {
+            "top": 719,
+            "bottom": 788,
+            "left": 0,
+            "right": 390,
+            "width": 390,
+            "height": 69
+          },
+          "className": "sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] z-20 -mx-4 mt-6 border-t border-gh-line bg-gh-cream/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 md:hidden dark:border-slate-800 dark:bg-slate-900/95"
+        },
+        "bottomWrap": {
+          "visible": false,
+          "rect": {
+            "top": 0,
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "width": 0,
+            "height": 0
+          },
+          "className": "mt-5 hidden md:block"
+        },
+        "shareIcon": {
+          "visible": true,
+          "rect": {
+            "top": 351,
+            "bottom": 395,
+            "left": 330,
+            "right": 374,
+            "width": 44,
+            "height": 44
+          },
+          "ariaLabel": "공유",
+          "wrapClass": "relative shrink-0 md:hidden",
+          "wrapVisible": true,
+          "wrapRect": {
+            "top": 351,
+            "bottom": 395,
+            "left": 330,
+            "right": 374,
+            "width": 44,
+            "height": 44
+          }
+        },
+        "fullShare": {
+          "visible": false,
+          "rect": {
+            "top": 0,
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "width": 0,
+            "height": 0
+          },
+          "text": "공유"
+        },
+        "ctas": [
+          {
+            "text": "이 코스로 내 일정 만들기",
+            "visible": false,
+            "rect": {
+              "top": 0,
+              "bottom": 0,
+              "left": 0,
+              "right": 0,
+              "width": 0,
+              "height": 0
+            },
+            "placementHint": "top",
+            "insideSticky": false,
+            "insideBottomWrap": false
+          },
+          {
+            "text": "이 코스로 내 일정 만들기",
+            "visible": false,
+            "rect": {
+              "top": 0,
+              "bottom": 0,
+              "left": 0,
+              "right": 0,
+              "width": 0,
+              "height": 0
+            },
+            "placementHint": "bottom",
+            "insideSticky": false,
+            "insideBottomWrap": true
+          },
+          {
+            "text": "이 코스로 내 일정 만들기",
+            "visible": true,
+            "rect": {
+              "top": 732,
+              "bottom": 776,
+              "left": 16,
+              "right": 374,
+              "width": 358,
+              "height": 44
+            },
+            "placementHint": "sticky",
+            "insideSticky": true,
+            "insideBottomWrap": false
+          }
+        ],
+        "visibleCtaPlacements": [
+          "sticky"
+        ],
+        "stickyTop": 719,
+        "mapVisibleAboveSticky": 202.34375,
+        "mapVisibleRatio": 1,
+        "titleRowShareAdjacent": true,
+        "titleRowClass": "mt-1 flex items-center justify-between gap-2",
+        "headingBeforeMapInDom": true,
+        "mapBeforeLodgingInDom": true,
+        "lodgingBeforeDaysInDom": true
+      },
+      "shareClick": {
+        "text": "링크를 복사했어요",
+        "role": "status",
+        "ariaLive": "polite",
+        "opacity": "1",
+        "visible": true,
+        "rect": {
+          "top": 321,
+          "bottom": 347,
+          "left": 271,
+          "right": 374
+        },
+        "events": [
+          {
+            "event": "web_vital",
+            "surface": "course",
+            "props": {
+              "metric": "LCP",
+              "value": 128,
+              "lcpKind": "cover",
+              "ttfbMs": 30,
+              "loadDelayMs": 8,
+              "loadMs": 9,
+              "renderDelayMs": 82
+            }
+          },
+          {
+            "event": "web_vital",
+            "surface": "course",
+            "props": {
+              "metric": "CLS",
+              "value": 0
+            }
+          },
+          {
+            "event": "course_page_cta_click",
+            "surface": "course",
+            "props": {
+              "region": "오사카",
+              "days": 3,
+              "placement": "sticky",
+              "source": "course"
+            }
+          },
+          {
+            "event": "lodging_click",
+            "surface": "course",
+            "props": {
+              "provider": "trip",
+              "region": "오사카",
+              "day": null,
+              "hasDates": false
+            }
+          }
+        ]
+      }
+    },
+    "768": {
+      "url": "http://127.0.0.1:3126/course/%EC%98%A4%EC%82%AC%EC%B9%B4/2%EB%B0%953%EC%9D%BC",
+      "status": 200,
+      "metrics": {
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflowX": false,
+        "docHeight": 3243,
+        "viewport": {
+          "width": 768,
+          "height": 1024
+        },
+        "h1Count": 1,
+        "cover": {
+          "rect": {
+            "top": 120,
+            "bottom": 525,
+            "left": 24,
+            "right": 744,
+            "width": 720,
+            "height": 405
+          },
+          "complete": true,
+          "naturalWidth": 768,
+          "naturalHeight": 432
+        },
+        "h1": {
+          "rect": {
+            "top": 563,
+            "bottom": 598,
+            "left": 24,
+            "right": 230,
+            "width": 206,
+            "height": 35
+          },
+          "text": "오사카 2박3일 코스"
+        },
+        "intro": {
+          "top": 606,
+          "bottom": 655,
+          "left": 24,
+          "right": 696,
+          "width": 672,
+          "height": 50
+        },
+        "mapImg": {
+          "rect": {
+            "top": 679,
+            "bottom": 1085,
+            "left": 24,
+            "right": 744,
+            "width": 720,
+            "height": 406
+          },
+          "complete": true,
+          "naturalWidth": 768,
+          "naturalHeight": 432
+        },
+        "summaryCard": {
+          "visible": true,
+          "rect": {
+            "top": 1105,
+            "bottom": 1378,
+            "left": 24,
+            "right": 744,
+            "width": 720,
+            "height": 273
+          },
+          "className": "rounded-2xl border border-gh-line bg-white shadow-[var(--gh-shadow-card)] dark:border-slate-800 dark:bg-slate-900 hidden p-5 md:block"
+        },
+        "lodging": {
+          "visible": true,
+          "rect": {
+            "top": 1390,
+            "bottom": 1565,
+            "left": 24,
+            "right": 744,
+            "width": 720,
+            "height": 175
+          },
+          "summaryVisible": true,
+          "summaryText": "숙소 제휴 링크 보기",
+          "summaryClass": "hidden min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-[13px] font-semibold text-gh-ink-2 md:flex dark:text-slate-200 [&::-webkit-details-marker]:hidden",
+          "title": "오사카 숙소 보기",
+          "disclosure": true,
+          "links": [
+            {
+              "text": "트립닷컴에서 오사카 숙소 보기",
+              "visible": true,
+              "rel": "sponsored nofollow noreferrer"
+            },
+            {
+              "text": "Klook에서 숙소 보기",
+              "visible": true,
+              "rel": "sponsored nofollow noreferrer"
+            }
+          ]
+        },
+        "gearPresent": false,
+        "gear": null,
+        "daySection": {
+          "visible": true,
+          "rect": {
+            "top": 1589,
+            "bottom": 1946,
+            "left": 24,
+            "right": 744,
+            "width": 720,
+            "height": 357
+          },
+          "heading": "1일차4곳"
+        },
+        "stickyBar": {
+          "visible": false,
+          "rect": {
+            "top": 0,
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "width": 0,
+            "height": 0
+          },
+          "className": "sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] z-20 -mx-4 mt-6 border-t border-gh-line bg-gh-cream/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 md:hidden dark:border-slate-800 dark:bg-slate-900/95"
+        },
+        "bottomWrap": {
+          "visible": true,
+          "rect": {
+            "top": 2720,
+            "bottom": 2764,
+            "left": 24,
+            "right": 744,
+            "width": 720,
+            "height": 44
+          },
+          "className": "mt-5 hidden md:block"
+        },
+        "shareIcon": {
+          "visible": false,
+          "rect": {
+            "top": 0,
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "width": 0,
+            "height": 0
+          },
+          "ariaLabel": "공유",
+          "wrapClass": "relative shrink-0 md:hidden",
+          "wrapVisible": false,
+          "wrapRect": {
+            "top": 0,
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "width": 0,
+            "height": 0
+          }
+        },
+        "fullShare": {
+          "visible": true,
+          "rect": {
+            "top": 1291,
+            "bottom": 1335,
+            "left": 45,
+            "right": 723,
+            "width": 678,
+            "height": 44
+          },
+          "text": "공유"
+        },
+        "ctas": [
+          {
+            "text": "이 코스로 내 일정 만들기",
+            "visible": true,
+            "rect": {
+              "top": 1239,
+              "bottom": 1283,
+              "left": 45,
+              "right": 723,
+              "width": 678,
+              "height": 44
+            },
+            "placementHint": "top",
+            "insideSticky": false,
+            "insideBottomWrap": false
+          },
+          {
+            "text": "이 코스로 내 일정 만들기",
+            "visible": true,
+            "rect": {
+              "top": 2720,
+              "bottom": 2764,
+              "left": 24,
+              "right": 744,
+              "width": 720,
+              "height": 44
+            },
+            "placementHint": "bottom",
+            "insideSticky": false,
+            "insideBottomWrap": true
+          },
+          {
+            "text": "이 코스로 내 일정 만들기",
+            "visible": false,
+            "rect": {
+              "top": 0,
+              "bottom": 0,
+              "left": 0,
+              "right": 0,
+              "width": 0,
+              "height": 0
+            },
+            "placementHint": "sticky",
+            "insideSticky": true,
+            "insideBottomWrap": false
+          }
+        ],
+        "visibleCtaPlacements": [
+          "top",
+          "bottom"
+        ],
+        "stickyTop": 0,
+        "mapVisibleAboveSticky": 0,
+        "mapVisibleRatio": 0,
+        "titleRowShareAdjacent": true,
+        "titleRowClass": "mt-1 flex items-center justify-between gap-2",
+        "headingBeforeMapInDom": true,
+        "mapBeforeLodgingInDom": true,
+        "lodgingBeforeDaysInDom": true,
+        "ctaEvents": [
+          {
+            "event": "web_vital",
+            "surface": "course",
+            "props": {
+              "metric": "LCP",
+              "value": 156,
+              "lcpKind": "cover",
+              "ttfbMs": 30,
+              "loadDelayMs": 6,
+              "loadMs": 14,
+              "renderDelayMs": 107
+            }
+          },
+          {
+            "event": "web_vital",
+            "surface": "course",
+            "props": {
+              "metric": "CLS",
+              "value": 0.0011148452758789062
+            }
+          },
+          {
+            "event": "course_page_cta_click",
+            "surface": "course",
+            "props": {
+              "region": "오사카",
+              "days": 3,
+              "placement": "top",
+              "source": "course"
+            }
+          },
+          {
+            "event": "course_page_cta_click",
+            "surface": "course",
+            "props": {
+              "region": "오사카",
+              "days": 3,
+              "placement": "bottom",
+              "source": "course"
+            }
+          },
+          {
+            "event": "lodging_click",
+            "surface": "course",
+            "props": {
+              "provider": "trip",
+              "region": "오사카",
+              "day": null,
+              "hasDates": false
+            }
+          }
+        ]
+      },
+      "shareClick": null
+    },
+    "1280": {
+      "url": "http://127.0.0.1:3126/course/%EC%98%A4%EC%82%AC%EC%B9%B4/2%EB%B0%953%EC%9D%BC",
+      "status": 200,
+      "metrics": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "overflowX": false,
+        "docHeight": 2587,
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "h1Count": 1,
+        "cover": {
+          "rect": {
+            "top": 120,
+            "bottom": 395,
+            "left": 88,
+            "right": 719,
+            "width": 631,
+            "height": 276
+          },
+          "complete": true,
+          "naturalWidth": 720,
+          "naturalHeight": 405
+        },
+        "h1": {
+          "rect": {
+            "top": 433,
+            "bottom": 472,
+            "left": 88,
+            "right": 318,
+            "width": 230,
+            "height": 38
+          },
+          "text": "오사카 2박3일 코스"
+        },
+        "intro": {
+          "top": 480,
+          "bottom": 529,
+          "left": 88,
+          "right": 719,
+          "width": 631,
+          "height": 50
+        },
+        "mapImg": {
+          "rect": {
+            "top": 553,
+            "bottom": 909,
+            "left": 88,
+            "right": 719,
+            "width": 631,
+            "height": 356
+          },
+          "complete": true,
+          "naturalWidth": 828,
+          "naturalHeight": 466
+        },
+        "summaryCard": {
+          "visible": true,
+          "rect": {
+            "top": 88,
+            "bottom": 361,
+            "left": 751,
+            "right": 1192,
+            "width": 441,
+            "height": 273
+          },
+          "className": "rounded-2xl border border-gh-line bg-white shadow-[var(--gh-shadow-card)] dark:border-slate-800 dark:bg-slate-900 hidden p-5 md:block"
+        },
+        "lodging": {
+          "visible": true,
+          "rect": {
+            "top": 373,
+            "bottom": 548,
+            "left": 751,
+            "right": 1192,
+            "width": 441,
+            "height": 175
+          },
+          "summaryVisible": true,
+          "summaryText": "숙소 제휴 링크 보기",
+          "summaryClass": "hidden min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-[13px] font-semibold text-gh-ink-2 md:flex dark:text-slate-200 [&::-webkit-details-marker]:hidden",
+          "title": "오사카 숙소 보기",
+          "disclosure": true,
+          "links": [
+            {
+              "text": "트립닷컴에서 오사카 숙소 보기",
+              "visible": true,
+              "rel": "sponsored nofollow noreferrer"
+            },
+            {
+              "text": "Klook에서 숙소 보기",
+              "visible": true,
+              "rel": "sponsored nofollow noreferrer"
+            }
+          ]
+        },
+        "gearPresent": false,
+        "gear": null,
+        "daySection": {
+          "visible": true,
+          "rect": {
+            "top": 933,
+            "bottom": 1290,
+            "left": 88,
+            "right": 719,
+            "width": 631,
+            "height": 357
+          },
+          "heading": "1일차4곳"
+        },
+        "stickyBar": {
+          "visible": false,
+          "rect": {
+            "top": 0,
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "width": 0,
+            "height": 0
+          },
+          "className": "sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] z-20 -mx-4 mt-6 border-t border-gh-line bg-gh-cream/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 md:hidden dark:border-slate-800 dark:bg-slate-900/95"
+        },
+        "bottomWrap": {
+          "visible": true,
+          "rect": {
+            "top": 2064,
+            "bottom": 2108,
+            "left": 88,
+            "right": 719,
+            "width": 631,
+            "height": 44
+          },
+          "className": "mt-5 hidden md:block"
+        },
+        "shareIcon": {
+          "visible": false,
+          "rect": {
+            "top": 0,
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "width": 0,
+            "height": 0
+          },
+          "ariaLabel": "공유",
+          "wrapClass": "relative shrink-0 md:hidden",
+          "wrapVisible": false,
+          "wrapRect": {
+            "top": 0,
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "width": 0,
+            "height": 0
+          }
+        },
+        "fullShare": {
+          "visible": true,
+          "rect": {
+            "top": 274,
+            "bottom": 318,
+            "left": 772,
+            "right": 1171,
+            "width": 399,
+            "height": 44
+          },
+          "text": "공유"
+        },
+        "ctas": [
+          {
+            "text": "이 코스로 내 일정 만들기",
+            "visible": true,
+            "rect": {
+              "top": 222,
+              "bottom": 266,
+              "left": 772,
+              "right": 1171,
+              "width": 399,
+              "height": 44
+            },
+            "placementHint": "top",
+            "insideSticky": false,
+            "insideBottomWrap": false
+          },
+          {
+            "text": "이 코스로 내 일정 만들기",
+            "visible": true,
+            "rect": {
+              "top": 2064,
+              "bottom": 2108,
+              "left": 88,
+              "right": 719,
+              "width": 631,
+              "height": 44
+            },
+            "placementHint": "bottom",
+            "insideSticky": false,
+            "insideBottomWrap": true
+          },
+          {
+            "text": "이 코스로 내 일정 만들기",
+            "visible": false,
+            "rect": {
+              "top": 0,
+              "bottom": 0,
+              "left": 0,
+              "right": 0,
+              "width": 0,
+              "height": 0
+            },
+            "placementHint": "sticky",
+            "insideSticky": true,
+            "insideBottomWrap": false
+          }
+        ],
+        "visibleCtaPlacements": [
+          "top",
+          "bottom"
+        ],
+        "stickyTop": 0,
+        "mapVisibleAboveSticky": 0,
+        "mapVisibleRatio": 0,
+        "titleRowShareAdjacent": true,
+        "titleRowClass": "mt-1 flex items-center justify-between gap-2",
+        "headingBeforeMapInDom": true,
+        "mapBeforeLodgingInDom": true,
+        "lodgingBeforeDaysInDom": true,
+        "ctaEvents": [
+          {
+            "event": "web_vital",
+            "surface": "course",
+            "props": {
+              "metric": "LCP",
+              "value": 1604,
+              "lcpKind": "map",
+              "ttfbMs": 30,
+              "loadDelayMs": 7,
+              "loadMs": 29,
+              "renderDelayMs": 1537
+            }
+          },
+          {
+            "event": "web_vital",
+            "surface": "course",
+            "props": {
+              "metric": "CLS",
+              "value": 0.0013057373046875
+            }
+          },
+          {
+            "event": "course_page_cta_click",
+            "surface": "course",
+            "props": {
+              "region": "오사카",
+              "days": 3,
+              "placement": "top",
+              "source": "course"
+            }
+          },
+          {
+            "event": "course_page_cta_click",
+            "surface": "course",
+            "props": {
+              "region": "오사카",
+              "days": 3,
+              "placement": "bottom",
+              "source": "course"
+            }
+          },
+          {
+            "event": "lodging_click",
+            "surface": "course",
+            "props": {
+              "provider": "trip",
+              "region": "오사카",
+              "day": null,
+              "hasDates": false
+            }
+          }
+        ]
+      },
+      "shareClick": null
+    }
+  }
+}
