@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { pool } from "./db";
 import { isBotUserAgent } from "@/lib/botUserAgent";
+import { SEARCH_CALLERS, type SearchCaller } from "@/lib/searchCaller";
 
 /**
  * Google Maps Platform 월 무료 한도 가드 — 작업지시서 2026-10-14 "긴급: #319 이후 Places 호출 비용 — 무료 한도 안으로 막는 가드" §2①②.
@@ -229,6 +230,34 @@ async function bumpAudience(sku: MapsSku, delta: 1 | -1, now: Date): Promise<voi
   if (aud && currentMapsSource() === "user") await bump(mapsAudienceDayKey(sku, aud, now), delta);
 }
 
+/**
+ * /api/places/search 호출자 종류(same-origin · cross-site · none)와 검색어 해시 — 작업지시서 2026-12-26. Google 을 실제로 부른(예약 성공) 호출만 센다.
+ * 검색어 원문·IP 는 저장하지 않는다(서로 다른 검색어 수는 해시 키 존재 여부로만 센다). 계측 전용 — 호출을 막지 않는다.
+ */
+const searchCallerContext = new AsyncLocalStorage<{ caller: SearchCaller; queryHash: string | null }>();
+export function runWithSearchCaller<T>(info: { caller: SearchCaller; queryHash: string | null }, fn: () => Promise<T>): Promise<T> {
+  return searchCallerContext.run(info, fn);
+}
+export function searchCallerDayKey(sku: MapsSku, caller: SearchCaller, now = new Date()): string {
+  return `maps-ops-day-caller:${sku}:${caller}:${ptDateString(now)}`;
+}
+export function searchDistinctDayKey(now = new Date()): string {
+  return `maps-search-distinct:${ptDateString(now)}`;
+}
+function searchQueryDayKey(hash: string, now: Date): string {
+  return `maps-search-q:${ptDateString(now)}:${hash}`;
+}
+async function bumpSearchCaller(sku: MapsSku, delta: 1 | -1, now: Date): Promise<void> {
+  const info = searchCallerContext.getStore();
+  if (!info || currentMapsSource() !== "user") return;
+  await bump(searchCallerDayKey(sku, info.caller, now), delta);
+  // 오늘 처음 보는 검색어면 서로 다른 검색어 수를 +1 (같은 요청이 text-pro·text-enterprise 를 둘 다 불러도 한 번만 센다).
+  if (delta === 1 && info.queryHash && (sku === "text-pro" || sku === "text-enterprise")) {
+    const r = await pool.query(`insert into place_candidate_cache (cache_key, payload) values ($1, '{}'::jsonb) on conflict (cache_key) do nothing returning cache_key`, [searchQueryDayKey(info.queryHash, now)]);
+    if ((r.rowCount ?? 0) > 0) await bump(searchDistinctDayKey(now), 1);
+  }
+}
+
 /** 지금 호출의 출처(워밍 크론이면 "warm", 그 밖엔 "user"). */
 export function currentMapsSource(): MapsCallSource {
   return sourceContext.getStore() ?? "user";
@@ -423,6 +452,7 @@ export async function reserveMapsOp(sku: MapsSku, now = new Date()): Promise<{ a
         await bump(mapsSourceDayKey(sku, currentMapsSource(), now), 1);
         await bumpRoute(sku, 1, now);
         await bumpAudience(sku, 1, now);
+        await bumpSearchCaller(sku, 1, now);
       }
       await bumpPhotoScreen(sku, 1, now);
       tallyTextPro(sku, 1);
@@ -493,6 +523,7 @@ export async function releaseMapsOp(sku: MapsSku, now = new Date()): Promise<voi
       await bump(mapsSourceDayKey(sku, currentMapsSource(), now), -1);
       await bumpRoute(sku, -1, now);
       await bumpAudience(sku, -1, now);
+      await bumpSearchCaller(sku, -1, now);
     }
     await bumpPhotoScreen(sku, -1, now);
     const agg = aggFor(sku);
@@ -603,6 +634,8 @@ export interface MapsSkuUsage {
   todayBySource?: Partial<Record<MapsCallSource | `user:${MapsUserRoute}`, number | null>>;
   /** 같은 사용자 호출을 사람/봇으로 나눈 오늘 호출 수(페이싱 SKU, 라우트가 표시한 호출만). */
   todayByAudience?: Record<MapsAudience, number | null>;
+  /** /api/places/search 에서 Google 을 부른 오늘 호출을 호출자 종류별로(페이싱 SKU) — 계측 전용. */
+  searchCallersToday?: Record<SearchCaller, number | null>;
   count: number | null;
   limit: number;
   freeLimit: number;
@@ -626,6 +659,8 @@ export type MapsUsage = Record<MapsSku, MapsSkuUsage> & {
   getPlaceAll: MapsDailyUsage;
   /** 오늘 화면별 photos 호출 수(사용자 출처, 과금된 호출만 — CDN 캐시 히트 제외). 화면은 Referer 경로로 가른다. */
   photosByScreenToday: Record<PhotoScreen, number | null>;
+  /** 오늘 Google 을 부른 검색의 서로 다른 검색어 수(원문은 저장하지 않는다). */
+  searchDistinctQueriesToday: number | null;
 };
 
 async function dailyUsage(agg: MapsDailyAgg, now: Date): Promise<MapsDailyUsage> {
@@ -654,6 +689,7 @@ export async function getMapsUsage(now = new Date()): Promise<MapsUsage> {
         todayCount,
         todayLimit,
         ...(bySource ? { todayByAudience: Object.fromEntries(await Promise.all(MAPS_AUDIENCES.map(async (a) => [a, await readCounter(mapsAudienceDayKey(s, a, now))] as const))) as Record<MapsAudience, number | null> } : {}),
+        ...(bySource ? { searchCallersToday: Object.fromEntries(await Promise.all(SEARCH_CALLERS.map(async (c) => [c, await readCounter(searchCallerDayKey(s, c, now))] as const))) as Record<SearchCaller, number | null> } : {}),
         ...(bySource ? { todayBySource: Object.fromEntries(bySource) as NonNullable<MapsSkuUsage["todayBySource"]> } : {}),
       };
     }),
@@ -665,6 +701,7 @@ export async function getMapsUsage(now = new Date()): Promise<MapsUsage> {
     textSearchAll,
     getPlaceAll,
     photosByScreenToday: Object.fromEntries(screens) as Record<PhotoScreen, number | null>,
+    searchDistinctQueriesToday: await readCounter(searchDistinctDayKey(now)),
   };
 }
 
