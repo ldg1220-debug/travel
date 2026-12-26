@@ -97,12 +97,15 @@ describe("다낭·방콕·하노이 대표 명소 별칭(2026-12-20)", () => {
     ["카오산 로드", "카오산로드"],
     ["호안끼엠 호", "호안끼엠 호수"],
     ["Hoan Kiem Lake", "호안끼엠 호수"],
+    ["Shibuya Scramble Crossing", "시부야 스크램블 교차로"],
+    ["시부야 교차로", "시부야 스크램블 교차로"],
   ];
   it.each(cases)("%s ↔ %s", (name, dict) => {
     expect(matchesLandmarkName(name, dict)).toBe(true);
   });
   it("다른 장소·부분 지점은 잡히지 않는다", () => {
     expect(matchesLandmarkName("시부야 스크램블 스퀘어", "시부야 스크램블 교차로")).toBe(false);
+    expect(matchesLandmarkName("스타벅스 시부야 츠타야점", "시부야 스크램블 교차로")).toBe(false);
     expect(matchesLandmarkName("호안끼엠 호수 입구", "호안끼엠 호수")).toBe(false);
     expect(matchesLandmarkName("호안끼엠 호수 주차장", "호안끼엠 호수")).toBe(false);
     expect(matchesLandmarkName("호안끼엠 호 입구", "호안끼엠 호수")).toBe(false);
@@ -113,6 +116,7 @@ describe("다낭·방콕·하노이 대표 명소 별칭(2026-12-20)", () => {
     expect(landmarkKoreanName("다낭", "Da Nang Cathedral")).toBe("다낭 대성당");
     expect(landmarkKoreanName("방콕", "Khaosan Road")).toBe("카오산로드");
     expect(landmarkKoreanName("하노이", "Hoan Kiem Lake")).toBe("호안끼엠 호수");
+    expect(landmarkKoreanName("도쿄", "Shibuya Scramble Crossing")).toBe("시부야 스크램블 교차로");
     expect(landmarkKoreanName("도쿄", "시부야 스크램블 스퀘어")).toBeNull();
   });
   it("다른 지역에서는 별칭이 번지지 않고, 이미 한글인 이름은 그대로다", () => {
