@@ -20,9 +20,11 @@ export function stripNameTail(name: string): string {
 /**
  * 잘못 굳은 한글 음역 바로잡기 — 지시서 2026-12-21. 정리를 마친 이름이 정확히 일치할 때만 바꾼다(표시 전용, 원문은 originalName 에 남는다).
  * "퍼 삭 하노이" 는 Google 한국어 이름인데 Phố Sách(책 거리)를 쌀국수(퍼)로 읽은 음역이다.
+ * "코렌 비비큐 바 명단" 은 Google 한국어 이름("Korean BBQ Bar Myeongdan")의 글자대로 음역 — 지시서 2026-12-27, 실제 상호는 "명단 바베큐바".
  */
 const KOREAN_NAME_FIXES: Record<string, string> = {
   "퍼 삭 하노이": "하노이 책거리",
+  "코렌 비비큐 바 명단": "명단 바베큐바",
 };
 
 function stripDashTail(sepped: string): string {

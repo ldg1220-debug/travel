@@ -105,6 +105,9 @@ describe("stripForeignParen — 원어 괄호 병기 (작업지시서 2026-12-02
     expect(stripForeignParen("퍼 삭 하노이 (Phố Sách Hà Nội)")).toBe("퍼 삭 하노이");
     expect(stripNameTail("퍼 삭 하노이 (Phố Sách Hà Nội)")).toBe("하노이 책거리");
   });
+  it("코렌 비비큐 바 명단 → 명단 바베큐바 (국내 한글 이름도 같은 바로잡기, 2026-12-27)", () => {
+    expect(stripNameTail("코렌 비비큐 바 명단")).toBe("명단 바베큐바");
+  });
   it("3D 아트 인 파래다이스 뮤지엄 - 다낭 (3D Art in Paradise Museum)", () => {
     expect(stripNameTail("3D 아트 인 파래다이스 뮤지엄 - 다낭 (3D Art in Paradise Museum)")).toBe("3D 아트 인 파래다이스 뮤지엄");
   });
