@@ -273,7 +273,7 @@ export const DISCOVER_SPOT_IMAGES: Record<string, DiscoverSpotImage> = {
   },
   "o-th2": {
     "src": "/discover/spots/o-th2.webp",
-    "credit": "Thomas Woodtli from Zürich, Switzerland",
+    "credit": "Thomas Woodtli",
     "license": "CC BY-SA 2.0",
     "sourceUrl": "https://commons.wikimedia.org/wiki/File:Chatuchak_Clock_Tower_(28102254850).jpg"
   },
@@ -315,7 +315,7 @@ export const DISCOVER_SPOT_IMAGES: Record<string, DiscoverSpotImage> = {
   },
   "o-us3": {
     "src": "/discover/spots/o-us3.webp",
-    "credit": "Mack Male from Edmonton, AB, Canada",
+    "credit": "Mack Male",
     "license": "CC BY-SA 2.0",
     "sourceUrl": "https://commons.wikimedia.org/wiki/File:New_York_(11600740003).jpg"
   },
