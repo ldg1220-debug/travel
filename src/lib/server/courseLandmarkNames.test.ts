@@ -19,6 +19,7 @@ vi.mock("./mapsBudget", () => ({
   isMapsThrottled: async () => false,
 }));
 
+import { landmarkKoreanName, matchesLandmarkName } from "../requiredLandmarkNames";
 import { fetchAreaCandidates, fetchLandmarkCandidates, isTrailCourse, isWholeParkOrMountain, isValidPlace, REQUIRED_LANDMARK_NAMES } from "./courseRecommend";
 
 // 작업지시서 2026-10-28 §1⑦ — 경주 대표 명소 이름 사전
@@ -443,5 +444,59 @@ describe("fetchLandmarkCandidates — 오사카 이름 사전", () => {
     const before = dictQueries().length;
     await fetchLandmarkCandidates("overseas", "오사카");
     expect(dictQueries().length).toBe(before);
+  });
+});
+
+// 작업지시서 2026-12-26 (삿포로) — 사전·별칭 · 기본 풀에 있는 명소는 이름 검색 생략
+describe("삿포로 이름 사전", () => {
+  it("별칭·부분 지점 매칭", () => {
+    expect(matchesLandmarkName("삿포로시 시계탑", "삿포로 시계탑")).toBe(true);
+    expect(matchesLandmarkName("Sapporo Clock Tower", "삿포로 시계탑")).toBe(true);
+    expect(matchesLandmarkName("Odori Park", "오도리 공원")).toBe(true);
+    expect(matchesLandmarkName("大通公園", "오도리 공원")).toBe(true);
+    expect(matchesLandmarkName("Susukino", "스스키노")).toBe(true);
+    expect(matchesLandmarkName("오도리 공원 입구", "오도리 공원")).toBe(false);
+    expect(REQUIRED_LANDMARK_NAMES["삿포로"]?.[0]).toBe("오도리 공원");
+    expect((REQUIRED_LANDMARK_NAMES["삿포로"] ?? []).length).toBeLessThanOrEqual(6);
+  });
+  it("landmarkKoreanName", () => {
+    expect(landmarkKoreanName("삿포로", "Odori Park")).toBe("오도리 공원");
+  });
+});
+
+describe("fetchLandmarkCandidates — 기본 풀에 있는 사전 명소는 이름 검색 생략", () => {
+  const mk = (id: string, text: string, i: number) => ({ id, displayName: { text }, location: { latitude: 43.06 + i * 0.001, longitude: 141.35 }, primaryType: "tourist_attraction" });
+  beforeEach(() => {
+    cache.clear();
+    vi.stubEnv("GOOGLE_PLACES_API_KEY", "test-key");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: { body: string }) => {
+        const query = (JSON.parse(init.body) as { textQuery: string }).textQuery;
+        const dict = REQUIRED_LANDMARK_NAMES["삿포로"] ?? [];
+        const places = dict.some((n) => query.includes(n))
+          ? [mk(`t-${query}`, query.replace("삿포로 ", ""), 9)]
+          : [mk("b1", "Odori Park", 0), mk("b2", "삿포로시 시계탑", 1)];
+        return { ok: true, status: 200, json: async () => ({ places }) };
+      }),
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+  const queries = () => (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => (JSON.parse((c[1] as { body: string }).body) as { textQuery: string }).textQuery);
+
+  it("기본 풀에 있는 이름은 검색하지 않고, 없는 이름은 검색한다", async () => {
+    const reports: Array<{ namedFound: number; namedFailed: Array<{ name: string; reason: string }> }> = [];
+    const pool = await fetchLandmarkCandidates("overseas", "삿포로", undefined, { onNamedReport: (r) => reports.push(r) });
+    const q = queries();
+    expect(q.some((s) => s.includes("오도리 공원"))).toBe(false);
+    expect(q.some((s) => s.includes("삿포로 시계탑"))).toBe(false);
+    expect(q.some((s) => s.includes("스스키노"))).toBe(true);
+    expect(q.some((s) => s.includes("삿포로 TV 타워"))).toBe(true);
+    expect(pool.find((p) => p.id === "b1")?.searchRank).toBe(0);
+    expect(pool.find((p) => p.id === "b2")?.searchRank).toBe(2);
+    expect(reports[0].namedFound).toBeGreaterThanOrEqual(2);
   });
 });

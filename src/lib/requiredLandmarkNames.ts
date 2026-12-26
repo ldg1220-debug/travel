@@ -25,6 +25,8 @@ export const REQUIRED_LANDMARK_NAMES: Readonly<Record<string, readonly string[]>
   홍콩: ["빅토리아 피크", "스타의 거리", "스타페리", "만모 사원", "템플스트리트 야시장", "빅토리아 하버"],
   // 작업지시서 2026-11-26 (오사카) — 신사이바시·구로몬 시장·우메다 스카이 빌딩이 빠지지 않게, 대표 1번은 오사카 성. "쓰텐카쿠" 는 "쓰텐카쿠 전망대" 도 포함 매칭. "OO 역"·"OO 입구"·"주차장"·"매표소"·"OO 정류장" 은 사전 이름을 포함하지 않거나 isNamePartOnly 로 제외
   오사카: ["오사카 성", "도톤보리", "신사이바시", "구로몬 시장", "우메다 스카이 빌딩", "쓰텐카쿠"],
+  // 작업지시서 2026-12-26 (삿포로) — 오도리 공원·스스키노가 빠지고 시내에서 먼 시라이토 폭포가 들어가던 문제. 대표 1번은 오도리 공원. "오도리 공원 OO 입구/역" 같은 부분 지점은 isNamePartOnly 규칙으로 제외
+  삿포로: ["오도리 공원", "삿포로 TV 타워", "삿포로 시계탑", "스스키노", "니조 시장", "삿포로 맥주 박물관"],
 };
 
 const compactLandmark = (s: string) => s.toLowerCase().replace(/\s+/g, "");
@@ -79,6 +81,10 @@ export const LANDMARK_ALIASES: Readonly<Record<string, readonly string[]>> = {
   카오산로드: ["Khaosan Road", "Khao San Road", "카오산 로드"],
   "호안끼엠 호수": ["호안끼엠 호", "Hoan Kiem Lake"],
   // 작업지시서 2026-12-26 — 도쿄 시부야 교차로의 Google 영문 표기. "시부야 스크램블 스퀘어"(빌딩)·"스타벅스 시부야 츠타야점"은 매칭되면 안 된다.
+  // 작업지시서 2026-12-26 (삿포로) — Google 표기 차이(삿포로시 시계탑·영문·일문)
+  "삿포로 시계탑": ["삿포로시 시계탑", "Sapporo Clock Tower", "札幌市時計台"],
+  "오도리 공원": ["Odori Park", "大通公園"],
+  스스키노: ["Susukino", "すすきの"],
   "시부야 스크램블 교차로": ["Shibuya Scramble Crossing", "시부야 교차로", "渋谷スクランブル交差点"],
 };
 
