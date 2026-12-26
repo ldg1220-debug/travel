@@ -14,7 +14,12 @@ export function hasHangul(name: string): boolean {
  */
 export function stripNameTail(name: string): string {
   const cleaned = stripDomesticTail(stripDashTail(stripLatinTail(stripCjkTail(stripCjkHead(stripForeignParen(stripNameSeparator(name)))))));
-  return KOREAN_NAME_FIXES[cleaned] ?? cleaned;
+  return fixKoreanName(cleaned);
+}
+
+/** 최종 표시 이름에도 대는 바로잡기 — 저장된 한글 표기(ko)가 잘못 굳은 음역일 때(지시서 2026-12-27). 정확히 일치할 때만 바꾼다. */
+export function fixKoreanName(name: string): string {
+  return KOREAN_NAME_FIXES[name] ?? name;
 }
 
 /**
