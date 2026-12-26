@@ -1570,6 +1570,12 @@ export async function fetchLandmarkCandidates(
   const named: Place[] = (
     await Promise.all(
       requiredNames.map(async (name, i): Promise<Place | null> => {
+        // 작업지시서 2026-12-26 (삿포로) — 기본 풀(`{도시} 관광지`)에 이미 사전 명소가 있으면 이름 검색(Google 호출)을 건너뛴다.
+        const baseHit = base.find((p) => matchesLandmarkName(p.name, name));
+        if (baseHit) {
+          namedLog.set(name, { hit: baseHit.name, reason: "ok(base)" });
+          return { ...baseHit, searchRank: i };
+        }
         let failStatus: number | null = null;
         const hits = await fetchLandmarkPool(`landmark-named:${scope}:${cityKey}:${compactName(name)}`, `${city} ${name}`, undefined, (status) => {
           failStatus = status;

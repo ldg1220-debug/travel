@@ -31,7 +31,7 @@ export interface CourseSkeleton {
 
 /** 화면 전용 명소 — REQUIRED_LANDMARK_NAMES 에 넣으면 코스를 만들 때 이름 검색(Google)이 늘어나므로 따로 둔다. */
 const DISPLAY_ONLY_LANDMARKS: Readonly<Record<string, readonly string[]>> = {
-  삿포로: ["오도리 공원", "삿포로 시계탑", "삿포로 맥주 박물관", "모이와야마 전망대", "홋카이도 신궁", "니조 시장"],
+  // 삿포로는 작업지시서 2026-12-26 에 REQUIRED_LANDMARK_NAMES 로 옮겼다.
 };
 
 function landmarksOf(region: string): readonly string[] {

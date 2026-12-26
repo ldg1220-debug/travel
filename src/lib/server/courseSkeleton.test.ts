@@ -56,8 +56,8 @@ describe("courseSkeleton", () => {
     expect(landmarkOutline("홍콩", 3, null)?.kind).toBe("list");
   });
 
-  it("삿포로는 화면 전용 목록을 쓰고(이름 검색 사전에는 없음), 사전이 없는 지역은 null", () => {
-    expect(REQUIRED_LANDMARK_NAMES["삿포로"]).toBeUndefined();
+  it("삿포로는 이름 사전 목록을 쓰고, 사전이 없는 지역은 null", () => {
+    expect(REQUIRED_LANDMARK_NAMES["삿포로"]).toBeDefined();
     expect(landmarkOutline("삿포로", 4, null)).toMatchObject({ kind: "list" });
     expect(landmarkOutline("통영", 2, null)).toBeNull();
   });
