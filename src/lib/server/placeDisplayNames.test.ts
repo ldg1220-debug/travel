@@ -219,6 +219,14 @@ describe("색인 코스 4곳 표시 결과", () => {
   });
 });
 
+describe("displaySpot — 저장된 한글 표기에도 음역 바로잡기(지시서 2026-12-27)", () => {
+  it("영문 원래 이름 + 저장된 ko 가 잘못된 음역이면 바로잡고 원문은 originalName", () => {
+    const s = displaySpot({ name: "Koren bbq bar MYEONDAN", originalName: undefined }, "코렌 비비큐 바 명단");
+    expect(s.name).toBe("명단 바베큐바");
+    expect(s.originalName).toBe("Koren bbq bar MYEONDAN");
+  });
+});
+
 describe("applyDisplayNamesStale — 지시서 2026-12-20 #751 (TTL 지난 저장본 표시)", () => {
   const spot = (name: string, placeId = PID_A) => ({ name, placeId }) as unknown as import("./courseBrief").CourseBriefSpot;
 

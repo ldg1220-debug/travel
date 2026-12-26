@@ -1,5 +1,5 @@
 import { pool } from "./db";
-import { formatKoreanDisplay, knownKoreanName, needsKoreanName, stripNameTail } from "@/lib/placeDisplayName";
+import { fixKoreanName, formatKoreanDisplay, knownKoreanName, needsKoreanName, stripNameTail } from "@/lib/placeDisplayName";
 import { landmarkKoreanName } from "@/lib/requiredLandmarkNames";
 import { isLiveGooglePlaceId } from "./courseBrief";
 import type { CourseBriefSpot } from "./courseBrief";
@@ -160,7 +160,7 @@ export function displaySpot<S extends Pick<CourseBriefSpot, "name" | "originalNa
   const stripped = stripNameTail(spot.name);
   // 사전 대표 명소가 한글 없는 이름의 장소("Man Mo Temple")로 잡혔으면 사전 한글 이름을 쓴다(placeId·좌표는 그대로, 2026-12-05).
   // 저장분·원어명이 없으면 확인 표기 사전(공식·통용 이름이 분명한 곳만)으로.
-  const formatted = formatKoreanDisplay(ko ?? knownKoreanName(stripped), stripped);
+  const formatted = fixKoreanName(formatKoreanDisplay(ko ?? knownKoreanName(stripped), stripped));
   const name = landmarkKoreanName(region, formatted) ?? formatted;
   if (name === spot.name) return spot;
   return { ...spot, name, originalName: spot.originalName ?? spot.name };
