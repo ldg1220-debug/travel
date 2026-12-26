@@ -115,6 +115,15 @@ describe("다낭·방콕·하노이 대표 명소 별칭(2026-12-20)", () => {
     expect(landmarkKoreanName("하노이", "Hoan Kiem Lake")).toBe("호안끼엠 호수");
     expect(landmarkKoreanName("도쿄", "시부야 스크램블 스퀘어")).toBeNull();
   });
+  it("도쿄 시부야 스크램블 교차로 별칭(2026-12-26)", () => {
+    for (const n of ["Shibuya Scramble Crossing", "시부야 교차로", "渋谷スクランブル交差点"]) {
+      expect(matchesLandmarkName(n, "시부야 스크램블 교차로")).toBe(true);
+    }
+    expect(matchesLandmarkName("스타벅스 시부야 츠타야점", "시부야 스크램블 교차로")).toBe(false);
+    expect(matchesLandmarkName("시부야 스크램블 스퀘어", "시부야 스크램블 교차로")).toBe(false);
+    expect(landmarkKoreanName("도쿄", "Shibuya Scramble Crossing")).toBe("시부야 스크램블 교차로");
+    expect(landmarkKoreanName("오사카", "Shibuya Scramble Crossing")).toBeNull();
+  });
   it("다른 지역에서는 별칭이 번지지 않고, 이미 한글인 이름은 그대로다", () => {
     expect(landmarkKoreanName("도쿄", "Dragon Bridge")).toBeNull();
     expect(landmarkKoreanName("방콕", "Dragon Bridge")).toBeNull();

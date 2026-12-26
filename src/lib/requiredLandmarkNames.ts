@@ -78,6 +78,8 @@ export const LANDMARK_ALIASES: Readonly<Record<string, readonly string[]>> = {
   "드래곤 브리지": ["Dragon Bridge", "용다리"],
   카오산로드: ["Khaosan Road", "Khao San Road", "카오산 로드"],
   "호안끼엠 호수": ["호안끼엠 호", "Hoan Kiem Lake"],
+  // 작업지시서 2026-12-26 — 도쿄 사전 "시부야 스크램블 교차로" 의 Google 표기 차이(검색 2번째 "Shibuya Scramble Crossing" 이 버려졌음). "시부야 스크램블 스퀘어"(빌딩)·"스타벅스 시부야 츠타야점" 은 다른 장소라 매칭되면 안 된다.
+  "시부야 스크램블 교차로": ["Shibuya Scramble Crossing", "시부야 교차로", "渋谷スクランブル交差点"],
 };
 
 /**
