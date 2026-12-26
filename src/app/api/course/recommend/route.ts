@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { Place } from "@/lib/types";
 import { withApiErrorHandling } from "@/lib/server/apiHandler";
 import { curateCourseWithLlm, type CourseSlotCandidates } from "@/lib/server/courseLlm";
+import { isRecommendAllowed, RECOMMEND_IP_WINDOW_SECONDS, RECOMMEND_RATE_LIMITED_NOTICE, reserveCourseLlmCall } from "@/lib/server/courseRecommendGuard";
 import { applyDisplayNamesToStops } from "@/lib/server/placeDisplayNames";
 import { generateCourseV2, type GenerateCourseAnchor } from "@/lib/server/courseRecommendV2";
 import {
@@ -62,6 +63,12 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
   const radius = parseTravelRadius(request.nextUrl.searchParams.get("radius"));
   const maxDistanceKm = radiusKmFor(radius);
   if (!city) return NextResponse.json({ error: "missing city" }, { status: 400 });
+  if (!(await isRecommendAllowed(request))) {
+    return NextResponse.json(
+      { error: "too many requests", notice: RECOMMEND_RATE_LIMITED_NOTICE },
+      { status: 429, headers: { "Retry-After": String(RECOMMEND_IP_WINDOW_SECONDS), "Cache-Control": "no-store" } },
+    );
+  }
 
   // v2(courseRoute.ts의 DP 기반 역할 분리 파이프라인) — v1과 나란히 존재,
   // 비교 테스트 중에는 COURSE_PIPELINE=v2일 때만 탄다. 클라이언트는 아직
@@ -107,6 +114,8 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
         avoidCuisines,
         // 작업지시서 2026-12-01 — 해외 테마 정비(해외 슬롯·한국식 가게 제외·유형 중복 교체·추천 이유 과장 금지)는 이 라우트에서만 켠다. courseBrief.ts(색인 코스)는 안 켠다.
         liveOverseasThemes: true,
+        // 하루 AI 상한에 닿으면 AI 없이 규칙 기반으로 만든다.
+        skipLlm: !(await reserveCourseLlmCall(request, "courseRecommendV2")),
       });
     // 이름 정리(꼬리 자르기 + 저장된 한글 표기) — 해외 실시간 코스만. 저장분이 없으면 새로 만들지 않는다(LLM·Google 호출 없음).
     if (scope === "overseas" && "courseId" in result) {
@@ -133,7 +142,7 @@ export const GET = withApiErrorHandling(async (request: NextRequest) => {
     slotLabel: slot.label,
     candidates: candidates.map((c) => ({ id: c.id, name: c.name, rating: c.rating, reviews: c.reviewCount, category: c.category })),
   }));
-  const llmPicks = await curateCourseWithLlm(city, THEME_LABELS[theme], llmSlots);
+  const llmPicks = (await reserveCourseLlmCall(request, "courseLlm")) ? await curateCourseWithLlm(city, THEME_LABELS[theme], llmSlots) : null;
 
   // ── 3. Assemble the day. Prefer the LLM's pick per slot; fall back to the
   //       deterministic ranker for any slot the LLM skipped or that collided

@@ -303,6 +303,11 @@ export async function fetchRecommendedCourse(
     if (options.excludeLargeFacilities) params.set("excludeLargeFacilities", "1");
     if (options.avoidCuisines && options.avoidCuisines.length > 0) params.set("avoidCuisines", options.avoidCuisines.map((n) => encodeURIComponent(n)).join(","));
     const res = await fetch(`/api/course/recommend?${params.toString()}`);
+    if (res.status === 429) {
+      // 요청 수 상한 — "동선이 비어 있어요" 대신 서버 안내 문구를 그대로 보여준다.
+      const { notice } = (await res.json()) as { notice?: string };
+      return { ...empty, notice };
+    }
     if (!res.ok) return empty;
     const data = (await res.json()) as { course?: RecommendedStop[]; source?: string; courseId?: string; emptySlots?: EmptyStopSlot[]; fixedSlots?: FixedStopSlot[]; notice?: string };
     if (data.notice) return { ...empty, notice: data.notice };
