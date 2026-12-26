@@ -101,6 +101,17 @@ function shuffled<T>(arr: T[]): T[] {
   return copy;
 }
 
+/**
+ * 컴팩트 미리보기 정렬 (2026-12-26 C1): 사진 있는 스팟(getDiscoverSpotImage)을 앞에,
+ * 없는 스팟을 뒤에 둔다. 사진 없는 스팟을 필터링해 빼지 않고 순서만 조정한다 —
+ * 사진 있는 스팟이 4곳 미만인 지역에서는 남는 칸에 사진 없는 스팟이 그대로 채워진다.
+ * Array.prototype.sort 는 안정 정렬이라 같은 그룹 안의 순서(섞은 순서)는 유지된다.
+ */
+export function photoFirst<T extends Pick<DiscoverSpot, "id">>(spots: readonly T[]): T[] {
+  const rank = (spot: Pick<DiscoverSpot, "id">) => (getDiscoverSpotImage(spot) ? 0 : 1);
+  return [...spots].sort((a, b) => rank(a) - rank(b));
+}
+
 const SCOPES: { key: DiscoverScope; label: string; flag: string }[] = [
   { key: "domestic", label: "국내 여행", flag: "🇰🇷" },
   { key: "overseas", label: "해외 여행", flag: "🌐" },
@@ -684,17 +695,21 @@ export function DiscoverPage() {
   // reviewCount(실제 리뷰 수, 있으면)로 정렬한다. Kakao 국내 결과는
   // 애초에 평점/리뷰 수를 안 줘서 reviewCount가 없는 항목도 있는데,
   // 그런 항목은 뒤로 밀되(0 취급) 순서 자체가 사라지진 않는다.
+  // 컴팩트 미리보기(4장)는 사진 있는 스팟을 앞에 둔다(photoFirst) — 뽑는 풀·장수는 그대로,
+  // 사진 없는 스팟은 뒤 순서로 남아 사진 있는 스팟이 4곳 미만인 지역에서 남는 칸을 채운다.
   const trendingCompact = useMemo(
     () =>
       isLiveRegion
         ? [...trendingReal].sort((a, b) => (b.reviewCount ?? 0) - (a.reviewCount ?? 0))
-        : shuffled([...trendingReal].sort((a, b) => b.saves - a.saves).slice(0, COMPACT_POOL_SIZE)).slice(0, COMPACT_SPOT_COUNT),
+        : photoFirst(
+            shuffled([...trendingReal].sort((a, b) => b.saves - a.saves).slice(0, COMPACT_POOL_SIZE)),
+          ).slice(0, COMPACT_SPOT_COUNT),
     [trendingReal, isLiveRegion],
   );
   const favoritesCompact = useMemo(
     () =>
-      shuffled(
-        [...favoritesReal].sort((a, b) => b.saves - a.saves).slice(0, COMPACT_POOL_SIZE),
+      photoFirst(
+        shuffled([...favoritesReal].sort((a, b) => b.saves - a.saves).slice(0, COMPACT_POOL_SIZE)),
       ).slice(0, COMPACT_SPOT_COUNT),
     [favoritesReal],
   );

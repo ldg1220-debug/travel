@@ -74,14 +74,18 @@ function CourseCard({ p, small }: { p: PopularCardItem; small?: boolean }) {
   );
 }
 
-const rowClass = (embedded: boolean) =>
+const rowClass = (embedded: boolean, mobileCarousel: boolean) =>
   embedded
     ? "flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-6 sm:overflow-visible sm:pb-0"
-    : "grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6";
-const itemClass = (embedded: boolean) => (embedded ? "w-[272px] shrink-0 snap-start sm:w-auto" : "");
+    : // /discover 전용(2026-12-26 C1): md 미만(휴대폰)에서만 가로 스냅 한 줄, md 이상은 기존 그리드 그대로.
+      mobileCarousel
+      ? "flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 md:grid md:grid-cols-2 md:gap-6 md:overflow-visible md:pb-0"
+      : "grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6";
+const itemClass = (embedded: boolean, mobileCarousel: boolean) =>
+  embedded ? "w-[272px] shrink-0 snap-start sm:w-auto" : mobileCarousel ? "w-[272px] shrink-0 snap-start md:w-auto" : "";
 
 /** 시안 A — 거르기 칩 + 카드 목록. 카드 링크는 처음 HTML 에 모두 있고, 거르기는 hidden 으로 보이기만 바꾼다. */
-export function PopularCourseGrid({ items, embedded }: { items: PopularCardItem[]; embedded: boolean }) {
+export function PopularCourseGrid({ items, embedded, mobileCarousel = false }: { items: PopularCardItem[]; embedded: boolean; /** /discover 처럼 비embedded 위치에서 휴대폰(md 미만)만 가로 스냅 한 줄로 보일 때. 홈(embedded)·/course 는 기본값(false) 그대로. */ mobileCarousel?: boolean }) {
   const [filter, setFilter] = useState<Filter>("all");
   const overseas = items.filter((i) => i.scope === "overseas").length;
   const domestic = items.length - overseas;
@@ -99,9 +103,9 @@ export function PopularCourseGrid({ items, embedded }: { items: PopularCardItem[
           </FilterChip>
         ))}
       </div>
-      <ul className={`mt-4 lg:grid-cols-3 ${rowClass(embedded)}`}>
+      <ul className={`mt-4 lg:grid-cols-3 ${rowClass(embedded, mobileCarousel)}`}>
         {items.map((p) => (
-          <li key={p.key} className={`${itemClass(embedded)} ${filter === "all" || filter === p.scope ? "" : "hidden"}`}>
+          <li key={p.key} className={`${itemClass(embedded, mobileCarousel)} ${filter === "all" || filter === p.scope ? "" : "hidden"}`}>
             <CourseCard p={p} />
           </li>
         ))}

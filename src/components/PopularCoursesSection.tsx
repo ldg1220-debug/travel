@@ -43,8 +43,11 @@ function toItem(p: Page): PopularCardItem {
  *
  * 2026-12-26 P1-2(#698) — 카드·칩·머리말을 Golden Hour 토큰으로 통일, 사진 크레딧은 사진 위 오버레이로, 카드 하단은
  * 실질 메타(곳 수·이동 km)로. 머리말 명칭은 홈 여권 스탬프와 같은 "N개 도시" 로 통일한다.
+ *
+ * 2026-12-26 C1 — /discover 에서만 mobileCarousel: md 미만(휴대폰)에서 카드 13장을 가로 스냅 한 줄로 보인다.
+ * 링크는 처음 HTML 에 13개 모두 그대로 있고(CSS 가로 스크롤), 홈(embedded)·/course·PC 그리드는 바뀌지 않는다.
  */
-export async function PopularCoursesSection({ limit = POPULAR_CARD_CAP, embedded = false }: { limit?: number; /** 홈처럼 이미 본문 폭 컨테이너 안에 놓일 때 — 자체 max-w·여백을 빼고 본문과 같은 폭·배경을 쓴다. */ embedded?: boolean }) {
+export async function PopularCoursesSection({ limit = POPULAR_CARD_CAP, embedded = false, mobileCarousel = false }: { limit?: number; /** 홈처럼 이미 본문 폭 컨테이너 안에 놓일 때 — 자체 max-w·여백을 빼고 본문과 같은 폭·배경을 쓴다. */ embedded?: boolean; /** /discover 전용 — 휴대폰(md 미만)에서만 인기 코스 카드를 가로 스냅 한 줄 캐러셀로 보여준다. */ mobileCarousel?: boolean }) {
   const confirmed = await fetchConfirmedCoursePages();
   const popular = pickPopularCourses(confirmed, limit, { allRegions: true });
   if (popular.length === 0) return null;
@@ -91,7 +94,7 @@ export async function PopularCoursesSection({ limit = POPULAR_CARD_CAP, embedded
       {featuredPage ? (
         <FeaturedLayout featured={{ ...toItem(featuredPage), label: cfg.label, title: cfg.title, subtitle: cfg.subtitle }} items={items} embedded={embedded} />
       ) : (
-        <PopularCourseGrid items={items} embedded={embedded} />
+        <PopularCourseGrid items={items} embedded={embedded} mobileCarousel={mobileCarousel} />
       )}
     </section>
   );
