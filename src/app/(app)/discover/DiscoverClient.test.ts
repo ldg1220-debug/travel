@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { dedupeIntoPriorityBuckets } from "./DiscoverClient";
+import { dedupeIntoPriorityBuckets, photoFirst } from "./DiscoverClient";
+import { DISCOVER_DATA } from "@/lib/discoverData";
+import { getDiscoverSpotImage } from "@/lib/discoverSpotImages";
 import type { LiveBucketKey } from "@/lib/liveCategoryBucket";
 import type { Place } from "@/lib/types";
 
@@ -108,5 +110,53 @@ describe("dedupeIntoPriorityBuckets", () => {
     const places = [place("c1", "해유관", "tourist_attraction")];
     const result = dedupeIntoPriorityBuckets(places, ORDER);
     expect([...result.keys()]).toEqual(["관광지"]);
+  });
+});
+
+// 2026-12-26 C1 — /discover 컴팩트 미리보기(4+4장): 사진 있는 스팟을 앞에, 없는 스팟을 뒤로.
+// 사진 없는 스팟을 빼지 않고 순서만 바꿔, 사진 있는 곳이 4곳 못 미치는 지역에서는 남는 칸을 사진 없는 곳이 채운다.
+describe("photoFirst — 컴팩트 미리보기 사진 우선 정렬", () => {
+  const ALL_SPOTS = [
+    ...DISCOVER_DATA.domestic.trending,
+    ...DISCOVER_DATA.domestic.favorites,
+    ...DISCOVER_DATA.overseas.trending,
+    ...DISCOVER_DATA.overseas.favorites,
+  ];
+  const withPhoto = ALL_SPOTS.filter((s) => getDiscoverSpotImage(s));
+  const withoutPhoto = ALL_SPOTS.filter((s) => !getDiscoverSpotImage(s));
+
+  it("사진 있는 스팟이 앞, 없는 스팟이 뒤 — 빼는 스팟 없이 전부 유지", () => {
+    const mixed = [withoutPhoto[0], withPhoto[0], withoutPhoto[1], withPhoto[1]];
+    const sorted = photoFirst(mixed);
+    expect(sorted).toHaveLength(mixed.length);
+    expect(new Set(sorted.map((s) => s.id))).toEqual(new Set(mixed.map((s) => s.id)));
+    expect(sorted.slice(0, 2).every((s) => !!getDiscoverSpotImage(s))).toBe(true);
+    expect(sorted.slice(2).every((s) => !getDiscoverSpotImage(s))).toBe(true);
+  });
+
+  it("같은 그룹 안의 상대 순서는 그대로다(안정 정렬) — 섞은 순서·뷰 순이 흐트러지지 않는다", () => {
+    const mixed = [withoutPhoto[0], withPhoto[0], withoutPhoto[1], withPhoto[1], withPhoto[2]];
+    expect(photoFirst(mixed).map((s) => s.id)).toEqual([
+      withPhoto[0].id,
+      withPhoto[1].id,
+      withPhoto[2].id,
+      withoutPhoto[0].id,
+      withoutPhoto[1].id,
+    ]);
+  });
+
+  it("사진 있는 스팟이 4곳 미만인 풀에서도 4장을 고르면 남는 칸은 사진 없는 스팟으로 채워진다", () => {
+    const pool = [withoutPhoto[0], withPhoto[0], withoutPhoto[1], withoutPhoto[2], withPhoto[1], withoutPhoto[3]];
+    const picked = photoFirst(pool).slice(0, 4);
+    expect(picked).toHaveLength(4);
+    expect(picked.slice(0, 2).every((s) => !!getDiscoverSpotImage(s))).toBe(true);
+    expect(picked.slice(2).every((s) => !getDiscoverSpotImage(s))).toBe(true);
+  });
+
+  it("사진 있는 스팟이 4곳 이상인 풀에서는 4장 모두 사진 있는 스팟으로 채워진다", () => {
+    const pool = [...withPhoto.slice(0, 6), ...withoutPhoto.slice(0, 4)];
+    const picked = photoFirst(pool).slice(0, 4);
+    expect(picked).toHaveLength(4);
+    expect(picked.every((s) => !!getDiscoverSpotImage(s))).toBe(true);
   });
 });

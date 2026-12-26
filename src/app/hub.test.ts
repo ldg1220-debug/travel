@@ -10,6 +10,7 @@ vi.mock("@/lib/server/coursePageIndex", async (importOriginal) => {
 vi.mock("@/lib/server/db", () => ({ pool: { query: vi.fn() } }));
 
 import { PopularCoursesSection } from "@/components/PopularCoursesSection";
+import { regionTypicalDays } from "@/lib/regionTypicalDays";
 import CourseHubPage, { generateMetadata as hubMetadata } from "./(app)/course/all/page";
 import { metadata as discoverMetadata } from "./(app)/discover/page";
 import RegionHubPage, { generateMetadata as regionMetadata } from "./(app)/course/[region]/page";
@@ -138,6 +139,50 @@ describe("인기 여행 코스 섹션 (홈·/discover·/course)", () => {
     expect(html.match(/bg-black\/45/g)).toHaveLength(9);
     expect(html).toContain("12곳 · 이동 22.9km");
     expect(html).not.toContain("text-[11.5px]");
+  });
+
+  it("C1 /discover(mobileCarousel): md 미만은 가로 스냅 한 줄, md 이상은 그리드 그대로, 13개 링크 모두 초기 HTML 유지 — /course·홈은 그대로", async () => {
+    // 실제 /discover 인기 코스 13개 도시
+    const regions = ["도쿄", "다낭", "방콕", "경주", "홍콩", "타이베이", "세부", "삿포로", "하노이", "부산", "오사카", "제주", "후쿠오카"];
+    confirmedMock.mockResolvedValue(regions.map((region) => page(region, regionTypicalDays(region)[0])));
+    const discover = renderToStaticMarkup(await PopularCoursesSection({ mobileCarousel: true }));
+    const course = renderToStaticMarkup(await PopularCoursesSection({}));
+    const home = renderToStaticMarkup(await PopularCoursesSection({ embedded: true }));
+    const courseLinkCount = (html: string) => hrefs(html).filter((h) => /^\/course\/[^/]+\/[^/]+$/.test(h)).length;
+    const firstUl = (html: string) => html.match(/<ul[^>]*class="[^"]*"[^>]*>/)?.[0] ?? "";
+
+    // 13개 코스 링크가 초기 SSR HTML 에 그대로 있다(조건부 숨김·제거 없음)
+    expect(courseLinkCount(discover)).toBe(13);
+    expect(courseLinkCount(course)).toBe(13);
+    expect(courseLinkCount(home)).toBe(13);
+    expect(discover.match(/<li /g)).toHaveLength(13);
+    expect(discover).not.toMatch(/<li class="[^"]*\bhidden\b/);
+
+    // /discover: md 미만 가로 스냅 한 줄 → md 이상 기존 그리드(2열 → lg 3열)
+    const discUl = firstUl(discover);
+    expect(discUl).toContain("flex");
+    expect(discUl).toContain("snap-x");
+    expect(discUl).toContain("snap-mandatory");
+    expect(discUl).toContain("overflow-x-auto");
+    expect(discUl).toContain("md:grid");
+    expect(discUl).toContain("md:grid-cols-2");
+    expect(discUl).toContain("md:overflow-visible");
+    expect(discUl).toContain("lg:grid-cols-3");
+    expect(discover.match(/w-\[272px\] shrink-0 snap-start md:w-auto/g)).toHaveLength(13);
+
+    // /course 기본: 세로 1열 → sm 2열 → lg 3열 그리드 그대로, 가로 스크롤 없음
+    const courseUl = firstUl(course);
+    expect(courseUl).toContain("grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6");
+    expect(courseUl).not.toContain("snap-x");
+    expect(courseUl).not.toContain("overflow-x-auto");
+    expect(courseUl).not.toContain("md:grid");
+    expect(course).not.toContain("w-[272px]");
+
+    // 홈 embedded: 기존 가로 스냅(sm 전환) 그대로 — md 전환을 끼워 넣지 않는다
+    const homeUl = firstUl(home);
+    expect(homeUl).toContain("sm:grid sm:grid-cols-2");
+    expect(homeUl).toContain("sm:overflow-visible");
+    expect(homeUl).not.toContain("md:grid");
   });
 
   it("homeFeature 기본(enabled:false)이면 시안 B 문구가 나오지 않는다", async () => {

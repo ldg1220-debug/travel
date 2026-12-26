@@ -29,8 +29,9 @@ export default function Page() {
           "계획 탭 동선을 실제 경로로" §4, travelpayoutsDrive.ts 참고. */}
       <TravelpayoutsDriveScript />
       <DiscoverPage />
-      {/* 작업지시서 2026-10-12 "코스 페이지가 고아입니다" §2③ — 서버 렌더 정적 링크(크롤러용). */}
-      <PopularCoursesSection />
+      {/* 작업지시서 2026-10-12 "코스 페이지가 고아입니다" §2③ — 서버 렌더 정적 링크(크롤러용).
+          C1(2026-12-26): /discover 에서만 휴대폰(md 미만) 가로 스냅 한 줄 캐러셀 — 링크 13개는 HTML 에 그대로. */}
+      <PopularCoursesSection mobileCarousel />
     </>
   );
 }
