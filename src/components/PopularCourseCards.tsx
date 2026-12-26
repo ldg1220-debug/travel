@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
 import CourseLink from "@/components/CourseLink";
 import { FilterChip } from "@/components/ui/gh";
@@ -87,6 +87,13 @@ const itemClass = (embedded: boolean, mobileCarousel: boolean) =>
 /** 시안 A — 거르기 칩 + 카드 목록. 카드 링크는 처음 HTML 에 모두 있고, 거르기는 hidden 으로 보이기만 바꾼다. */
 export function PopularCourseGrid({ items, embedded, mobileCarousel = false }: { items: PopularCardItem[]; embedded: boolean; /** /discover 처럼 비embedded 위치에서 휴대폰(md 미만)만 가로 스냅 한 줄로 보일 때. 홈(embedded)·/course 는 기본값(false) 그대로. */ mobileCarousel?: boolean }) {
   const [filter, setFilter] = useState<Filter>("all");
+  const rowRef = useRef<HTMLUListElement>(null);
+  // 거르기로 카드가 줄어도 가로 스냅 줄이 보던 위치에 남지 않게 맨 앞 카드로 되돌린다(2026-12-26 후속).
+  // 가로 스크롤은 휴대폰(홈 embedded·/discover mobileCarousel)에만 있고, PC 그리드에서는 overflow 가 없어 scrollLeft 가 늘 0 이라 영향 없다.
+  const pickFilter = (id: Filter) => {
+    setFilter(id);
+    if (rowRef.current) rowRef.current.scrollLeft = 0;
+  };
   const overseas = items.filter((i) => i.scope === "overseas").length;
   const domestic = items.length - overseas;
   const tabs: { id: Filter; label: string }[] = [
@@ -98,12 +105,12 @@ export function PopularCourseGrid({ items, embedded, mobileCarousel = false }: {
     <>
       <div role="group" aria-label="코스 거르기" className="mt-4 flex flex-wrap gap-2">
         {tabs.map((t) => (
-          <FilterChip key={t.id} selected={filter === t.id} onClick={() => setFilter(t.id)}>
+          <FilterChip key={t.id} selected={filter === t.id} onClick={() => pickFilter(t.id)}>
             {t.label}
           </FilterChip>
         ))}
       </div>
-      <ul className={`mt-4 lg:grid-cols-3 ${rowClass(embedded, mobileCarousel)}`}>
+      <ul ref={rowRef} className={`mt-4 lg:grid-cols-3 ${rowClass(embedded, mobileCarousel)}`}>
         {items.map((p) => (
           <li key={p.key} className={`${itemClass(embedded, mobileCarousel)} ${filter === "all" || filter === p.scope ? "" : "hidden"}`}>
             <CourseCard p={p} />
