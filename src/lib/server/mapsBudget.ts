@@ -234,9 +234,11 @@ async function bumpAudience(sku: MapsSku, delta: 1 | -1, now: Date): Promise<voi
  * /api/places/search 호출자 종류(same-origin · cross-site · none)와 검색어 해시 — 작업지시서 2026-12-26. Google 을 실제로 부른(예약 성공) 호출만 센다.
  * 검색어 원문·IP 는 저장하지 않는다(서로 다른 검색어 수는 해시 키 존재 여부로만 센다). 계측 전용 — 호출을 막지 않는다.
  */
-const searchCallerContext = new AsyncLocalStorage<{ caller: SearchCaller; queryHash: string | null }>();
+/** 요청 하나의 계측 상태 — textReserved: 이 요청에서 아직 되돌려지지 않은 text 예약 수, distinctCounted: 이 요청이 오늘 처음 본 검색어로 +1 했는지. */
+interface SearchCallerState { caller: SearchCaller; queryHash: string | null; textReserved: number; distinctCounted: boolean }
+const searchCallerContext = new AsyncLocalStorage<SearchCallerState>();
 export function runWithSearchCaller<T>(info: { caller: SearchCaller; queryHash: string | null }, fn: () => Promise<T>): Promise<T> {
-  return searchCallerContext.run(info, fn);
+  return searchCallerContext.run({ ...info, textReserved: 0, distinctCounted: false }, fn);
 }
 export function searchCallerDayKey(sku: MapsSku, caller: SearchCaller, now = new Date()): string {
   return `maps-ops-day-caller:${sku}:${caller}:${ptDateString(now)}`;
@@ -244,17 +246,33 @@ export function searchCallerDayKey(sku: MapsSku, caller: SearchCaller, now = new
 export function searchDistinctDayKey(now = new Date()): string {
   return `maps-search-distinct:${ptDateString(now)}`;
 }
-function searchQueryDayKey(hash: string, now: Date): string {
+export function searchQueryDayKey(hash: string, now = new Date()): string {
   return `maps-search-q:${ptDateString(now)}:${hash}`;
 }
 async function bumpSearchCaller(sku: MapsSku, delta: 1 | -1, now: Date): Promise<void> {
   const info = searchCallerContext.getStore();
   if (!info || currentMapsSource() !== "user") return;
   await bump(searchCallerDayKey(sku, info.caller, now), delta);
-  // 오늘 처음 보는 검색어면 서로 다른 검색어 수를 +1 (같은 요청이 text-pro·text-enterprise 를 둘 다 불러도 한 번만 센다).
-  if (delta === 1 && info.queryHash && (sku === "text-pro" || sku === "text-enterprise")) {
-    const r = await pool.query(`insert into place_candidate_cache (cache_key, payload) values ($1, '{}'::jsonb) on conflict (cache_key) do nothing returning cache_key`, [searchQueryDayKey(info.queryHash, now)]);
-    if ((r.rowCount ?? 0) > 0) await bump(searchDistinctDayKey(now), 1);
+  if (!info.queryHash || (sku !== "text-pro" && sku !== "text-enterprise")) return;
+  const markerKey = searchQueryDayKey(info.queryHash, now);
+  if (delta === 1) {
+    info.textReserved += 1;
+    // 오늘 처음 보는 검색어면 서로 다른 검색어 수를 +1 (같은 요청이 text-pro·text-enterprise 를 둘 다 불러도 한 번만 센다).
+    if (!info.distinctCounted) {
+      const r = await pool.query(`insert into place_candidate_cache (cache_key, payload) values ($1, '{}'::jsonb) on conflict (cache_key) do nothing returning cache_key`, [markerKey]);
+      if ((r.rows?.length ?? 0) > 0) {
+        info.distinctCounted = true;
+        await bump(searchDistinctDayKey(now), 1);
+      }
+    }
+    return;
+  }
+  // 되돌림(Google 실패 → settleGuarded): 이 요청의 text 예약이 모두 되돌려졌고 이 요청이 +1 했던 검색어면 표식·건수도 되돌린다(Codex #822 P2).
+  info.textReserved = Math.max(0, info.textReserved - 1);
+  if (info.textReserved === 0 && info.distinctCounted) {
+    info.distinctCounted = false;
+    await pool.query(`delete from place_candidate_cache where cache_key = $1`, [markerKey]);
+    await bump(searchDistinctDayKey(now), -1);
   }
 }
 
