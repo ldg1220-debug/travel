@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { allSpots } from "./discoverData";
@@ -48,6 +48,17 @@ describe("discoverSpotImages", () => {
       expect(img.license).toMatch(/^(CC0 \/ Public domain|CC BY(-SA)? \d\.\d)$/);
       expect(img.license).not.toMatch(/NC|ND/);
       expect(img.sourceUrl).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+    }
+  });
+
+  it("2026-12-26 C2 추가분 11곳은 허용 라이선스 + 위키미디어 출처 + 60KB 이하", () => {
+    const added = ["d-t5", "d-t9", "d-t15", "d-f7", "o-t2", "o-t11", "o-f4", "o-us3", "o-th2", "o-tw2", "o-it3"];
+    for (const id of added) {
+      const img = DISCOVER_SPOT_IMAGES[id];
+      expect(img, id).toBeTruthy();
+      expect(img.license).toMatch(/^(CC0 \/ Public domain|CC BY(-SA)? \d\.\d)$/);
+      expect(img.sourceUrl).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+      expect(statSync(path.join(process.cwd(), "public", img.src)).size, id).toBeLessThanOrEqual(60 * 1024);
     }
   });
 });

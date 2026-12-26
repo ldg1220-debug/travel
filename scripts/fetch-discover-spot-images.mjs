@@ -56,9 +56,10 @@ const SEARCH_QUERIES = {
   "o-es1": "Sagrada Familia",
   "o-es2": "Park Guell",
   "o-us4": "Golden Gate Bridge",
-  // 제외(2026-11-24 육안 확인에서 대표성 부족): d-f7 o-f4 o-t11 o-us3 — 검색어를 구체화한 뒤 다시 추가할 것
+  // 2026-12-26 C2 — 아래 11곳은 자동 검색 1등이 대표성이 부족해, 위키미디어 장소별 분류에서 눈으로 골라 직접 넣었다.
+  // 검색어를 넣지 않으므로 이 스크립트(--force 포함)가 덮어쓰지 않는다: d-t5 d-t9 d-t15 d-f7 o-t2 o-t11 o-f4 o-us3 o-th2 o-tw2 o-it3
   // 2026-12-01 지금 뜨는 장소 사진 채우기(#562) — 거리·풍경 위주 검색어. 못 찾으면 카드가 대체 칸을 그린다.
-  // 육안 확인 후 제외(허용 라이선스 사진이 없거나 그 장소로 알아보기 어려움): d-t1 d-t5 d-t9 d-t14 d-t15 d-f7 o-t2 o-t3(목록 제외 스팟) o-t11
+  // 육안 확인 후 제외(허용 라이선스 사진이 없거나 그 장소로 알아보기 어려움): d-t1 d-t14 o-t3(목록 제외 스팟)
   "d-t2": "Seongsu-dong Seoul",
   "d-t3": "Haeundae Blue Line Park",
   "d-t4": "Ikseon-dong hanok street",
