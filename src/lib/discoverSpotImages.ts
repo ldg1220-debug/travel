@@ -49,6 +49,12 @@ export const DISCOVER_SPOT_IMAGES: Record<string, DiscoverSpotImage> = {
     "license": "CC BY-SA 4.0",
     "sourceUrl": "https://commons.wikimedia.org/wiki/File:Sunset_over_the_Tumuli_Park_in_Gyeongju_Historic_Site_Wolseong_District_South_Korea.jpg"
   },
+  "d-f7": {
+    "src": "/discover/spots/d-f7.webp",
+    "credit": "Pachinee Buathong",
+    "license": "CC BY-SA 2.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Korea-Gyeongju.National.Museum-06.jpg"
+  },
   "d-t10": {
     "src": "/discover/spots/d-t10.webp",
     "credit": "Marie",
@@ -72,6 +78,12 @@ export const DISCOVER_SPOT_IMAGES: Record<string, DiscoverSpotImage> = {
     "credit": "Ken Eckert",
     "license": "CC BY-SA 4.0",
     "sourceUrl": "https://commons.wikimedia.org/wiki/File:Songdo_Convensia_and_Central_Park_View.jpg"
+  },
+  "d-t15": {
+    "src": "/discover/spots/d-t15.webp",
+    "credit": "Striker9498",
+    "license": "CC0 / Public domain",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:20260829_%EB%A7%88%ED%8F%AC%EA%B5%AC_%ED%99%8D%EB%8C%80%EB%A1%9C%EB%93%9C4.jpg"
   },
   "d-t16": {
     "src": "/discover/spots/d-t16.webp",
@@ -97,6 +109,12 @@ export const DISCOVER_SPOT_IMAGES: Record<string, DiscoverSpotImage> = {
     "license": "CC BY-SA 4.0",
     "sourceUrl": "https://commons.wikimedia.org/wiki/File:Ikseon-dong_%EC%9D%B5%EC%84%A0%EB%8F%99_October_1_2020_8.jpg"
   },
+  "d-t5": {
+    "src": "/discover/spots/d-t5.webp",
+    "credit": "Seefooddiet",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Hwangnidan-gil_02.jpg"
+  },
   "d-t6": {
     "src": "/discover/spots/d-t6.webp",
     "credit": "Christophe95",
@@ -114,6 +132,12 @@ export const DISCOVER_SPOT_IMAGES: Record<string, DiscoverSpotImage> = {
     "credit": "Bernard Gagnon",
     "license": "CC0 / Public domain",
     "sourceUrl": "https://commons.wikimedia.org/wiki/File:Jeonju_Hanok_Maeul_02.jpg"
+  },
+  "d-t9": {
+    "src": "/discover/spots/d-t9.webp",
+    "credit": "Ambir Tolang (Unsplash)",
+    "license": "CC0 / Public domain",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Yeosu-si,_South_Korea_(Unsplash).jpg"
   },
   "o-ca1": {
     "src": "/discover/spots/o-ca1.webp",
@@ -145,6 +169,12 @@ export const DISCOVER_SPOT_IMAGES: Record<string, DiscoverSpotImage> = {
     "license": "CC BY 4.0",
     "sourceUrl": "https://commons.wikimedia.org/wiki/File:Hanoi,_Vietnam,_Hoan_Kiem_Lake.jpg"
   },
+  "o-f4": {
+    "src": "/discover/spots/o-f4.webp",
+    "credit": "Talko",
+    "license": "CC0 / Public domain",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:DeerNaraJapan.jpg"
+  },
   "o-fr1": {
     "src": "/discover/spots/o-fr1.webp",
     "credit": "Jorge Royan",
@@ -175,6 +205,12 @@ export const DISCOVER_SPOT_IMAGES: Record<string, DiscoverSpotImage> = {
     "license": "CC0 / Public domain",
     "sourceUrl": "https://commons.wikimedia.org/wiki/File:Fontaine_Trevi_-_Rome.jpg"
   },
+  "o-it3": {
+    "src": "/discover/spots/o-it3.webp",
+    "credit": "Jorge Franganillo",
+    "license": "CC BY 2.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Roma_Trastevere_(52998127798).jpg"
+  },
   "o-t1": {
     "src": "/discover/spots/o-t1.webp",
     "credit": "Sakaori (talk)",
@@ -187,11 +223,23 @@ export const DISCOVER_SPOT_IMAGES: Record<string, DiscoverSpotImage> = {
     "license": "CC BY-SA 4.0",
     "sourceUrl": "https://commons.wikimedia.org/wiki/File:Seiry%C5%AB_Park_Fukuoka_Hakata_Yatai_Nakasu_1-ch%C5%8Dme_Hakata-ku_Fukuoka_20250401_174434.jpg"
   },
+  "o-t11": {
+    "src": "/discover/spots/o-t11.webp",
+    "credit": "Daigaku2051",
+    "license": "CC BY-SA 3.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Odori_Park_Sapporo.JPG"
+  },
   "o-t12": {
     "src": "/discover/spots/o-t12.webp",
     "credit": "Thomas Hirsch / User:Ravn",
     "license": "CC BY-SA 3.0",
     "sourceUrl": "https://commons.wikimedia.org/wiki/File:Halong_Bay_in_Vietnam.jpg"
+  },
+  "o-t2": {
+    "src": "/discover/spots/o-t2.webp",
+    "credit": "Bpcon98",
+    "license": "CC0 / Public domain",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Yufuin_Floral_Village.jpg"
   },
   "o-t4": {
     "src": "/discover/spots/o-t4.webp",
@@ -223,11 +271,23 @@ export const DISCOVER_SPOT_IMAGES: Record<string, DiscoverSpotImage> = {
     "license": "CC BY-SA 3.0",
     "sourceUrl": "https://commons.wikimedia.org/wiki/File:Templo_Wat_Arun,_Bangkok,_Tailandia,_2013-08-22,_DD_30.jpg"
   },
+  "o-th2": {
+    "src": "/discover/spots/o-th2.webp",
+    "credit": "Thomas Woodtli",
+    "license": "CC BY-SA 2.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Chatuchak_Clock_Tower_(28102254850).jpg"
+  },
   "o-tw1": {
     "src": "/discover/spots/o-tw1.webp",
     "credit": "CEphoto, Uwe Aranas",
     "license": "CC BY-SA 3.0",
     "sourceUrl": "https://commons.wikimedia.org/wiki/File:Taipei_Taiwan_Taipei-101-Tower-01.jpg"
+  },
+  "o-tw2": {
+    "src": "/discover/spots/o-tw2.webp",
+    "credit": "MiNe",
+    "license": "CC BY 2.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:TRA_DR1000_passing_Shifen_Old_Street_(6425796957).jpg"
   },
   "o-uk1": {
     "src": "/discover/spots/o-uk1.webp",
@@ -252,6 +312,12 @@ export const DISCOVER_SPOT_IMAGES: Record<string, DiscoverSpotImage> = {
     "credit": "Jet Lowe",
     "license": "CC0 / Public domain",
     "sourceUrl": "https://commons.wikimedia.org/wiki/File:Central_Park_New_York_City_New_York_23_cropped.jpg"
+  },
+  "o-us3": {
+    "src": "/discover/spots/o-us3.webp",
+    "credit": "Mack Male",
+    "license": "CC BY-SA 2.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:New_York_(11600740003).jpg"
   },
   "o-us4": {
     "src": "/discover/spots/o-us4.webp",
