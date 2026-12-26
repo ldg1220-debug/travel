@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 import type { CourseCoverPhoto } from "@/lib/courseCoverPhotos";
 
 /** 코스 도시 커버 — Golden Hour.
@@ -20,10 +20,18 @@ export const COURSE_COVER_WIDTH = 1600;
 export const COURSE_COVER_HEIGHT = 900;
 export const COURSE_COVER_QUALITY = 60;
 
+/** 데스크톱·태블릿(768px 이상) 표지 preload 인자 — <img> 와 같은 srcSet·sizes 라 같은 요청으로 이어진다.
+ *  휴대폰은 표지가 18:7 낮은 띠라 LCP 후보가 아니고, LCP 인 동선 지도와 대역을 다투지 않게 preload·high 를 주지 않는다(2026-12-27). */
+export function courseCoverPreloadProps(photo: CourseCoverPhoto) {
+  const { props } = getImageProps({ src: photo.src, alt: "", width: COURSE_COVER_WIDTH, height: COURSE_COVER_HEIGHT, sizes: COURSE_COVER_SIZES, quality: COURSE_COVER_QUALITY });
+  return { href: props.src, options: { as: "image" as const, imageSrcSet: props.srcSet, imageSizes: props.sizes, fetchPriority: "high" as const, media: "(min-width: 768px)" } };
+}
+
 export default function CourseCover({ photo, region }: { photo: CourseCoverPhoto; region: string }) {
-  // 첫 화면 안이라 lazy 로 두지 않고 fetchPriority=\"high\" — 2026-12-18 PR #701 합의(표지 사진 LCP).
-  // 표지가 16:9·16:7 로 커지면서 390·768·1280px 모두에서 LCP 요소가 된다(로컬 실측).
-  // next/image priority(preload)는 쓰지 않는다 — 지도 preload 와 겹치지 않게 우선순위는 fetchPriority 로만 다룬다.
+  // 첫 화면 안이라 lazy 로 두지 않는다(loading=eager). 우선순위는 화면 폭으로 나눈다(2026-12-27):
+  //  · 768px 이상: 표지가 LCP — page.tsx 가 courseCoverPreloadProps(media min-width:768px, high)로 먼저 받는다.
+  //  · 768px 미만: LCP 는 동선 지도(data-lcp="map", high preload). 표지(104KB)가 같은 high 로 대역을 나누면 지도가 늦어져
+  //    <img> 에 fetchPriority 를 두지 않는다(auto) — high 를 달면 React 가 media 없는 preload 를 자동으로 붙인다.
   const focusStyle = photo.mobileFocus ? ({ "--cover-mobile-focus": photo.mobileFocus } as CSSProperties) : undefined;
   return (
     <figure className="relative m-0 mt-3 overflow-hidden rounded-3xl">
@@ -35,7 +43,6 @@ export default function CourseCover({ photo, region }: { photo: CourseCoverPhoto
         sizes={COURSE_COVER_SIZES}
         quality={COURSE_COVER_QUALITY}
         loading="eager"
-        fetchPriority="high"
         data-lcp="cover"
         style={focusStyle}
         className={`${COURSE_COVER_CLASS}${photo.mobileFocus ? ` ${COURSE_COVER_MOBILE_FOCUS_CLASS}` : ""}`}

@@ -365,13 +365,20 @@ describe("코스 상세 지도 이미지 우선순위 (2026-11-30 course-lcp-pri
     const img = html.match(/<img[^>]*course-map[^>]*>/)?.[0] ?? "";
     expect(img).not.toContain('fetchPriority="low"');
     expect(img).not.toContain('loading="lazy"');
-    const calls = preloadMock.mock.calls.map((c) => c[1] as { fetchPriority?: string; media?: string; imageSizes?: string });
-    expect(calls.find((o) => o.media === "(max-width: 767px)")?.fetchPriority).toBe("high");
-    expect(calls.find((o) => o.media === "(min-width: 768px)")?.fetchPriority).toBe("low");
-    expect(new Set(calls.map((o) => o.imageSizes)).size).toBe(calls.length); // React 중복 제거 키가 달라야 둘 다 나간다
-    // 표지 사진이 LCP 후보 — fetchPriority high 로 먼저 받는다.
+    const calls = preloadMock.mock.calls.map((c) => ({ href: c[0] as string, ...(c[1] as { fetchPriority?: string; media?: string; imageSizes?: string }) }));
+    const mapCalls = calls.filter((o) => o.href.includes("course-map"));
+    const coverCalls = calls.filter((o) => o.href.includes("course-covers"));
+    // 지도: 휴대폰 high 그대로 · 768px 이상 low
+    expect(mapCalls.find((o) => o.media === "(max-width: 767px)")?.fetchPriority).toBe("high");
+    expect(mapCalls.find((o) => o.media === "(min-width: 768px)")?.fetchPriority).toBe("low");
+    expect(new Set(mapCalls.map((o) => o.imageSizes)).size).toBe(mapCalls.length); // React 중복 제거 키가 달라야 둘 다 나간다
+    // 표지: preload 는 768px 이상 high 하나뿐(휴대폰 preload 없음), <img> 는 fetchPriority 없음 — 휴대폰에서 지도와 high 경쟁 안 함.
+    expect(coverCalls).toHaveLength(1);
+    expect(coverCalls[0].fetchPriority).toBe("high");
+    expect(coverCalls[0].media).toBe("(min-width: 768px)");
     const cover = html.match(/<img[^>]*data-lcp="cover"[^>]*>/)?.[0] ?? "";
-    expect(cover.toLowerCase()).toContain('fetchpriority="high"');
+    expect(cover.toLowerCase()).not.toContain("fetchpriority");
+    expect(cover).not.toContain('loading="lazy"');
   });
 });
 

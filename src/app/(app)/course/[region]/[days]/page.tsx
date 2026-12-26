@@ -10,7 +10,7 @@ import Link from "next/link";
 import { preload } from "react-dom";
 import { ChevronDown, MapPin } from "lucide-react";
 import { courseCoverPhoto } from "@/lib/courseCoverPhotos";
-import CourseCover from "@/components/CourseCover";
+import CourseCover, { courseCoverPreloadProps } from "@/components/CourseCover";
 import { GoogleAttribution } from "@/components/GoogleAttribution";
 import { applyDisplayNames, applyDisplayNamesStale } from "@/lib/server/placeDisplayNames";
 import { briefCacheKey, DegradedBriefError, getCourseBrief, peekBrief, peekStaleBrief, resolveScope, SyncBuildSkippedError, UnsupportedRegionError, type CourseBrief, type CourseDays } from "@/lib/server/courseBrief";
@@ -507,9 +507,14 @@ async function CoursePageBody({ params, searchParams }: CoursePageProps) {
   const mapSizes = "(max-width: 1023px) 100vw, 640px";
   const [repSpot] = pickRepresentativeSpots(brief.spots, 1, region);
   // LCP 요소: 768px 미만(휴대폰)은 18:7 표지가 작아져 동선 지도(data-lcp="map")가, 768px 이상은 표지(data-lcp="cover")가 된다.
-  // 그래서 지도 preload 를 media 로 나눈다 — 768px 미만은 high(지도가 LCP), 이상은 low(표지 high 에 대역폭을 내어 줌, 12/18 합의).
+  // 그래서 preload 를 media 로 나눈다 — 768px 미만: 지도 high · 표지는 preload 없음, <img> 도 auto(지도와 대역 경쟁 방지, 2026-12-27).
+  // 768px 이상: 표지 high(min-width:768px preload) · 지도 low(표지에 대역폭을 내어 줌, 12/18 합의).
   // React 는 preload 를 imageSrcSet+imageSizes 로 중복 제거하므로 두 번째 imageSizes 문자열을 다르게 준다(<768px 에서 고르는 후보는 같다: 100vw).
   // <img> 는 fetchPriority 를 두지 않는다 — preload 요청을 그대로 이어받는다(주소·srcSet·sizes 는 변경 없음).
+  if (coverPhoto) {
+    const cover = courseCoverPreloadProps(coverPhoto);
+    preload(cover.href, cover.options);
+  }
   if (map828 && mapSrcSet) {
     preload(map828, { as: "image", imageSrcSet: mapSrcSet, imageSizes: "100vw", fetchPriority: "high", media: "(max-width: 767px)" });
     preload(map828, { as: "image", imageSrcSet: mapSrcSet, imageSizes: mapSizes, fetchPriority: "low", media: "(min-width: 768px)" });
