@@ -1,5 +1,6 @@
-import { chooseGuardedMask, markSearchLimited, nextQuotaResetAt, runWithLimitTracker, runWithMapsAudience, runWithMapsRoute, settleGuarded, type LimitTracker } from "@/lib/server/mapsBudget";
+import { chooseGuardedMask, markSearchLimited, nextQuotaResetAt, runWithLimitTracker, runWithMapsAudience, runWithMapsRoute, runWithSearchCaller, settleGuarded, type LimitTracker } from "@/lib/server/mapsBudget";
 import { getCachedSearch, getStoredSearch, isQueryTooShort, searchCacheKey, setCachedSearch, setStoredSearch } from "@/lib/server/placesSearchCache";
+import { classifySearchCaller, searchQueryHash } from "@/lib/searchCaller";
 import { isBotUserAgent } from "@/lib/botUserAgent";
 import { NextRequest, NextResponse } from "next/server";
 import { getTrendingPlaces } from "@/lib/server/getTrendingPlaces";
@@ -121,7 +122,7 @@ export function hasOverseasName(query: string): boolean {
 const NEAR_FANOUT_LABELS = ["관광명소", "맛집", "카페", "술집", "숙소"];
 
 // 작업지시서 2026-11-03 "text-pro user 일일 상한 소진" §1① — 이 라우트의 Places 호출은 health todayBySource["user:search"] 로 센다.
-export const GET = withApiErrorHandling((request: NextRequest) => runWithMapsRoute("search", () => runWithMapsAudience(request.headers.get("user-agent"), () => handleSearch(request))));
+export const GET = withApiErrorHandling((request: NextRequest) => runWithMapsRoute("search", () => runWithMapsAudience(request.headers.get("user-agent"), () => runWithSearchCaller({ caller: classifySearchCaller(request.headers.get("sec-fetch-site"), request.headers.get("referer")), queryHash: searchQueryHash(request.nextUrl.searchParams.get("q") ?? "") }, () => handleSearch(request)))));
 
 async function handleSearch(request: NextRequest): Promise<NextResponse> {
   const tracker: LimitTracker = { limited: false };

@@ -50,5 +50,7 @@ export async function purgeExpiredPlacesCache(): Promise<PurgeResult> {
   await pool.query(`delete from spot_place_metrics where updated_at < now() - ($1 || ' milliseconds')::interval`, [String(PLACES_CONTENT_PURGE_MS)]).catch(() => undefined);
   // 방문 기록(course-visit)은 26시간 창으로만 쓰므로 7일 지난 것은 정리한다(Places 값은 없다).
   await pool.query(`delete from place_candidate_cache where created_at < now() - interval '7 days' and cache_key like 'course-visit:%'`);
+  // 검색어 해시 키(maps-search-q)는 하루 단위 집계용이라 2일 지나면 지운다.
+  await pool.query(`delete from place_candidate_cache where created_at < now() - interval '2 days' and cache_key like 'maps-search-q:%'`).catch(() => undefined);
   return { content: content.rowCount ?? 0, latLng: latLng.rowCount ?? 0 };
 }

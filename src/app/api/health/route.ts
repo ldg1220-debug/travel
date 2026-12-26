@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { get } from "@vercel/blob";
 import { pool } from "@/lib/server/db";
+import { externalSearchWarning } from "@/lib/searchCaller";
 import { getCourseMapRenderHealth } from "@/lib/server/courseMapRenderStats";
 import { getMapsUsage, PACED_SKUS } from "@/lib/server/mapsBudget";
 import { briefCacheKey, COURSE_ALGO_VERSION, resolveScope } from "@/lib/server/courseBrief";
@@ -63,6 +64,14 @@ export async function GET() {
   for (const sku of PACED_SKUS) {
     const u = maps[sku];
     if (u.todayCount != null && u.todayLimit != null && u.todayCount >= u.todayLimit) warnings.push(`maps pacing: ${sku} ${u.todayCount}/${u.todayLimit}`);
+  }
+  // 작업지시서 2026-12-26 — 검색 하루 몫을 외부(cross-site·직접) 호출이 절반 넘게 썼으면 한 줄(계측만, ok·차단 없음). 두 SKU 중 먼저 걸리는 하나만.
+  for (const sku of ["text-pro", "text-enterprise"] as const) {
+    const w = externalSearchWarning(maps[sku].searchCallersToday);
+    if (w) {
+      warnings.push(w);
+      break;
+    }
   }
   // 작업지시서 2026-12-08 §1-3 — 색인 코스에 현재 버전·직전 버전 저장본이 없으면(=페이지가 일시 화면/5xx) 바로 보이게 올린다.
   const missingWarning = indexedMissingWarning(courseBuild.versionProgress?.missingList ?? []);
