@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatKoreanDisplay, hasHangul, knownKoreanName, needsKoreanName, stripNameTail, stripForeignParen } from "./placeDisplayName";
+import { formatKoreanDisplay, hasHangul, knownKoreanName, needsKoreanName, stripNameTail, stripForeignParen, stripDomesticTail } from "./placeDisplayName";
 import { pickRepresentativeSpots } from "./coursePages";
 import type { CourseBriefSpot } from "./server/courseBrief";
 
@@ -153,5 +153,17 @@ describe("이름 규칙 3건 (지시서 2026-12-21)", () => {
   it("원문 사전 — Phố Sách Hà Nội · Pho Sach Ha Noi", () => {
     expect(knownKoreanName("Phố Sách Hà Nội")).toBe("하노이 책거리");
     expect(knownKoreanName("Pho Sach Ha Noi")).toBe("하노이 책거리");
+  });
+});
+
+describe("지명 2개 붙은 지점 어절 (지시서 2026-12-27)", () => {
+  it("뗀다", () => {
+    expect(stripDomesticTail("느린마을양조장 부산광안리점")).toBe("느린마을양조장");
+    expect(stripDomesticTail("더애월 제주애월점")).toBe("더애월");
+  });
+  it("지명만 / 점 없는 지명은 그대로", () => {
+    expect(stripDomesticTail("카페 해운대")).toBe("카페 해운대");
+    expect(stripDomesticTail("카페 광안리")).toBe("카페 광안리");
+    expect(stripDomesticTail("맛집 부산광안리")).toBe("맛집 부산광안리");
   });
 });
