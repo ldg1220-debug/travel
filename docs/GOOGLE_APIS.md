@@ -40,6 +40,8 @@
 2026-10-30 (작업지시서 "색인 12개 품질 마무리"): 색인 코스는 하루에 식당이 없으면 그 날 권역 식당 후보를 1회 더 검색한다(`fetchAreaCandidates`, 중심·종류별 26시간 캐시, 날마다 최대 1회). 국립공원·도립공원은 후보에서 제외. `/api/health` `courseBuild.lastAnchorReport` = 마지막 색인 코스 재생성의 대표 명소 보고(단계별 사라진 명소와 사유).
 2026-12-14 (작업지시서 "워밍 몫 절감·전환"): **"평점 없는 후보 풀은 예산 강등 결과이니 지운다" purge(2026-10-16 #323 ①)를 없앴다.** 후보 검색이 Pro 필드마스크(평점 없음)로 고정된 2026-10-20 이후 이 판정은 정상 풀을 지웠고, 워밍 크론이 끝날 때마다 그날 만든 후보 풀(`overseas:%`·`landmark%`·`landmark-named%`)이 사라져 **다음 날 워밍이 전부 콜드**로 돌았다 — 코스당 8~19회(색인 12개 합계 131회/일)로 워밍 몫(75회)을 넘겨 매일 4~5개 코스가 `indexed.missing` 이었다(사람이 그 사이 코스를 열어 재생성해 준 인기 코스만 다음 날 쌌다: 12-14 도쿄 2회). 보관 기간은 그대로(읽기 26시간 · 물리 삭제 28시간). 기대값: 후보 풀이 살아 있는 날의 워밍은 코스당 0~3회(26시간 캐시 히트), 풀이 만료된 날만 코스당 8~19회 — 후보 풀 수명이 26시간이라 이틀 주기로 콜드가 돌아오므로 평균 필요량은 약 70(12코스) 수준으로 내려가고 `워밍 몫 부족: 필요 약 131 / 몫 75` 경고가 사라진다.
 
+2026-12-27 (작업지시서 "해외 장소 검색 1회당 Google 호출 줄이기"): **사용자 장소 검색 1번의 호출 수** — 현지어 이름(Pro) 조회는 검색 요청 1번에 최대 1회(첫 본 검색에만, 나머지는 한국어 호출만). 종류 필터 있는 검색을 먼저 부르고 합친 결과가 4곳(`FANOUT_MIN`) 미만일 때만 필터 없는 예비 검색을 부른다. 도시·지역 이름만 넣은 넓혀 찾기(관광명소 → 맛집)도 차례로 — 첫 라벨로 4곳 이상이면 두 번째는 안 나간다. 컨셉 검색(야경 등)은 라벨 2개를 그대로 함께 부른다. 기대값: 결과가 충분한 가게 이름 검색 = 2회(Enterprise 1 + Pro 1).
+
 2026-10-15 보강(작업지시서 "평점 검색(Enterprise) 하루 만에 243/900"):
 - **일 단위 페이싱**(Enterprise 두 SKU + `text-pro` — 2026-10-20 "#331 검증": 코스 후보가 Pro 로 옮겨 오며 하루 300 이 이어지면 월 4,500 이 월말 전에 바닥난다): 오늘 상한 = `floor((월 상한 − 오늘 이전 사용) / 남은 날수)`, 최소 10(예: 10/15 → (900−243)/17 ≈ 38). 사용자 요청은 오늘 상한까지, **워밍 크론은 오늘 상한의 50%까지**. 로그 `[mapsBudget] … action=pacing`.
 - **Google 이 실제 처리한 호출(2xx)만 센다**: 429/5xx/타임아웃/4xx 는 예약을 되돌린다(`settleGuarded`). 429(RESOURCE_EXHAUSTED = 콘솔 하루 상한 도달)는 그 SKU 의 오늘 남은 호출을 건너뛰게 표시한다(`maps-429:{sku}:{날짜}`, 로그 `action=quota429`).
@@ -51,6 +53,7 @@
 |---|---|---|---|---|---|---|
 | `lib/server/courseRecommend.ts` `googleTop` (코스 후보 풀 · 랜드마크 · 동의어 풀) | Places New Text Search | id, displayName, formattedAddress, location, primaryType, types, businessStatus, photos, googleMapsUri (**평점 필드 없음** — 2026-10-20 "평점은 장소를 눌렀을 때만") | **Pro** | `GOOGLE_PLACES_API_KEY` (폴백 `NEXT_PUBLIC_…`) | `text-pro` 4,500 (**일 페이싱** `floor((4500−월 사용)/남은 날)`, 워밍 50% + 콘솔 하루 상한 `text-search-all`) | Pro 한도에 닿으면 검색 건너뜀(캐시된 풀·직전 버전 브리프로 서빙) |
 | `app/api/places/search/route.ts` `rawGoogleSearch` · `fetchGooglePlacesPage` (사용자 장소 검색) | Places New Text Search | 위 + priceLevel (+ nextPageToken) | **Enterprise** | 〃 | `text-enterprise` 900 | 강등(평점 없이) → 건너뜀 |
+| 〃 현지어 이름 보조 조회 (`callGoogleSearchText`) | Places New Text Search | id, displayName | **Pro** | 〃 | `text-pro` | 없으면 한글 이름만 |
 | 〃 `searchByPlaceId` (지도 POI 클릭) | Places New Place Details | id, displayName, …, rating, userRatingCount, priceLevel, photos, googleMapsUri | **Enterprise** | 〃 | `details-enterprise` 900 | 강등 → 빈 결과 |
 | `app/api/places/details/route.ts` (장소 상세) | Places New Place Details | photos, reviews(작성자 이름·프로필 사진 uri·원문 링크 포함), rating, userRatingCount, currentOpeningHours.openNow, formattedAddress, googleMapsUri | **Enterprise** | 〃 | `details-enterprise` 900 | 강등(사진만) → 빈 상세 |
 | 〃 `resolvePlaceId` | Places New Text Search | places.id | IDs Only(무료) | 〃 | 가드 없음 | — |

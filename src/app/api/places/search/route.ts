@@ -285,6 +285,16 @@ async function searchInternational(
   near?: { landmark: string; want: string } | null,
   userLocation?: { lat: number; lng: number } | null,
 ): Promise<{ places: Place[]; source: PlaceSearchSource }> {
+  // 현지어 이름(Pro) 조회는 검색 요청 1번에 최대 1회 — 처음 부르는 본 검색에만 붙고, 나머지는 한국어 호출만 한다.
+  let nativeTaken = false;
+  const takeNative = (): boolean => {
+    if (nativeTaken) return false;
+    nativeTaken = true;
+    return true;
+  };
+  const search = (q: string, type?: string, bias?: { lat: number; lng: number }) =>
+    callGoogleSearchText(q, apiKey, type, bias, takeNative());
+
   // ── "내 주변순": the browser's own Geolocation API already resolved a
   // coordinate — bias directly on it instead of geocoding a landmark
   // first. A typed query narrows the category ("카페"); an empty query
@@ -292,11 +302,11 @@ async function searchInternational(
   // landmark-less `near` case below uses.
   if (userLocation) {
     if (query) {
-      const nearby = await callGoogleSearchText(query, apiKey, includedType, userLocation);
+      const nearby = await search(query, includedType, userLocation);
       if (nearby && nearby.length > 0) return { places: nearby.slice(0, FANOUT_TARGET), source: "google" };
     } else {
       const nearbyResults = await Promise.all(
-        NEAR_FANOUT_LABELS.map((lbl) => callGoogleSearchText(lbl, apiKey, undefined, userLocation)),
+        NEAR_FANOUT_LABELS.map((lbl) => search(lbl, undefined, userLocation)),
       );
       const merged: Place[] = [];
       for (const nearby of nearbyResults) if (nearby) mergePlaces(merged, nearby);
@@ -320,7 +330,7 @@ async function searchInternational(
         // A specific "Y" was named ("맛집", "카페", 스타벅스 …) — one focused
         // query for exactly that.
         const type = includedType ?? nearWantType(explicitWant);
-        const nearby = await callGoogleSearchText(explicitWant, apiKey, type, bias);
+        const nearby = await search(explicitWant, type, bias);
         if (nearby) mergePlaces(merged, nearby);
       } else {
         // No "Y" at all ("카이유칸 근처" with nothing after) — fan out
@@ -329,7 +339,7 @@ async function searchInternational(
         // results gets a chance to have something in it. Fired together
         // rather than one round trip at a time.
         const nearbyResults = await Promise.all(
-          NEAR_FANOUT_LABELS.map((lbl) => callGoogleSearchText(`${near.landmark} ${lbl}`, apiKey, undefined, bias)),
+          NEAR_FANOUT_LABELS.map((lbl) => search(`${near.landmark} ${lbl}`, undefined, bias)),
         );
         for (const nearby of nearbyResults) {
           if (nearby) mergePlaces(merged, nearby);
@@ -371,7 +381,7 @@ async function searchInternational(
     const key = `${a.q}|${a.type ?? ""}`;
     if (tried.has(key)) return;
     tried.add(key);
-    const res = await callGoogleSearchText(a.q, apiKey, a.type);
+    const res = await search(a.q, a.type);
     if (res === null) {
       if (isFirst && !anyOk) firstFailed = true;
       isFirst = false;
@@ -382,10 +392,13 @@ async function searchInternational(
     mergePlaces(merged, res);
   };
 
-  // direct[] is short (2-3 entries) and each is a distinct, specific query —
-  // firing them together instead of one full round-trip at a time is a pure
-  // latency win with no extra API calls (same total requests either way).
-  await Promise.all(direct.map((a) => attempt(a)));
+  // direct[] 는 앞에서부터 차례로 부른다 — 첫 검색으로 FANOUT_MIN 곳 이상 모이면
+  // 뒤의 검색(필터 없는 예비 검색 등)은 나가지 않는다(Google 호출 절약).
+  const FANOUT_MIN = 4;
+  for (let i = 0; i < direct.length; i++) {
+    if (i > 0 && merged.length >= FANOUT_MIN) break;
+    await attempt(direct[i]);
+  }
 
   // Fan out into "{locality} 관광명소/맛집/…" ONLY when it genuinely helps:
   //  - a concept query (야경/전망/…) always wants the wider spread, and
@@ -395,11 +408,18 @@ async function searchInternational(
   // an explicit category chip relies on its own expansion, not generic
   // augmentation — so both skip the fan-out entirely (still an up-front
   // quota-saving decision, made once, before any of its calls fire).
-  const FANOUT_MIN = 4;
   const wantFanout = !includedType && (concept || merged.length < FANOUT_MIN);
   if (wantFanout && locality) {
-    // Same parallel-wave approach — the (now 2) attempts fire together.
-    await Promise.all(augLabels.map((lbl) => attempt({ q: `${locality} ${lbl}`, type: undefined })));
+    if (concept) {
+      // 컨셉 검색은 결과 폭이 중요하다 — 라벨 2개를 함께 부른다.
+      await Promise.all(augLabels.map((lbl) => attempt({ q: `${locality} ${lbl}`, type: undefined })));
+    } else {
+      // 도시·지역 이름만 — 차례로 부르고, 첫 라벨로 충분하면 다음은 부르지 않는다.
+      for (let i = 0; i < augLabels.length; i++) {
+        if (i > 0 && merged.length >= FANOUT_MIN) break;
+        await attempt({ q: `${locality} ${augLabels[i]}`, type: undefined });
+      }
+    }
   }
 
   if (merged.length === 0) {
@@ -417,7 +437,7 @@ async function searchInternational(
  * (optionally) a native-language name attached. Returns null only on a
  * non-ok *Korean* response (caller decides the offline fallback).
  *
- * Fires the Korean call and a no-languageCode "native" call in parallel:
+ * Fires the Korean call and (withNative 일 때만, 검색 요청당 1번) a no-languageCode "native" call in parallel:
  * Google's `languageCode:ko` transliterates a kanji shop name (魚心)
  * inconsistently — 우오신 / 어심 / 어신 — so the same place reads as several
  * different names. Joining the native name back on by place id (ids are
@@ -430,10 +450,12 @@ async function callGoogleSearchText(
   apiKey: string,
   includedType?: string,
   bias?: { lat: number; lng: number },
+  /** false 면 현지어 이름(Pro) 호출을 건너뛰고 한국어 호출만 한다. */
+  withNative = true,
 ): Promise<Place[] | null> {
   const [ko, native] = await Promise.all([
     rawGoogleSearch(query, apiKey, includedType, "ko", bias),
-    rawGoogleSearch(query, apiKey, includedType, undefined, bias, NATIVE_NAME_MASK),
+    withNative ? rawGoogleSearch(query, apiKey, includedType, undefined, bias, NATIVE_NAME_MASK) : Promise.resolve(null),
   ]);
   if (ko === null) return null;
   const nativeById = new Map<string, string>();
