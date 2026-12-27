@@ -101,7 +101,8 @@ describe("/api/places/search — 해외 검색 개선", () => {
     expect(masks.some((m) => m === "places.id,places.displayName")).toBe(true);
     const nativeCalls = masks.filter((m) => m === "places.id,places.displayName").length;
     const koCalls = masks.filter((m) => /rating|userRatingCount|priceLevel/.test(m)).length;
-    expect(nativeCalls).toBe(koCalls); // 현지어 호출마다 ko 호출 1번 — 평점(Enterprise) 마스크는 ko 쪽에만
+    expect(nativeCalls).toBe(1); // 검색 1번에 현지어 호출은 최대 1회
+    expect(koCalls).toBeGreaterThanOrEqual(1); // 평점(Enterprise) 마스크는 ko 쪽에만
   });
 
   it("넓혀 찾기 라벨은 2개(관광명소·맛집)", () => {
