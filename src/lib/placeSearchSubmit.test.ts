@@ -99,10 +99,10 @@ describe("탐색 실시간 검색 시점", () => {
 });
 
 // 작업지시서 2026-12-27 후속 — Google 오류로 온 예비 목록(source: "mock")은 다시 검색할 수 있어야 한다.
-import { isFallbackSearchSource, limitedSearchMessage, SEARCH_RETRY_MESSAGE } from "./placeSearchNotice";
+import { classifySearchResponse, limitedSearchMessage, SEARCH_RETRY_MESSAGE } from "./placeSearchNotice";
 
-const outcomeOf = (r: { source?: string; places?: unknown[]; limited?: boolean }) =>
-  isFallbackSearchSource(r.source) || (Boolean(r.limited) && (r.places ?? []).length === 0) ? ("retry" as const) : ("done" as const);
+const outcomeOf = (r: { ok?: boolean; source?: string; places?: unknown[]; limited?: boolean }) =>
+  classifySearchResponse(r) === "ok" ? ("done" as const) : ("retry" as const);
 
 describe("예비 목록(mock) 뒤 재검색", () => {
   it("mock 응답 뒤 같은 검색어 재제출은 요청이 나간다", async () => {
@@ -128,5 +128,19 @@ describe("예비 목록(mock) 뒤 재검색", () => {
     expect(outcomeOf({ source: "google", places: [], limited: true })).toBe("retry");
     expect(limitedSearchMessage("2026-12-28T08:00:00Z")).toContain("잠시 쉬고 있어요");
     expect(SEARCH_RETRY_MESSAGE).toContain("다시 검색");
+  });
+});
+
+describe("검색 응답 판정", () => {
+  it("한도로 막힌 빈 결과는 서버가 source: mock 으로 보내도 한도 안내(limited)로 본다", () => {
+    expect(classifySearchResponse({ source: "mock", places: [], limited: true })).toBe("limited");
+  });
+  it("Google 오류 예비 목록·HTTP 오류는 failed", () => {
+    expect(classifySearchResponse({ source: "mock", places: [{ id: "x" }] })).toBe("failed");
+    expect(classifySearchResponse({ ok: false, source: "google", places: [] })).toBe("failed");
+  });
+  it("google·kakao 정상 응답은 0건이어도 ok", () => {
+    expect(classifySearchResponse({ ok: true, source: "google", places: [] })).toBe("ok");
+    expect(classifySearchResponse({ source: "kakao", places: [{ id: "y" }] })).toBe("ok");
   });
 });

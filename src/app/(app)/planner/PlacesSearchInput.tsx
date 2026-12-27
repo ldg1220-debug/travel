@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { Search, Loader2 } from "lucide-react";
 import { trackFeatureEvent, type FeatureEventSurface } from "@/lib/trackFeatureEvent";
 import { liveCategoryBucket } from "@/lib/liveCategoryBucket";
-import { isFallbackSearchSource, limitedSearchMessage, OVERSEAS_FOUND_NOTICE, SEARCH_RETRY_MESSAGE } from "@/lib/placeSearchNotice";
+import { classifySearchResponse, limitedSearchMessage, OVERSEAS_FOUND_NOTICE, SEARCH_RETRY_MESSAGE } from "@/lib/placeSearchNotice";
 import { isSubmitKey, isSubmittableQuery, SearchSubmitGate, submitKey, suggestPlaceSearches } from "@/lib/placeSearchSubmit";
 import { useRecentSearches } from "@/lib/useRecentSearches";
 import type { Place, Region } from "@/lib/types";
@@ -75,9 +75,10 @@ export function PlacesSearchInput({ region, onSelect, onRegionChange, surface = 
           const url = `/api/places/search?region=${region}&q=${encodeURIComponent(q)}${onRegionChange && region === "domestic" ? "&overseasFallback=1" : ""}`;
           const res = await fetch(url);
           const data = (await res.json()) as { places?: Place[]; limited?: boolean; quotaResetAt?: string; overseasFallback?: boolean; source?: string };
-          const failed = !res.ok || isFallbackSearchSource(data.source);
-          const places = failed ? [] : (data.places ?? []);
-          const limited = !failed && Boolean(data.limited) && places.length === 0;
+          const kind = classifySearchResponse({ ok: res.ok, source: data.source, limited: data.limited, places: data.places });
+          const failed = kind === "failed";
+          const limited = kind === "limited";
+          const places = kind === "ok" ? (data.places ?? []) : [];
           return { value: { places, data, limited, failed }, outcome: limited || failed ? ("retry" as const) : ("done" as const) };
         } catch {
           return { value: null, outcome: "retry" as const };

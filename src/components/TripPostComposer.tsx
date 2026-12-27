@@ -5,7 +5,7 @@ import { X, Loader2, Plus, Hash, ImageDown } from "lucide-react";
 import { CordixIcon } from "@/components/icons/CordixIcon";
 import { VisibilitySelector } from "@/components/VisibilitySelector";
 import type { SavedPlan, Region } from "@/lib/types";
-import { isFallbackSearchSource, limitedSearchMessage, SEARCH_RETRY_MESSAGE } from "@/lib/placeSearchNotice";
+import { classifySearchResponse, limitedSearchMessage, SEARCH_RETRY_MESSAGE } from "@/lib/placeSearchNotice";
 import { isSubmitKey, isSubmittableQuery, SearchSubmitGate, submitKey, suggestPlaceSearches } from "@/lib/placeSearchSubmit";
 import { useRecentSearches } from "@/lib/useRecentSearches";
 import { fetchMyReviews, fetchMyTripPost, fetchTripPost, saveTripPost, searchPlacesWithNotice, uploadReviewPhotos, type Review, type Visibility } from "@/lib/api";
@@ -581,9 +581,10 @@ function PlaceSearchBox({
       setLoading(true);
       try {
         const { places: found, limited, quotaResetAt, source } = await searchPlacesWithNotice(region, q);
-        const failed = isFallbackSearchSource(source);
-        const places = failed ? [] : found;
-        const isLimited = !failed && Boolean(limited) && places.length === 0;
+        const kind = classifySearchResponse({ source, limited, places: found });
+        const failed = kind === "failed";
+        const isLimited = kind === "limited";
+        const places = kind === "ok" ? found : [];
         const message = failed ? SEARCH_RETRY_MESSAGE : isLimited ? limitedSearchMessage(quotaResetAt) : null;
         return { value: { places, message }, outcome: isLimited || failed ? ("retry" as const) : ("done" as const) };
       } catch {
