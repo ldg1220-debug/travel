@@ -14,11 +14,11 @@ export async function searchPlaces(region: Region, query: string): Promise<Place
 }
 
 /** searchPlaces + 한도 소진 표시(`limited`) — 하루 몫이 차서 빈 결과일 때 "결과 없음" 대신 안내 문구를 보이게 한다. */
-export async function searchPlacesWithNotice(region: Region, query: string): Promise<{ places: Place[]; limited?: boolean; quotaResetAt?: string }> {
+export async function searchPlacesWithNotice(region: Region, query: string): Promise<{ places: Place[]; limited?: boolean; quotaResetAt?: string; source?: string }> {
   if (!query.trim()) return { places: [] };
   const res = await fetch(`/api/places/search?region=${region}&q=${encodeURIComponent(query)}`);
   if (!res.ok) throw new Error("Search failed");
-  return (await res.json()) as { places: Place[]; limited?: boolean; quotaResetAt?: string };
+  return (await res.json()) as { places: Place[]; limited?: boolean; quotaResetAt?: string; source?: string };
 }
 
 /** Loose category hint for /api/places/search's query-expansion — best-effort, not an exact match to /discover's own tag set. */

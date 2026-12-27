@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { Search, Loader2 } from "lucide-react";
 import { trackFeatureEvent, type FeatureEventSurface } from "@/lib/trackFeatureEvent";
 import { liveCategoryBucket } from "@/lib/liveCategoryBucket";
-import { limitedSearchMessage, OVERSEAS_FOUND_NOTICE } from "@/lib/placeSearchNotice";
+import { classifySearchResponse, limitedSearchMessage, OVERSEAS_FOUND_NOTICE, SEARCH_RETRY_MESSAGE } from "@/lib/placeSearchNotice";
 import { isSubmitKey, isSubmittableQuery, SearchSubmitGate, submitKey, suggestPlaceSearches } from "@/lib/placeSearchSubmit";
 import { useRecentSearches } from "@/lib/useRecentSearches";
 import type { Place, Region } from "@/lib/types";
@@ -16,6 +16,11 @@ interface PlacesSearchInputProps {
   onRegionChange?: (region: Region) => void;
   /** Which page embeds this box — defaults to "planner" since that's where it originated; CourseClient passes "course". */
   surface?: FeatureEventSurface;
+  /**
+   * 목록(제안·결과·안내)의 최대 높이 클래스. 지도 위에 얹힌 검색창은 지도 영역 안에서 끝나도록 줄여 넘치면 목록 안에서 스크롤한다
+   * (작업지시서 2026-12-27 후속: 모바일 지도 최소 높이 260px − 위 여백 12px − 입력줄 약 44px − 간격 4px ≈ 200px → 11rem).
+   */
+  listMaxClass?: string;
 }
 
 /**
@@ -29,7 +34,7 @@ interface PlacesSearchInputProps {
  * 작업지시서 2026-12-27 — 검색은 엔터·검색 버튼을 눌렀을 때만 부른다(치는 도중 자동 검색 없음).
  * 치는 동안에는 최근 검색어·명소 사전 이름만 무료로 제안한다(네트워크 0회).
  */
-export function PlacesSearchInput({ region, onSelect, onRegionChange, surface = "planner" }: PlacesSearchInputProps) {
+export function PlacesSearchInput({ region, onSelect, onRegionChange, surface = "planner", listMaxClass = "max-h-72" }: PlacesSearchInputProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Place[]>([]);
   const [loading, setLoading] = useState(false);
@@ -69,10 +74,12 @@ export function PlacesSearchInput({ region, onSelect, onRegionChange, surface = 
         try {
           const url = `/api/places/search?region=${region}&q=${encodeURIComponent(q)}${onRegionChange && region === "domestic" ? "&overseasFallback=1" : ""}`;
           const res = await fetch(url);
-          const data = (await res.json()) as { places?: Place[]; limited?: boolean; quotaResetAt?: string; overseasFallback?: boolean };
-          const places = data.places ?? [];
-          const limited = Boolean(data.limited) && places.length === 0;
-          return { value: { places, data, limited }, outcome: limited || !res.ok ? ("retry" as const) : ("done" as const) };
+          const data = (await res.json()) as { places?: Place[]; limited?: boolean; quotaResetAt?: string; overseasFallback?: boolean; source?: string };
+          const kind = classifySearchResponse({ ok: res.ok, source: data.source, limited: data.limited, places: data.places });
+          const failed = kind === "failed";
+          const limited = kind === "limited";
+          const places = kind === "ok" ? (data.places ?? []) : [];
+          return { value: { places, data, limited, failed }, outcome: limited || failed ? ("retry" as const) : ("done" as const) };
         } catch {
           return { value: null, outcome: "retry" as const };
         }
@@ -83,10 +90,16 @@ export function PlacesSearchInput({ region, onSelect, onRegionChange, surface = 
       if (!out.value) {
         setResults([]);
         setOverseasFound(false);
-        setLimitedMessage(null);
+        setLimitedMessage(SEARCH_RETRY_MESSAGE);
         return;
       }
-      const { places, data, limited } = out.value;
+      const { places, data, limited, failed } = out.value;
+      if (failed) {
+        setResults([]);
+        setOverseasFound(false);
+        setLimitedMessage(SEARCH_RETRY_MESSAGE);
+        return;
+      }
       setResults(places);
       setOverseasFound(Boolean(data.overseasFallback) && places.length > 0);
       setLimitedMessage(limited ? limitedSearchMessage(data.quotaResetAt) : null);
@@ -141,7 +154,7 @@ export function PlacesSearchInput({ region, onSelect, onRegionChange, surface = 
       </div>
 
       {open && !showLoading && suggestions.length > 0 && !resultsAreCurrent && (
-        <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+        <div className={`absolute inset-x-0 top-full z-30 mt-1 ${listMaxClass} overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg`}>
           {suggestions.map((sg) => (
             <button
               key={`${sg.kind}-${sg.searchText}`}
@@ -160,7 +173,7 @@ export function PlacesSearchInput({ region, onSelect, onRegionChange, surface = 
       )}
 
       {open && visibleResults.length > 0 && (
-        <div className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+        <div className={`absolute inset-x-0 top-full z-30 mt-1 ${listMaxClass} overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg`}>
           {overseasFound && <p className="border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] font-semibold text-slate-600">{OVERSEAS_FOUND_NOTICE}</p>}
           {visibleResults.map((p) => (
             <button
