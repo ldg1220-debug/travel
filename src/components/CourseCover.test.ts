@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { courseCoverPhoto } from "@/lib/courseCoverPhotos";
-import CourseCover, { COURSE_COVER_CLASS, COURSE_COVER_MOBILE_FOCUS_CLASS, COURSE_COVER_QUALITY, COURSE_COVER_SIZES, COURSE_COVER_WIDTH, COURSE_COVER_HEIGHT } from "./CourseCover";
+import CourseCover, { courseCoverPreloadProps, COURSE_COVER_CLASS, COURSE_COVER_MOBILE_FOCUS_CLASS, COURSE_COVER_QUALITY, COURSE_COVER_SIZES, COURSE_COVER_WIDTH, COURSE_COVER_HEIGHT } from "./CourseCover";
 
 const CITIES = ["도쿄", "오사카", "후쿠오카", "방콕", "다낭", "하노이", "세부", "홍콩", "타이베이", "부산", "제주", "경주", "삿포로"];
 
@@ -75,13 +75,21 @@ describe("CourseCover", () => {
     expect(html).toContain("max-md:object-[50%_var(--cover-mobile-focus)]");
   });
 
-  it("loading=eager · fetchPriority=high — 표지가 LCP 후보라 가장 먼저 받는다(12/18 합의)", () => {
+  it("loading=eager · 표지 <img> 는 fetchPriority 없음(휴대폰에서 지도와 high 경쟁 방지, 2026-12-27)", () => {
     const html = renderCover("도쿄");
     expect(html).toContain('loading="eager"');
-    expect(html.toLowerCase()).toContain('fetchpriority="high"');
-    // next/image priority(preload) 는 쓰지 않는다 — 표지 <img> 에 loading=eager·fetchPriority=high 만 준다(React 19 가 eager+high 이미지에 붙이는 preload link 는 렌더 결과에 있을 수 있다).
-    expect(html).toContain('loading="eager"');
+    expect(html).not.toContain('loading="lazy"');
+    expect(html.toLowerCase()).not.toContain("fetchpriority");
     expect(html).toContain('data-nimg="1"');
+  });
+
+  it("표지 preload 는 768px 이상에서만 high — <img> 와 같은 srcSet·sizes", () => {
+    const { href, options } = courseCoverPreloadProps(courseCoverPhoto("도쿄")!);
+    expect(options.fetchPriority).toBe("high");
+    expect(options.media).toBe("(min-width: 768px)");
+    expect(options.imageSizes).toBe(COURSE_COVER_SIZES);
+    expect(href).toContain("photos%2Ftokyo.webp");
+    expect(renderCover("도쿄")).toContain("srcSet=");
   });
 
   // 2026-12-25 — 기존 테스트는 photos/ 경로만 확인해 CourseCover 가 strips/ 를 가리켜 삿포로가 404 가 난 것을 놓쳤다.
