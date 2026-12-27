@@ -5,7 +5,7 @@ import { X, Loader2, Plus, Hash, ImageDown } from "lucide-react";
 import { CordixIcon } from "@/components/icons/CordixIcon";
 import { VisibilitySelector } from "@/components/VisibilitySelector";
 import type { SavedPlan, Region } from "@/lib/types";
-import { limitedSearchMessage } from "@/lib/placeSearchNotice";
+import { isFallbackSearchSource, limitedSearchMessage, SEARCH_RETRY_MESSAGE } from "@/lib/placeSearchNotice";
 import { isSubmitKey, isSubmittableQuery, SearchSubmitGate, submitKey, suggestPlaceSearches } from "@/lib/placeSearchSubmit";
 import { useRecentSearches } from "@/lib/useRecentSearches";
 import { fetchMyReviews, fetchMyTripPost, fetchTripPost, saveTripPost, searchPlacesWithNotice, uploadReviewPhotos, type Review, type Visibility } from "@/lib/api";
@@ -580,9 +580,12 @@ function PlaceSearchBox({
     const out = await gateRef.current.submit(key, async () => {
       setLoading(true);
       try {
-        const { places, limited, quotaResetAt } = await searchPlacesWithNotice(region, q);
-        const isLimited = Boolean(limited) && places.length === 0;
-        return { value: { places, message: isLimited ? limitedSearchMessage(quotaResetAt) : null }, outcome: isLimited ? ("retry" as const) : ("done" as const) };
+        const { places: found, limited, quotaResetAt, source } = await searchPlacesWithNotice(region, q);
+        const failed = isFallbackSearchSource(source);
+        const places = failed ? [] : found;
+        const isLimited = !failed && Boolean(limited) && places.length === 0;
+        const message = failed ? SEARCH_RETRY_MESSAGE : isLimited ? limitedSearchMessage(quotaResetAt) : null;
+        return { value: { places, message }, outcome: isLimited || failed ? ("retry" as const) : ("done" as const) };
       } catch {
         return { value: null, outcome: "retry" as const };
       }
@@ -592,7 +595,7 @@ function PlaceSearchBox({
     setShownKey(key);
     if (!out.value) {
       setResults([]);
-      setLimitedMessage(null);
+      setLimitedMessage(SEARCH_RETRY_MESSAGE);
       return;
     }
     setLimitedMessage(out.value.message);

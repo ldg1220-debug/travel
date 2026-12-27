@@ -18,3 +18,11 @@ export function limitedSearchMessage(quotaResetAt?: string, now: Date = new Date
   }
   return `오늘 해외 장소 검색이 많아 잠시 쉬고 있어요. ${when} 이후 다시 시도해 주세요.`;
 }
+
+/** Google 오류 등으로 서버가 예비 목록(`source: "mock"`)을 돌려줬을 때·네트워크 실패 때 "결과 없음" 대신 보이는 안내. */
+export const SEARCH_RETRY_MESSAGE = "잠시 후 다시 검색해 주세요.";
+
+/** `/api/places/search` 가 실제 검색이 아닌 예비 목록을 돌려줬는지 — 그러면 결과로 보이지 않고 다시 검색할 수 있게 한다. */
+export function isFallbackSearchSource(source: unknown): boolean {
+  return source === "mock";
+}
