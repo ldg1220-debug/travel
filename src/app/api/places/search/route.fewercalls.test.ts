@@ -21,8 +21,8 @@ const gp = (id: string, name: string, lat = 34.7) => ({ id, displayName: { text:
 const many = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => gp(`${prefix}${i}`, `${prefix}가게${i}`, 34.7 + i * 0.01));
 
 type Body = { languageCode?: string; textQuery: string; includedType?: string };
-function req(qs: string) {
-  return new NextRequest(`http://localhost/api/places/search?${qs}`, { headers: { "user-agent": "Mozilla/5.0 (iPhone)" } });
+function req(qs: string, native = true) {
+  return new NextRequest(`http://localhost/api/places/search?${qs}${native ? "&native=1" : ""}`, { headers: { "user-agent": "Mozilla/5.0 (iPhone)" } });
 }
 
 describe("/api/places/search — 호출 수 줄이기", () => {
@@ -103,5 +103,34 @@ describe("/api/places/search — 호출 수 줄이기", () => {
     respond = (b) => (b.textQuery === "난바" ? [gp("anchor", "난바", 34.66)] : many("n", 3));
     await GET(req("region=international&q=" + encodeURIComponent("난바 근처")));
     expect(nativeCalls()).toBeLessThanOrEqual(1);
+  });
+
+  it("native 가 없으면 현지어 호출 0회 — 한국어 호출만 나가고 nativeName 이 없다", async () => {
+    respond = (b) => (b.languageCode ? many("p", 5) : many("p", 5).map((p) => ({ ...p, displayName: { text: `魚${p.id}` } })));
+    const res = await GET(req("region=international&q=" + encodeURIComponent("우오신 오사카"), false));
+    const body = await res.json();
+    expect(nativeCalls()).toBe(0);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(body.places[0].nativeName).toBeUndefined();
+  });
+
+  it("native=1 이어도 검색 1번에 현지어 호출은 최대 1회(넓혀 찾기가 붙어도)", async () => {
+    respond = () => many("w", 1);
+    await GET(req("region=international&q=" + encodeURIComponent("우메다") + "&category=food"));
+    expect(nativeCalls()).toBeLessThanOrEqual(1);
+  });
+
+  it("캐시가 native 여부로 나뉜다 — native 없는 결과가 native=1 요청에 나가지 않고, native=1 저장본은 native 없는 요청이 재사용한다", async () => {
+    respond = (b) => (b.languageCode ? many("p", 5) : many("p", 5).map((p) => ({ ...p, displayName: { text: `魚${p.id}` } })));
+    const q = "region=international&q=" + encodeURIComponent("우오신 오사카");
+    await GET(req(q, false)); // 현지어 없는 결과를 캐시에 둔다
+    const afterPlain = fetchMock.mock.calls.length;
+    const nativeRes = await (await GET(req(q, true))).json(); // 섞이면 안 된다 → 새로 부른다
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(afterPlain);
+    expect(nativeRes.places[0].nativeName).toBe("魚p0");
+    const afterNative = fetchMock.mock.calls.length;
+    const reuse = await (await GET(req(q, false))).json(); // 탐색용 저장본을 다른 화면이 그대로 쓴다
+    expect(fetchMock.mock.calls.length).toBe(afterNative);
+    expect(reuse.places[0].nativeName).toBe("魚p0");
   });
 });

@@ -6,6 +6,8 @@ import { CordixIcon } from "@/components/icons/CordixIcon";
 import { VisibilitySelector } from "@/components/VisibilitySelector";
 import type { SavedPlan, Region } from "@/lib/types";
 import { limitedSearchMessage } from "@/lib/placeSearchNotice";
+import { isSubmitKey, isSubmittableQuery, SearchSubmitGate, submitKey, suggestPlaceSearches } from "@/lib/placeSearchSubmit";
+import { useRecentSearches } from "@/lib/useRecentSearches";
 import { fetchMyReviews, fetchMyTripPost, fetchTripPost, saveTripPost, searchPlacesWithNotice, uploadReviewPhotos, type Review, type Visibility } from "@/lib/api";
 import { PlaceReviewEditSheet, type PlaceStub } from "@/components/PlaceReviewEditSheet";
 import { PhotoLightbox } from "@/components/PhotoLightbox";
@@ -16,7 +18,6 @@ import { dataUrlToBlob } from "@/lib/dataUrl";
 import { EmojiPickerButton } from "@/components/EmojiPicker";
 
 const MAX_IMAGES = 10;
-const SEARCH_DEBOUNCE_MS = 400;
 const AUTOSAVE_INTERVAL_MS = 10 * 60 * 1000;
 
 /** Unique places from a trip's schedule, in visiting order. */
@@ -551,33 +552,52 @@ function PlaceSearchBox({
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PlaceStub[]>([]);
   const [loading, setLoading] = useState(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const trimmedQuery = query.trim();
-  const visibleResults = trimmedQuery ? results : [];
+  const gateRef = useRef(new SearchSubmitGate());
+  const { recent } = useRecentSearches();
+  /** 결과가 어떤 검색(지역+검색어)의 것인지 — 입력이 달라지면 이전 결과·"결과 없음"을 새 검색어의 것처럼 보이지 않게 한다. */
+  const [shownKey, setShownKey] = useState<string | null>(null);
   const [limitedMessage, setLimitedMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    if ([...trimmedQuery.replace(/\s+/g, "")].length < 2) return; // 두 글자 미만은 서버도 Google 을 부르지 않는다
-    debounceRef.current = setTimeout(async () => {
+  const trimmedQuery = query.trim();
+  const resultsAreCurrent = shownKey === submitKey(region, trimmedQuery);
+  const visibleResults = trimmedQuery && resultsAreCurrent ? results : [];
+  const canSubmit = isSubmittableQuery(trimmedQuery);
+  const suggestions = useMemo(
+    () =>
+      suggestPlaceSearches(
+        trimmedQuery,
+        region,
+        recent.filter((r) => (r.scope === "domestic") === (region === "domestic")).map((r) => r.q),
+      ),
+    [trimmedQuery, region, recent],
+  );
+
+  // 작업지시서 2026-12-27 — 검색은 엔터·검색 버튼을 눌렀을 때만 부른다(치는 도중 자동 검색 없음).
+  const submit = async (text: string) => {
+    const q = text.trim();
+    if (!isSubmittableQuery(q)) return;
+    const key = submitKey(region, q);
+    const out = await gateRef.current.submit(key, async () => {
       setLoading(true);
       try {
-        const { places, limited, quotaResetAt } = await searchPlacesWithNotice(region, trimmedQuery);
-        setLimitedMessage(limited && places.length === 0 ? limitedSearchMessage(quotaResetAt) : null);
-        setResults(places.filter((p) => !excludeIds.has(p.id)).map((p) => ({ placeId: p.id, name: p.name })));
+        const { places, limited, quotaResetAt } = await searchPlacesWithNotice(region, q);
+        const isLimited = Boolean(limited) && places.length === 0;
+        return { value: { places, message: isLimited ? limitedSearchMessage(quotaResetAt) : null }, outcome: isLimited ? ("retry" as const) : ("done" as const) };
       } catch {
-        setResults([]);
-        setLimitedMessage(null);
-      } finally {
-        setLoading(false);
+        return { value: null, outcome: "retry" as const };
       }
-    }, SEARCH_DEBOUNCE_MS);
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- excludeIds identity changes every render; only query/region should re-trigger the search
-  }, [trimmedQuery, region]);
+    });
+    if (out.status !== "ok") return; // 같은 검색이 이미 나갔거나(skipped), 더 새 검색에 밀린 응답(stale)
+    setLoading(false);
+    setShownKey(key);
+    if (!out.value) {
+      setResults([]);
+      setLimitedMessage(null);
+      return;
+    }
+    setLimitedMessage(out.value.message);
+    setResults(out.value.places.filter((p) => !excludeIds.has(p.id)).map((p) => ({ placeId: p.id, name: p.name })));
+  };
 
   return (
     <div className="mb-3 rounded-2xl border border-slate-200 p-2.5">
@@ -594,17 +614,52 @@ function PlaceSearchBox({
           </button>
         ))}
       </div>
-      <div className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2">
+      <div className="flex items-center gap-1 rounded-xl bg-slate-50 pl-3">
         <CordixIcon name="search" size={14} className="shrink-0 text-slate-500" />
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (isSubmitKey(e)) {
+              e.preventDefault();
+              void submit(query);
+            }
+          }}
+          enterKeyHint="search"
           placeholder="장소 검색"
-          className="min-w-0 flex-1 bg-transparent text-[13px] outline-none"
+          className="min-w-0 flex-1 bg-transparent py-2 text-[13px] outline-none"
         />
         {loading && <Loader2 size={13} className="shrink-0 animate-spin text-slate-500" />}
+        <button
+          type="button"
+          aria-label="장소 검색"
+          disabled={!canSubmit}
+          onClick={() => void submit(query)}
+          className="flex h-11 min-w-11 shrink-0 items-center justify-center rounded-xl px-2 text-[12px] font-semibold text-brand-700 disabled:text-slate-300"
+        >
+          검색
+        </button>
       </div>
-      {limitedMessage && visibleResults.length === 0 && trimmedQuery && !loading && <p className="mt-2 px-1 text-[12px] text-slate-500">{limitedMessage}</p>}
+      {!loading && !resultsAreCurrent && suggestions.length > 0 && (
+        <div className="mt-2 overflow-hidden rounded-xl border border-slate-100">
+          {suggestions.map((sg) => (
+            <button
+              key={`${sg.kind}-${sg.searchText}`}
+              type="button"
+              onClick={() => {
+                setQuery(sg.searchText);
+                void submit(sg.searchText);
+              }}
+              className="flex min-h-11 w-full items-center gap-2 px-2.5 py-1.5 text-left text-[12.5px] text-slate-700 hover:bg-brand-50"
+            >
+              <span className="min-w-0 flex-1 truncate">{sg.label}</span>
+              <span className="shrink-0 text-[10.5px] text-slate-400">{sg.kind === "recent" ? "최근" : "명소"}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {!loading && canSubmit && !resultsAreCurrent && suggestions.length === 0 && <p className="mt-2 px-1 text-[12px] text-slate-500">검색 버튼을 눌러 찾아보세요.</p>}
+      {!loading && resultsAreCurrent && visibleResults.length === 0 && trimmedQuery && <p className="mt-2 px-1 text-[12px] text-slate-500">{limitedMessage ?? "검색 결과가 없어요."}</p>}
       {visibleResults.length > 0 && (
         <div className="mt-2 max-h-40 space-y-1 overflow-y-auto">
           {visibleResults.map((p) => (

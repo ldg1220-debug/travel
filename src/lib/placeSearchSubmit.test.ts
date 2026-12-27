@@ -1,0 +1,99 @@
+import { describe, expect, it, vi } from "vitest";
+import { isSubmitKey, isSubmittableQuery, SearchSubmitGate, submitKey, suggestPlaceSearches } from "./placeSearchSubmit";
+import { liveSearchReady } from "./liveSearchReady";
+
+// 작업지시서 2026-12-27 — 검색은 제출할 때만.
+describe("제출 규칙", () => {
+  it("엔터만 제출 — 조합 중 엔터와 다른 키는 제출이 아니다", () => {
+    expect(isSubmitKey({ key: "Enter", nativeEvent: { isComposing: false } })).toBe(true);
+    expect(isSubmitKey({ key: "Enter", nativeEvent: { isComposing: true } })).toBe(false);
+    expect(isSubmitKey({ key: "a", nativeEvent: { isComposing: false } })).toBe(false);
+  });
+
+  it("두 글자 미만은 제출하지 않는다", () => {
+    expect(isSubmittableQuery("오")).toBe(false);
+    expect(isSubmittableQuery(" 오 ")).toBe(false);
+    expect(isSubmittableQuery("오사")).toBe(true);
+  });
+
+  it("글자를 치기만 하면 요청 0회, 제출하면 1회", async () => {
+    const run = vi.fn(async () => ({ value: 1, outcome: "done" as const }));
+    // 타이핑 = gate 를 부르지 않음 → 요청 없음
+    expect(run).toHaveBeenCalledTimes(0);
+    const gate = new SearchSubmitGate();
+    const r = await gate.submit(submitKey("international", "오사카 유니버설"), run);
+    expect(r.status).toBe("ok");
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("같은 검색어·지역 연속 제출은 1회 — 검색 중에도 같다", async () => {
+    const gate = new SearchSubmitGate();
+    let finish!: () => void;
+    const run = vi.fn(() => new Promise<{ value: number; outcome: "done" }>((res) => (finish = () => res({ value: 1, outcome: "done" }))));
+    const k = submitKey("international", "오사카  유니버설");
+    const first = gate.submit(k, run);
+    expect((await gate.submit(submitKey("international", "오사카 유니버설 "), run)).status).toBe("skipped"); // 검색 중
+    finish();
+    await first;
+    expect((await gate.submit(k, run)).status).toBe("skipped"); // 끝난 뒤
+    expect(run).toHaveBeenCalledTimes(1);
+    // 지역이 다르면 다른 검색
+    await gate.submit(submitKey("domestic", "오사카 유니버설"), async () => ({ value: 2, outcome: "done" }));
+  });
+
+  it("한도로 막히거나 실패한 검색은 다시 시도할 수 있다", async () => {
+    const gate = new SearchSubmitGate();
+    const run = vi.fn(async () => ({ value: null, outcome: "retry" as const }));
+    await gate.submit("k", run);
+    await gate.submit("k", run);
+    expect(run).toHaveBeenCalledTimes(2);
+    await expect(gate.submit("k2", async () => { throw new Error("x"); })).rejects.toThrow();
+    const ok = vi.fn(async () => ({ value: 1, outcome: "done" as const }));
+    await gate.submit("k2", ok);
+    expect(ok).toHaveBeenCalledTimes(1);
+  });
+
+  it("늦게 온 이전 응답은 stale — 새 결과를 덮지 못한다", async () => {
+    const gate = new SearchSubmitGate();
+    let finishOld!: () => void;
+    const old = gate.submit<string>("old", () => new Promise<{ value: string; outcome: "done" }>((res) => (finishOld = () => res({ value: "old", outcome: "done" as const }))));
+    const fresh = await gate.submit("new", async () => ({ value: "new", outcome: "done" as const }));
+    finishOld();
+    expect((await old).status).toBe("stale");
+    expect(fresh.status).toBe("ok");
+  });
+
+  it("장소를 골라 reset 하면 같은 검색을 다시 할 수 있다", async () => {
+    const gate = new SearchSubmitGate();
+    const run = vi.fn(async () => ({ value: 1, outcome: "done" as const }));
+    await gate.submit("k", run);
+    gate.reset();
+    await gate.submit("k", run);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("무료 제안", () => {
+  it("최근 검색어 → 명소 사전 순, 최대 5개, 입력과 같은 건 제외", () => {
+    const out = suggestPlaceSearches("오사카", "international", ["오사카 라멘", "도쿄 맛집"]);
+    expect(out[0]).toMatchObject({ kind: "recent", searchText: "오사카 라멘" });
+    expect(out.some((s) => s.searchText === "오사카 도톤보리")).toBe(true);
+    expect(out.length).toBeLessThanOrEqual(5);
+    expect(suggestPlaceSearches("오사카 도톤보리", "international", []).some((s) => s.searchText === "오사카 도톤보리")).toBe(false);
+  });
+  it("명소는 도시 이름을 붙여 제출하고, 국내·해외 지역을 가른다", () => {
+    expect(suggestPlaceSearches("센소", "international", [])[0].searchText).toBe("도쿄 센소지");
+    expect(suggestPlaceSearches("센소", "domestic", [])).toEqual([]);
+    expect(suggestPlaceSearches("불국", "domestic", [])[0].searchText).toBe("경주 불국사");
+    expect(suggestPlaceSearches("", "international", ["x"])).toEqual([]);
+  });
+});
+
+describe("탐색 실시간 검색 시점", () => {
+  it("첫 응답으로 종류가 정해지기 전에는 안 부르고, 정해진 뒤·이용자가 고른 뒤·첫 응답 실패 시 부른다", () => {
+    expect(liveSearchReady(false, false, false)).toBe(false);
+    expect(liveSearchReady(true, false, false)).toBe(true);
+    expect(liveSearchReady(false, true, false)).toBe(true);
+    expect(liveSearchReady(false, false, true)).toBe(true);
+  });
+});

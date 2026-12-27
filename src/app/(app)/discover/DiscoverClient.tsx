@@ -51,6 +51,7 @@ import { SchedulePlanPickerModal, type SchedulePlanTarget } from "@/components/S
 import { useItineraryStore, MAX_SAVED_PLANS } from "@/store/itineraryStore";
 import { isDomesticCoordinate } from "@/lib/maps/regionForCoords";
 import { limitedSearchMessage } from "@/lib/placeSearchNotice";
+import { liveSearchReady } from "@/lib/liveSearchReady";
 import { fetchDiscoverBundle, fetchDiscoverSearch, fetchLivePlaceSearch, logLodgingCtaEvent } from "@/lib/api";
 import { useUserLocation } from "@/lib/useUserLocation";
 import { LIVE_SORTS, sortPlaces, type LiveSortKey } from "@/lib/placeSort";
@@ -1406,7 +1407,7 @@ function SearchResults({
   // page of a category. Sending "all" is equivalent to omitting the tag
   // param (fetchDiscoverSearch already treats them the same), which is
   // what lets the server's own intent-detection apply on the first load.
-  const { data, isFetching } = useQuery({
+  const { data, isFetching, isError: isSearchError } = useQuery({
     queryKey: ["discover-search", scope, query, categoryFilter, cuisineFilter, page],
     queryFn: () => fetchDiscoverSearch(scope, query, { tag: categoryFilter, cuisine: cuisineFilter, page, limit: SEARCH_PAGE_LIMIT }),
     // page/category/cuisine are all part of the query key, so each change
@@ -1431,7 +1432,11 @@ function SearchResults({
   const userLoc = useUserLocation();
   const { data: liveData, isFetching: isLiveFetching } = useQuery({
     queryKey: ["discover-live-search", scope, query, categoryFilter, userLoc.location],
-    queryFn: () => fetchLivePlaceSearch(scope, query, categoryFilter === "all" ? undefined : categoryFilter, userLoc.location),
+    queryFn: () => fetchLivePlaceSearch(scope, query, categoryFilter === "all" ? undefined : categoryFilter, userLoc.location, undefined, true),
+    // 첫 `discover-search` 응답으로 종류 칩이 정해진 뒤(autoSynced) 또는 이용자가 칩을 직접 고른 뒤에만 부른다 —
+    // 그 전에 "all" 로 한 번, 자동 선택된 종류로 또 한 번 나가는 중복 검색을 막는다(작업지시서 2026-12-27 §1-4).
+    // 첫 응답이 실패해도 실시간 검색은 나가야 한다.
+    enabled: liveSearchReady(autoSynced, userPickedCategory, isSearchError),
     // Each live call is real (billed) Google/Kakao quota — coming back to
     // the same search within a few minutes must reuse the cached results,
     // not re-bill the API.
@@ -1443,7 +1448,7 @@ function SearchResults({
   // flight for this exact search, `liveResults` reads as empty just like a
   // genuine zero-hit search would, so the "결과 없음" state below must wait
   // for it instead of flashing immediately.
-  const isLiveInitialLoading = isLiveFetching && liveData === undefined;
+  const isLiveInitialLoading = (isLiveFetching || !liveSearchReady(autoSynced, userPickedCategory, isSearchError)) && liveData === undefined;
 
   // "더 보기" — additional Google results fetched beyond the initial batch,
   // only when the server found a real `nextPageToken` (thin domestic
@@ -1471,6 +1476,7 @@ function SearchResults({
         categoryFilter === "all" ? undefined : categoryFilter,
         userLoc.location,
         availableLiveToken,
+        true,
       );
       setMoreLivePlaces((prev) => {
         const seenIds = new Set([...(liveResults ?? []), ...prev].map((p) => p.id));
