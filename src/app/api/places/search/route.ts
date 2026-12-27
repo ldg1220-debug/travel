@@ -158,9 +158,13 @@ async function handleSearchInner(request: NextRequest, tracker: LimitTracker): P
   // 같은 질의 10분 캐시(좌표 요청은 제외) — 실제 Google/Kakao 결과만 담는다.
   // 국내 모드에서 해외 도시 이름이라 0건일 때 해외로 다시 찾는 건 클라이언트가 `overseasFallback=1` 로 요청한 경우만(지도·region 을 바꿀 수 있는 화면).
   const allowOverseasFallback = request.nextUrl.searchParams.get("overseasFallback") === "1";
-  const cacheKey = userLocation ? null : searchCacheKey({ region, category, query: rawQuery, hasToken: Boolean(pageToken) }) + `|${pageToken ?? ""}` + (allowOverseasFallback ? "|ofb" : "");
+  // 현지어 이름(text-pro)은 `native=1` 을 보낸 화면(탐색)만 조회한다 — 작업지시서 2026-12-27 §1-3. 캐시도 native 여부로 나눈다.
+  const withNative = request.nextUrl.searchParams.get("native") === "1";
+  const baseKey = userLocation ? null : searchCacheKey({ region, category, query: rawQuery, hasToken: Boolean(pageToken) }) + `|${pageToken ?? ""}` + (allowOverseasFallback ? "|ofb" : "");
+  const cacheKey = baseKey ? baseKey + (withNative ? "|nat" : "") : null;
   if (cacheKey) {
-    const hit = getCachedSearch<PlaceSearchBody>(cacheKey);
+    // 탐색용(native=1) 저장본이 메모리에 있으면 다른 화면도 그대로 쓴다(현지어 이름이 더 들어 있을 뿐).
+    const hit = (withNative ? null : getCachedSearch<PlaceSearchBody>(`${baseKey}|nat`)) ?? getCachedSearch<PlaceSearchBody>(cacheKey);
     if (hit) return NextResponse.json(hit);
     // 인스턴스가 바뀌어 메모리가 비었어도 하루 안의 같은 검색은 DB 에서(작업지시서 2026-12-13 §1-4③).
     const stored = await getStoredSearch<PlaceSearchBody>(cacheKey);
@@ -190,7 +194,7 @@ async function handleSearchInner(request: NextRequest, tracker: LimitTracker): P
     if (allowOverseasFallback && dom.places.length === 0 && !userLocation && !pageToken && hasOverseasName(query)) {
       const googleApiKey = process.env.GOOGLE_PLACES_API_KEY || process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
       if (googleApiKey) {
-        const intl = await searchInternational(query, googleApiKey, CATEGORY_TYPE_MAP[category], category, near, null);
+        const intl = await searchInternational(query, googleApiKey, CATEGORY_TYPE_MAP[category], category, near, null, withNative);
         if (intl.source === "google" && intl.places.length > 0) return finish({ ...intl, overseasFallback: true });
         if (tracker.limited) return finish({ places: [], source: "google" });
       }
@@ -204,7 +208,7 @@ async function handleSearchInner(request: NextRequest, tracker: LimitTracker): P
     return NextResponse.json({ error: "Google API Key is completely missing" }, { status: 500 });
   }
   const includedType = CATEGORY_TYPE_MAP[category];
-  return finish(await searchInternational(query, googleApiKey, includedType, category, near, userLocation));
+  return finish(await searchInternational(query, googleApiKey, includedType, category, near, userLocation, withNative));
 }
 
 interface GooglePlaceResult {
@@ -284,9 +288,10 @@ async function searchInternational(
   category?: string,
   near?: { landmark: string; want: string } | null,
   userLocation?: { lat: number; lng: number } | null,
+  withNative = false,
 ): Promise<{ places: Place[]; source: PlaceSearchSource }> {
-  // 현지어 이름(Pro) 조회는 검색 요청 1번에 최대 1회 — 처음 부르는 본 검색에만 붙고, 나머지는 한국어 호출만 한다.
-  let nativeTaken = false;
+  // 현지어 이름(Pro) 조회는 `native=1` 요청에서만, 검색 요청 1번에 최대 1회 — 처음 부르는 본 검색에만 붙고, 나머지는 한국어 호출만 한다.
+  let nativeTaken = !withNative;
   const takeNative = (): boolean => {
     if (nativeTaken) return false;
     nativeTaken = true;

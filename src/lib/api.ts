@@ -56,6 +56,8 @@ export async function fetchLivePlaceSearch(
   userLocation?: { lat: number; lng: number } | null,
   /** Set only for a "더 보기" continuation — the previous response's `nextPageToken`. */
   pageToken?: string,
+  /** `true` 면 현지어 이름(`nativeName`) 조회까지 요청한다(`native=1`, text-pro 1회 추가). 현지어 이름을 화면에 보여 주는 탐색만 켠다. */
+  withNative = false,
 ): Promise<LivePlaceSearchResult> {
   if (!query.trim() && !userLocation && !pageToken) return { places: [] };
   try {
@@ -68,6 +70,7 @@ export async function fetchLivePlaceSearch(
       params.set("lng", String(userLocation.lng));
     }
     if (pageToken) params.set("pageToken", pageToken);
+    if (withNative) params.set("native", "1");
     const res = await fetch(`/api/places/search?${params.toString()}`);
     if (!res.ok) return { places: [] };
     const data = (await res.json()) as { places?: Place[]; source?: "google" | "kakao" | "mock"; nextPageToken?: string; limited?: boolean; quotaResetAt?: string };

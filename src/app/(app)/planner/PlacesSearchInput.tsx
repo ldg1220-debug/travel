@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Search, Loader2 } from "lucide-react";
 import { trackFeatureEvent, type FeatureEventSurface } from "@/lib/trackFeatureEvent";
 import { liveCategoryBucket } from "@/lib/liveCategoryBucket";
 import { limitedSearchMessage, OVERSEAS_FOUND_NOTICE } from "@/lib/placeSearchNotice";
+import { isSubmitKey, isSubmittableQuery, SearchSubmitGate, submitKey, suggestPlaceSearches } from "@/lib/placeSearchSubmit";
+import { useRecentSearches } from "@/lib/useRecentSearches";
 import type { Place, Region } from "@/lib/types";
-
-const DEBOUNCE_MS = 400;
 
 interface PlacesSearchInputProps {
   region: Region;
@@ -25,6 +25,9 @@ interface PlacesSearchInputProps {
  * Autocomplete Suggestion API. Autocomplete only ever prefix-matches a real
  * place's own name, so "카이유칸 근처 맛집" returned nothing — this box now
  * behaves identically to discover's search for that kind of query.
+ *
+ * 작업지시서 2026-12-27 — 검색은 엔터·검색 버튼을 눌렀을 때만 부른다(치는 도중 자동 검색 없음).
+ * 치는 동안에는 최근 검색어·명소 사전 이름만 무료로 제안한다(네트워크 0회).
  */
 export function PlacesSearchInput({ region, onSelect, onRegionChange, surface = "planner" }: PlacesSearchInputProps) {
   const [query, setQuery] = useState("");
@@ -33,49 +36,63 @@ export function PlacesSearchInput({ region, onSelect, onRegionChange, surface = 
   const [open, setOpen] = useState(false);
   const [overseasFound, setOverseasFound] = useState(false);
   const [limitedMessage, setLimitedMessage] = useState<string | null>(null);
+  /** 결과가 어떤 검색(지역+검색어)의 것인지 — 입력이 이와 달라지면 이전 결과를 새 검색어의 결과처럼 보이지 않게 한다. */
+  const [shownKey, setShownKey] = useState<string | null>(null);
 
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const requestIdRef = useRef(0);
+  const gateRef = useRef(new SearchSubmitGate());
+  const { recent } = useRecentSearches();
 
   const trimmedQuery = query.trim();
-  const visibleResults = trimmedQuery ? results : [];
+  const currentKey = submitKey(region, trimmedQuery);
+  const resultsAreCurrent = shownKey === currentKey;
+  const visibleResults = trimmedQuery && resultsAreCurrent ? results : [];
   const showLoading = loading && trimmedQuery.length > 0;
+  const canSubmit = isSubmittableQuery(trimmedQuery);
+  const suggestions = useMemo(
+    () =>
+      suggestPlaceSearches(
+        trimmedQuery,
+        region,
+        recent.filter((r) => (r.scope === "domestic") === (region === "domestic")).map((r) => r.q),
+      ),
+    [trimmedQuery, region, recent],
+  );
 
-  useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    // 두 글자 미만은 서버도 Google 을 부르지 않는다(placesSearchCache.MIN_SEARCH_QUERY_CHARS) — 요청 자체를 보내지 않는다.
-    if ([...trimmedQuery.replace(/\s+/g, "")].length < 2) return;
-
-    const thisRequestId = ++requestIdRef.current;
-
-    debounceRef.current = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const url = `/api/places/search?region=${region}&q=${encodeURIComponent(trimmedQuery)}${onRegionChange && region === "domestic" ? "&overseasFallback=1" : ""}`;
-        const res = await fetch(url);
-        const data = (await res.json()) as { places?: Place[]; limited?: boolean; quotaResetAt?: string; overseasFallback?: boolean };
-        if (requestIdRef.current === thisRequestId) {
+  const submit = async (text: string) => {
+    const q = text.trim();
+    if (!isSubmittableQuery(q)) return;
+    const key = submitKey(region, q);
+    setOpen(true);
+    {
+      const out = await gateRef.current.submit(key, async () => {
+        setLoading(true);
+        try {
+          const url = `/api/places/search?region=${region}&q=${encodeURIComponent(q)}${onRegionChange && region === "domestic" ? "&overseasFallback=1" : ""}`;
+          const res = await fetch(url);
+          const data = (await res.json()) as { places?: Place[]; limited?: boolean; quotaResetAt?: string; overseasFallback?: boolean };
           const places = data.places ?? [];
-          setResults(places);
-          setOverseasFound(Boolean(data.overseasFallback) && places.length > 0);
-          setLimitedMessage(data.limited && places.length === 0 ? limitedSearchMessage(data.quotaResetAt) : null);
-          trackFeatureEvent("place_search", surface, { query: trimmedQuery.slice(0, 80), region, resultCount: places.length, empty: places.length === 0 });
+          const limited = Boolean(data.limited) && places.length === 0;
+          return { value: { places, data, limited }, outcome: limited || !res.ok ? ("retry" as const) : ("done" as const) };
+        } catch {
+          return { value: null, outcome: "retry" as const };
         }
-      } catch {
-        if (requestIdRef.current === thisRequestId) {
-          setResults([]);
-          setOverseasFound(false);
-          setLimitedMessage(null);
-        }
-      } finally {
-        if (requestIdRef.current === thisRequestId) setLoading(false);
+      });
+      if (out.status !== "ok") return; // 같은 검색이 이미 나갔거나(skipped), 더 새 검색에 밀린 응답(stale — 로딩은 새 검색이 끈다)
+      setLoading(false);
+      setShownKey(key);
+      if (!out.value) {
+        setResults([]);
+        setOverseasFound(false);
+        setLimitedMessage(null);
+        return;
       }
-    }, DEBOUNCE_MS);
-
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, [trimmedQuery, region, surface, onRegionChange]);
+      const { places, data, limited } = out.value;
+      setResults(places);
+      setOverseasFound(Boolean(data.overseasFallback) && places.length > 0);
+      setLimitedMessage(limited ? limitedSearchMessage(data.quotaResetAt) : null);
+      trackFeatureEvent("place_search", surface, { query: q.slice(0, 80), region, resultCount: places.length, empty: places.length === 0 });
+    }
+  };
 
   const handleSelect = (place: Place) => {
     // 해외로 다시 찾은 결과를 고르면 계획을 해외로 바꾼다(지도도 구글 지도로 바뀐다).
@@ -83,13 +100,16 @@ export function PlacesSearchInput({ region, onSelect, onRegionChange, surface = 
     onSelect(place);
     setQuery("");
     setResults([]);
+    setShownKey(null);
     setOverseasFound(false);
+    gateRef.current.reset();
+    setLoading(false);
     setOpen(false);
   };
 
   return (
     <div className="relative">
-      <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+      <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 pl-3">
         <Search size={14} className="shrink-0 text-slate-500" />
         <input
           value={query}
@@ -97,12 +117,47 @@ export function PlacesSearchInput({ region, onSelect, onRegionChange, surface = 
             setQuery(e.target.value);
             setOpen(true);
           }}
+          onKeyDown={(e) => {
+            if (isSubmitKey(e)) {
+              e.preventDefault();
+              void submit(query);
+            }
+          }}
           onFocus={() => setOpen(true)}
+          enterKeyHint="search"
           placeholder="장소 검색… (예: 카이유칸 근처 맛집)"
-          className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-slate-400"
+          className="min-w-0 flex-1 bg-transparent py-2 text-[13px] outline-none placeholder:text-slate-400"
         />
         {showLoading && <Loader2 size={14} className="shrink-0 animate-spin text-slate-500" />}
+        <button
+          type="button"
+          aria-label="장소 검색"
+          disabled={!canSubmit}
+          onClick={() => void submit(query)}
+          className="flex h-11 min-w-11 shrink-0 items-center justify-center rounded-xl px-3 text-[12px] font-semibold text-brand-700 disabled:text-slate-300"
+        >
+          검색
+        </button>
       </div>
+
+      {open && !showLoading && suggestions.length > 0 && !resultsAreCurrent && (
+        <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+          {suggestions.map((sg) => (
+            <button
+              key={`${sg.kind}-${sg.searchText}`}
+              type="button"
+              onClick={() => {
+                setQuery(sg.searchText);
+                void submit(sg.searchText);
+              }}
+              className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-[13px] text-slate-700 hover:bg-slate-50"
+            >
+              <span className="min-w-0 flex-1 truncate">{sg.label}</span>
+              <span className="shrink-0 text-[10.5px] text-slate-400">{sg.kind === "recent" ? "최근" : "명소"}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {open && visibleResults.length > 0 && (
         <div className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
@@ -132,7 +187,13 @@ export function PlacesSearchInput({ region, onSelect, onRegionChange, surface = 
         </div>
       )}
 
-      {open && !showLoading && trimmedQuery && visibleResults.length === 0 && (
+      {open && !showLoading && canSubmit && !resultsAreCurrent && suggestions.length === 0 && (
+        <div className="absolute inset-x-0 top-full z-30 mt-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[12px] text-slate-500 shadow-lg">
+          검색 버튼을 눌러 찾아보세요.
+        </div>
+      )}
+
+      {open && !showLoading && trimmedQuery && resultsAreCurrent && visibleResults.length === 0 && (
         <div className="absolute inset-x-0 top-full z-30 mt-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[12px] text-slate-500 shadow-lg">
           {limitedMessage ?? "검색 결과가 없어요."}
         </div>

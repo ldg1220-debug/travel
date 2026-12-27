@@ -21,7 +21,8 @@ import { limitedSearchMessage } from "@/lib/placeSearchNotice";
 const googlePlace = (id: string, name: string) => ({ id, displayName: { text: name }, formattedAddress: "addr", location: { latitude: 43.06, longitude: 141.35 }, primaryType: "tourist_attraction" });
 
 function req(qs: string) {
-  return new NextRequest(`http://localhost/api/places/search?${qs}`, { headers: { "user-agent": "Mozilla/5.0 (iPhone)" } });
+  // 현지어 이름 조회는 native=1 을 보낸 화면(탐색)만 — 작업지시서 2026-12-27
+  return new NextRequest(`http://localhost/api/places/search?${qs}&native=1`, { headers: { "user-agent": "Mozilla/5.0 (iPhone)" } });
 }
 
 describe("/api/places/search — 해외 검색 개선", () => {
