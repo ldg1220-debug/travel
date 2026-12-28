@@ -94,7 +94,7 @@ describe("인기 여행 코스 섹션 (홈·/discover·/course)", () => {
     }
   });
 
-  it("선정된 카드 모두 대표 명소 줄·사진 출처 줄이 있고, 사진 위 겹침 출처·거르기 개수·전체 N개 버튼이 실제 데이터로 나온다", async () => {
+  it("선정된 카드 모두 대표 명소 줄·사진 출처 줄이 있고, 섹션 아래 출처 목록·거르기 개수·전체 N개 버튼이 실제 데이터로 나온다", async () => {
     // info(reps) 없는 12개 — 표지 사진 spot 으로 대표 명소 줄을 채운다
     const names = ["도쿄", "오사카", "후쿠오카", "방콕", "다낭", "하노이", "타이베이", "부산", "제주", "홍콩", "경주"];
     confirmedMock.mockResolvedValue(names.flatMap((n) => ([1, 2, 3] as const).map((d) => ({ region: n, days: d, lastModified: new Date("2026-12-01T00:00:00Z") }))));
@@ -102,19 +102,22 @@ describe("인기 여행 코스 섹션 (홈·/discover·/course)", () => {
     expect(hrefs(html).filter((h) => /^\/course\/[^/]+\/[^/]+$/.test(h))).toHaveLength(11);
     expect(html.match(/ 등 대표 명소/g)).toHaveLength(11);
     expect(html.match(/사진 [^<]+ · (CC0 \/ Public domain|CC BY[^<]*)/g)).toHaveLength(11);
+    expect(html).not.toContain("bg-black/45"); // 홈 카드는 사진 위에 출처를 겹치지 않고 맨 아래에 모은다
+    expect(html).toContain("사진 출처</summary>");
+    expect(html.match(/<img[^>]*fetchPriority="high"/g)).toHaveLength(1); // 첫 카드만 우선 로딩
     expect(html).not.toContain("backdrop-blur-sm");
     expect(html).toContain("전체 33개 코스 보기");
     expect(html).toContain("해외 8");
     expect(html).toContain("국내 3");
   });
 
-  it("머리말·버튼 숫자는 확인된 코스에서 한 번에 센다 — 홈 여권 스탬프와 어긋나지 않는다(2026-12-15)", async () => {
+  it("머리말·버튼 숫자는 확인된 코스에서 한 번에 센다 — 홈 제목와 어긋나지 않는다(2026-12-15)", async () => {
     // 11개 도시 × 일수 3종 = 코스 33개 / 도시 11개. 색인 목록에는 있어도 확인된 코스가 없는 도시(삿포로)는 안 센다.
     const names = ["도쿄", "오사카", "후쿠오카", "방콕", "다낭", "하노이", "타이베이", "부산", "제주", "홍콩", "경주"];
     confirmedMock.mockResolvedValue(names.flatMap((n) => ([1, 2, 3] as const).map((d) => ({ region: n, days: d, lastModified: new Date("2026-12-01T00:00:00Z") }))));
     const plain = renderToStaticMarkup(await PopularCoursesSection({}));
     const embedded = renderToStaticMarkup(await PopularCoursesSection({ embedded: true }));
-    expect(plain).toContain("11개 도시 · 일자별 동선"); // 카드에 보이는 지역 수가 아니라 확인된 코스 전체 — 홈 여권 스탬프와 같은 "도시" 명칭
+    expect(plain).toContain("11개 도시 · 일자별 동선"); // 카드에 보이는 지역 수가 아니라 확인된 코스 전체 — 홈 제목와 같은 "도시" 명칭
     expect(plain).not.toContain("개 지역 · 일자별 동선");
     expect(plain).toContain("전체 33개 코스 보기");
     expect(embedded).toContain("전체 33개 코스 보기");
@@ -178,9 +181,11 @@ describe("인기 여행 코스 섹션 (홈·/discover·/course)", () => {
     expect(courseUl).not.toContain("md:grid");
     expect(course).not.toContain("w-[272px]");
 
-    // 홈 embedded: 기존 가로 스냅(sm 전환) 그대로 — md 전환을 끼워 넣지 않는다
+    // 홈 embedded(A안 2026-12-29): 휴대폰 두 줄 가로 스냅 → sm 2열 → lg 4열, md 전환은 없다
     const homeUl = firstUl(home);
-    expect(homeUl).toContain("sm:grid sm:grid-cols-2");
+    expect(homeUl).toContain("grid-flow-col grid-rows-2");
+    expect(homeUl).toContain("sm:grid-flow-row sm:grid-cols-2");
+    expect(homeUl).toContain("lg:grid-cols-4");
     expect(homeUl).toContain("sm:overflow-visible");
     expect(homeUl).not.toContain("md:grid");
   });
