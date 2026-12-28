@@ -501,7 +501,7 @@ export function buildCourseHubDescription(regionCount: number, pageCount: number
 }
 
 /**
- * 화면에 보이는 "코스 수" — 홈 여권 스탬프·인기 코스 머리말/버튼·허브 제목이 모두 같은 분모를 쓰게 한다.
+ * 화면에 보이는 "코스 수" — 홈 제목의 도시 수·인기 코스 머리말/버튼·허브 제목이 모두 같은 분모를 쓰게 한다.
  *
  * 2026-12-15 실측: 홈 한 화면에 스탬프 `TRADULE 13 개 도시 코스` 와 버튼 `전체 12개 코스 보기` 가 같이 떴다.
  * 스탬프는 색인 목록(indexedCourses.json)의 13개 도시를, 버튼은 DB 가 확인한 코스 페이지 12개(조합)를 세고 있었다 —

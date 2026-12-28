@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 
-// 홈 페이지는 여권 스탬프 숫자를 서버에서 센다(coursePageIndex → DB). 이 테스트는 그 값을 가짜 목록으로 바꿔 본다.
+// 홈 페이지는 제목의 도시 수를 서버에서 센다(coursePageIndex → DB). 이 테스트는 그 값을 가짜 목록으로 바꿔 본다.
 const captured = vi.hoisted(() => ({ props: undefined as { courseCount?: number } | undefined }));
 const confirmedMock = vi.hoisted(() => ({ fn: vi.fn(async () => [] as { region: string; days: number }[]) }));
 
@@ -38,8 +38,8 @@ describe("Travelpayouts Drive 범위", () => {
   });
 });
 
-// 2026-12-15 — 홈 여권 스탬프가 색인 목록 수(13)를 그대로 써서 인기 코스 버튼(확인된 코스 12)과 어긋났다.
-describe("홈 여권 스탬프 숫자", () => {
+// 2026-12-15 — 홈 제목의 도시 수가 색인 목록 수(13)를 그대로 써서 인기 코스 버튼(확인된 코스 12)과 어긋났다.
+describe("홈 제목의 도시 수", () => {
   it("서버가 센 '지금 열리는 코스'의 도시 수를 내려준다 — 같은 도시의 다른 일수는 한 번만 센다", async () => {
     confirmedMock.fn.mockResolvedValue([
       { region: "오사카", days: 3 },

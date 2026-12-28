@@ -31,6 +31,9 @@ export interface FeaturedItem extends PopularCardItem {
 /** 카드 사진 표시 폭: 홈 휴대폰 가로 줄 272px, sm 2열 ≈ 50vw, lg 3열 ≈ 400px. 원본 1600px 대신 맞는 크기를 받게 한다. */
 export const POPULAR_COVER_SIZES = "(max-width: 640px) 272px, (max-width: 1024px) 50vw, 400px";
 
+/** 홈 카드 사진 표시 폭: 휴대폰 두 줄 넘기기 208px, sm 2열, lg 4열 ≈ 280px. */
+export const HOME_COVER_SIZES = "(max-width: 640px) 208px, (max-width: 1024px) 50vw, 280px";
+
 type Filter = "all" | "overseas" | "domestic";
 
 function CourseCard({ p, small }: { p: PopularCardItem; small?: boolean }) {
@@ -74,15 +77,51 @@ function CourseCard({ p, small }: { p: PopularCardItem; small?: boolean }) {
   );
 }
 
+/**
+ * 홈 A안 카드(2026-12-29) — 테두리 없는 4:3 사진 아래 도시·일수·대표 명소·곳 수. 사진 출처는 섹션 맨 아래에 모아 적는다.
+ * 첫 화면에 바로 보이는 첫 카드는 우선 불러온다(LCP).
+ */
+function HomeCourseCard({ p, first }: { p: PopularCardItem; first: boolean }) {
+  return (
+    <CourseLink href={p.href} className="gh-focus group block min-w-0 rounded-2xl">
+      <span className="block aspect-[4/3] overflow-hidden rounded-2xl bg-gh-cream-deep dark:bg-slate-800">
+        {p.cover ? (
+          <Image
+            src={p.cover.src}
+            alt={`${p.region} ${p.cover.spot} 사진`}
+            width={1600}
+            height={900}
+            sizes={HOME_COVER_SIZES}
+            quality={60}
+            loading={first ? "eager" : "lazy"}
+            fetchPriority={first ? "high" : "auto"}
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+          />
+        ) : (
+          <span aria-hidden="true" className="flex h-full w-full items-center justify-center text-2xl font-bold text-gh-plum">
+            {p.region}
+          </span>
+        )}
+      </span>
+      <span className="mt-2.5 block text-[18px] font-extrabold leading-tight text-gh-ink lg:text-[19px] dark:text-slate-100">
+        {p.region} <span className="ml-0.5 text-[14px] font-medium text-gh-muted lg:text-[15px] dark:text-slate-400">{p.dayLabel}</span>
+      </span>
+      <span className="mt-1 block truncate text-[14px] text-gh-ink-2 dark:text-slate-300">{p.reps}</span>
+      {p.meta && <span className="mt-0.5 block text-[13px] text-gh-muted dark:text-slate-400">{p.meta}</span>}
+    </CourseLink>
+  );
+}
+
 const rowClass = (embedded: boolean, mobileCarousel: boolean) =>
   embedded
-    ? "flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-6 sm:overflow-visible sm:pb-0"
+    ? // 홈: 휴대폰은 두 줄을 옆으로 넘기기(화면 오른쪽 끝까지), sm 2열, lg 4열.
+      "col-span-full -mr-4 grid snap-x snap-mandatory auto-cols-[208px] grid-flow-col grid-rows-2 gap-x-3 gap-y-5 overflow-x-auto pb-2 pr-4 sm:mr-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-2 sm:grid-rows-none sm:gap-x-5 sm:gap-y-7 sm:overflow-visible sm:pb-0 sm:pr-0 lg:grid-cols-4"
     : // /discover 전용(2026-12-26 C1): md 미만(휴대폰)에서만 가로 스냅 한 줄, md 이상은 기존 그리드 그대로.
       mobileCarousel
       ? "flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 md:grid md:grid-cols-2 md:gap-6 md:overflow-visible md:pb-0"
       : "grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6";
 const itemClass = (embedded: boolean, mobileCarousel: boolean) =>
-  embedded ? "w-[272px] shrink-0 snap-start sm:w-auto" : mobileCarousel ? "w-[272px] shrink-0 snap-start md:w-auto" : "";
+  embedded ? "min-w-0 snap-start" : mobileCarousel ? "w-[272px] shrink-0 snap-start md:w-auto" : "";
 
 /** 시안 A — 거르기 칩 + 카드 목록. 카드 링크는 처음 HTML 에 모두 있고, 거르기는 hidden 으로 보이기만 바꾼다. */
 export function PopularCourseGrid({ items, embedded, mobileCarousel = false }: { items: PopularCardItem[]; embedded: boolean; /** /discover 처럼 비embedded 위치에서 휴대폰(md 미만)만 가로 스냅 한 줄로 보일 때. 홈(embedded)·/course 는 기본값(false) 그대로. */ mobileCarousel?: boolean }) {
@@ -103,17 +142,17 @@ export function PopularCourseGrid({ items, embedded, mobileCarousel = false }: {
   ];
   return (
     <>
-      <div role="group" aria-label="코스 거르기" className="mt-4 flex flex-wrap gap-2">
+      <div role="group" aria-label="코스 거르기" className={embedded ? "col-span-2 row-start-2 flex flex-wrap gap-2 lg:col-span-1 lg:col-start-2 lg:row-start-1" : "mt-4 flex flex-wrap gap-2"}>
         {tabs.map((t) => (
-          <FilterChip key={t.id} selected={filter === t.id} onClick={() => pickFilter(t.id)}>
+          <FilterChip key={t.id} selected={filter === t.id} className={embedded ? "rounded-xl" : undefined} onClick={() => pickFilter(t.id)}>
             {t.label}
           </FilterChip>
         ))}
       </div>
-      <ul ref={rowRef} className={`mt-4 lg:grid-cols-3 ${rowClass(embedded, mobileCarousel)}`}>
-        {items.map((p) => (
+      <ul ref={rowRef} className={embedded ? rowClass(embedded, mobileCarousel) : `mt-4 lg:grid-cols-3 ${rowClass(embedded, mobileCarousel)}`}>
+        {items.map((p, i) => (
           <li key={p.key} className={`${itemClass(embedded, mobileCarousel)} ${filter === "all" || filter === p.scope ? "" : "hidden"}`}>
-            <CourseCard p={p} />
+            {embedded ? <HomeCourseCard p={p} first={i === 0} /> : <CourseCard p={p} />}
           </li>
         ))}
       </ul>
@@ -125,7 +164,7 @@ export function PopularCourseGrid({ items, embedded, mobileCarousel = false }: {
 export function FeaturedLayout({ featured, items, embedded }: { featured: FeaturedItem; items: PopularCardItem[]; embedded: boolean }) {
   const title = featured.title || `${featured.region} ${featured.dayLabel}`;
   return (
-    <div className="mt-4 flex flex-col gap-5 lg:grid lg:grid-cols-12 lg:gap-6">
+    <div className="col-span-full mt-4 flex min-w-0 flex-col gap-5 lg:grid lg:grid-cols-12 lg:gap-6">
       <div className="lg:col-span-8 lg:row-span-2">
         <CourseLink href={featured.href} className="group relative block min-h-[420px] overflow-hidden rounded-2xl bg-gh-ink shadow-[var(--gh-shadow-card)] lg:h-full lg:min-h-[520px]">
           {featured.cover && (

@@ -69,7 +69,7 @@ const JSON_LD = {
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
-  // 여권 스탬프 숫자와 인기 코스 버튼 숫자가 같은 분모를 쓰도록, 서버에서 한 번 세어 내려준다(목록은 10분 메모라 추가 DB 비용 없음).
+  // 홈 제목의 도시 수와 인기 코스 버튼 숫자가 같은 분모를 쓰도록, 서버에서 한 번 세어 내려준다(목록은 10분 메모라 추가 DB 비용 없음).
   const courseCount = publicCourseCounts(await fetchConfirmedCoursePages()).cities;
   return (
     <>
@@ -78,7 +78,7 @@ export default async function Page() {
           없어 연결 확인에서 멈췄다). 홈은 URL에 공유 토큰이 없어 #246의 location= 유출 사유와 무관하다. */}
       <TravelpayoutsDriveScript />
       {/* 작업지시서 2026-10-12 "코스 페이지가 고아입니다" §2③ — 서버 렌더 정적 링크(크롤러용).
-          2026-11-30 design-illustrations §4 — 본문 폭 안에 그리려고 HomePage 의 슬롯으로 넘긴다(처음 온 방문자는 4단계 안내 아래). */}
+          2026-11-30 design-illustrations §4 — 본문 폭 안에 그리려고 HomePage 의 슬롯으로 넘긴다(히어로 바로 아래, 모든 상태 같은 자리). */}
       <HomePage courseCount={courseCount} popularSlot={<PopularCoursesSection embedded />} />
     </>
   );

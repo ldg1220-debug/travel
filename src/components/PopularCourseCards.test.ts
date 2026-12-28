@@ -137,7 +137,7 @@ describe("인기 코스 거르기 칩 — 가로 스크롤 줄 맨 앞으로 초
     // 홈·/discover 는 가로 스크롤 줄, /course 기본은 세로 그리드(가로 스크롤 없음).
     const home = renderGrid({ items: ITEMS, embedded: true });
     expect(home.row.props.className).toContain("overflow-x-auto");
-    expect(home.row.props.className).toContain("sm:grid sm:grid-cols-2");
+    expect(home.row.props.className).toContain("sm:grid-flow-row sm:grid-cols-2");
     expect(home.row.props.className).toContain("sm:overflow-visible");
     expect(home.row.props.className).not.toContain("md:grid");
     const discover = renderGrid({ items: ITEMS, embedded: false, mobileCarousel: true });
