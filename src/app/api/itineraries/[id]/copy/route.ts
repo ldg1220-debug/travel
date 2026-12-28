@@ -28,12 +28,13 @@ import type { ItineraryItem, Region } from "@/lib/types";
  * 편집 반영이 아니라 최초 로드 시점 고정) 원본이 그 뒤에 어떻게
  * 바뀌든 이 복사본엔 영향이 없다.
  */
-export const POST = withApiErrorHandling(async (request: NextRequest, { params }: { params: Promise<{ shareToken: string }> }) => {
+export const POST = withApiErrorHandling(async (request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const { shareToken } = await params;
+  // 폴더 자리 이름은 [id] 지만 값은 공유 토큰이다 ([id]/revisions 와 이름을 맞춰야 next dev 가 뜬다).
+  const { id: shareToken } = await params;
   const viewerId = Number(session.user.id);
 
   const result = await pool.query<{ id: number; title: string; region: Region; placesData: ItineraryItem[]; origin: string | null }>(

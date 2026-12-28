@@ -13,7 +13,7 @@ const items = [
 
 function call(body?: unknown) {
   const req = new Request("http://x/api/itineraries/tok/copy", { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
-  return POST(req as never, { params: Promise.resolve({ shareToken: "tok" }) } as never);
+  return POST(req as never, { params: Promise.resolve({ id: "tok" }) } as never);
 }
 
 beforeEach(() => {
@@ -26,7 +26,7 @@ function savedItems(): { date: string; time: string; dayNumber?: number }[] {
   return JSON.parse(query.mock.calls[1][1][3]);
 }
 
-describe("POST /api/itineraries/[shareToken]/copy — 시작일 선택", () => {
+describe("POST /api/itineraries/[id]/copy — 시작일 선택", () => {
   it("shifts every item to the chosen start date, keeping day gaps and times", async () => {
     const res = await call({ startDate: "2099-10-24" });
     expect(res.status).toBe(200);
