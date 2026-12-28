@@ -91,3 +91,18 @@ export function suggestPlaceSearches(query: string, region: Region, recentQuerie
   }
   return out;
 }
+
+/** 검색 버튼 모양 — 배경색이 있어 처음 온 사람도 버튼으로 알아본다. 높이 44px(h-11). 계획 화면과 후기 작성 화면이 같이 쓴다. */
+export const SEARCH_BUTTON_CLASS =
+  "flex h-11 min-w-14 shrink-0 items-center justify-center rounded-xl bg-gh-plum px-3 text-[13px] font-bold text-white transition-opacity hover:opacity-90 disabled:bg-slate-200 disabled:text-slate-600";
+
+/** 입력칸 글자 크기 — 아이폰은 16px 보다 작은 입력칸을 누르면 화면을 확대하므로 휴대폰에서는 16px. */
+export const SEARCH_INPUT_TEXT_CLASS = "text-[16px] md:text-[13px]";
+
+/** 검색 전 안내 한 줄 — 제안이 떠 있어도 항상 보인다(검색은 버튼·엔터로만 나가므로). 입력이 비어 있으면 null. */
+export function searchHint(query: string, hasSuggestions: boolean): string | null {
+  const q = query.trim();
+  if (!q) return null;
+  if (!isSubmittableQuery(q)) return "두 글자 이상 쓰면 검색할 수 있어요.";
+  return hasSuggestions ? "찾는 곳이 없으면 검색을 누르세요." : "검색 버튼을 눌러 찾아보세요.";
+}
