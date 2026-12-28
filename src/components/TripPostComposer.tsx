@@ -6,7 +6,7 @@ import { CordixIcon } from "@/components/icons/CordixIcon";
 import { VisibilitySelector } from "@/components/VisibilitySelector";
 import type { SavedPlan, Region } from "@/lib/types";
 import { classifySearchResponse, limitedSearchMessage, SEARCH_RETRY_MESSAGE } from "@/lib/placeSearchNotice";
-import { isSubmitKey, isSubmittableQuery, SearchSubmitGate, submitKey, suggestPlaceSearches } from "@/lib/placeSearchSubmit";
+import { SEARCH_BUTTON_CLASS, SEARCH_INPUT_TEXT_CLASS, searchHint, isSubmitKey, isSubmittableQuery, SearchSubmitGate, submitKey, suggestPlaceSearches } from "@/lib/placeSearchSubmit";
 import { useRecentSearches } from "@/lib/useRecentSearches";
 import { fetchMyReviews, fetchMyTripPost, fetchTripPost, saveTripPost, searchPlacesWithNotice, uploadReviewPhotos, type Review, type Visibility } from "@/lib/api";
 import { PlaceReviewEditSheet, type PlaceStub } from "@/components/PlaceReviewEditSheet";
@@ -572,6 +572,8 @@ function PlaceSearchBox({
     [trimmedQuery, region, recent],
   );
 
+  const hint = resultsAreCurrent ? null : searchHint(trimmedQuery, suggestions.length > 0);
+
   // 작업지시서 2026-12-27 — 검색은 엔터·검색 버튼을 눌렀을 때만 부른다(치는 도중 자동 검색 없음).
   const submit = async (text: string) => {
     const q = text.trim();
@@ -631,7 +633,7 @@ function PlaceSearchBox({
           }}
           enterKeyHint="search"
           placeholder="장소 검색"
-          className="min-w-0 flex-1 bg-transparent py-2 text-[13px] outline-none"
+          className={`min-w-0 flex-1 bg-transparent py-2 outline-none ${SEARCH_INPUT_TEXT_CLASS}`}
         />
         {loading && <Loader2 size={13} className="shrink-0 animate-spin text-slate-500" />}
         <button
@@ -639,7 +641,7 @@ function PlaceSearchBox({
           aria-label="장소 검색"
           disabled={!canSubmit}
           onClick={() => void submit(query)}
-          className="flex h-11 min-w-11 shrink-0 items-center justify-center rounded-xl px-2 text-[12px] font-semibold text-brand-700 disabled:text-slate-300"
+          className={SEARCH_BUTTON_CLASS}
         >
           검색
         </button>
@@ -662,7 +664,7 @@ function PlaceSearchBox({
           ))}
         </div>
       )}
-      {!loading && canSubmit && !resultsAreCurrent && suggestions.length === 0 && <p className="mt-2 px-1 text-[12px] text-slate-500">검색 버튼을 눌러 찾아보세요.</p>}
+      {!loading && hint && <p className="mt-2 px-1 text-[12px] text-slate-600">{hint}</p>}
       {!loading && resultsAreCurrent && visibleResults.length === 0 && trimmedQuery && <p className="mt-2 px-1 text-[12px] text-slate-500">{limitedMessage ?? "검색 결과가 없어요."}</p>}
       {visibleResults.length > 0 && (
         <div className="mt-2 max-h-40 space-y-1 overflow-y-auto">

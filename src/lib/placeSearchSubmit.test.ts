@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { isSubmitKey, isSubmittableQuery, SearchSubmitGate, submitKey, suggestPlaceSearches } from "./placeSearchSubmit";
+import { SEARCH_BUTTON_CLASS, SEARCH_INPUT_TEXT_CLASS, searchHint, isSubmitKey, isSubmittableQuery, SearchSubmitGate, submitKey, suggestPlaceSearches } from "./placeSearchSubmit";
 import { liveSearchReady } from "./liveSearchReady";
 
 // 작업지시서 2026-12-27 — 검색은 제출할 때만.
@@ -142,5 +142,21 @@ describe("검색 응답 판정", () => {
   it("google·kakao 정상 응답은 0건이어도 ok", () => {
     expect(classifySearchResponse({ ok: true, source: "google", places: [] })).toBe("ok");
     expect(classifySearchResponse({ source: "kakao", places: [{ id: "y" }] })).toBe("ok");
+  });
+});
+
+// 2026-12-28 — 검색 버튼·안내가 처음 온 사람에게 보이게(Muse 검토).
+describe("검색 버튼과 안내", () => {
+  it("안내는 제안이 떠 있어도 나오고, 빈 입력에는 없다", () => {
+    expect(searchHint("  ", false)).toBeNull();
+    expect(searchHint("후", true)).toBe("두 글자 이상 쓰면 검색할 수 있어요.");
+    expect(searchHint("후쿠", true)).toBe("찾는 곳이 없으면 검색을 누르세요.");
+    expect(searchHint("이치란", false)).toBe("검색 버튼을 눌러 찾아보세요.");
+  });
+
+  it("버튼은 배경색이 있는 44px, 입력 글자는 휴대폰에서 16px", () => {
+    expect(SEARCH_BUTTON_CLASS).toContain("bg-gh-plum");
+    expect(SEARCH_BUTTON_CLASS).toContain("h-11");
+    expect(SEARCH_INPUT_TEXT_CLASS).toContain("text-[16px]");
   });
 });

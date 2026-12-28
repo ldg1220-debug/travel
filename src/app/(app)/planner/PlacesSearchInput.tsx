@@ -5,7 +5,7 @@ import { Search, Loader2 } from "lucide-react";
 import { trackFeatureEvent, type FeatureEventSurface } from "@/lib/trackFeatureEvent";
 import { liveCategoryBucket } from "@/lib/liveCategoryBucket";
 import { classifySearchResponse, limitedSearchMessage, OVERSEAS_FOUND_NOTICE, SEARCH_RETRY_MESSAGE } from "@/lib/placeSearchNotice";
-import { isSubmitKey, isSubmittableQuery, SearchSubmitGate, submitKey, suggestPlaceSearches } from "@/lib/placeSearchSubmit";
+import { SEARCH_BUTTON_CLASS, SEARCH_INPUT_TEXT_CLASS, searchHint, isSubmitKey, isSubmittableQuery, SearchSubmitGate, submitKey, suggestPlaceSearches } from "@/lib/placeSearchSubmit";
 import { useRecentSearches } from "@/lib/useRecentSearches";
 import type { Place, Region } from "@/lib/types";
 
@@ -18,7 +18,7 @@ interface PlacesSearchInputProps {
   surface?: FeatureEventSurface;
   /**
    * 목록(제안·결과·안내)의 최대 높이 클래스. 지도 위에 얹힌 검색창은 지도 영역 안에서 끝나도록 줄여 넘치면 목록 안에서 스크롤한다
-   * (작업지시서 2026-12-27 후속: 모바일 지도 최소 높이 260px − 위 여백 12px − 입력줄 약 44px − 간격 4px ≈ 200px → 11rem).
+   * (작업지시서 2026-12-27 후속: 모바일 지도 최소 높이 260px − 위 여백 12px − 입력줄 약 44px − 간격 4px − 아래 "인기 스팟" 버튼 자리 약 50px ≈ 150px → 9rem).
    */
   listMaxClass?: string;
 }
@@ -62,6 +62,8 @@ export function PlacesSearchInput({ region, onSelect, onRegionChange, surface = 
       ),
     [trimmedQuery, region, recent],
   );
+
+  const hint = resultsAreCurrent ? null : searchHint(trimmedQuery, suggestions.length > 0);
 
   const submit = async (text: string) => {
     const q = text.trim();
@@ -139,7 +141,7 @@ export function PlacesSearchInput({ region, onSelect, onRegionChange, surface = 
           onFocus={() => setOpen(true)}
           enterKeyHint="search"
           placeholder="장소 검색… (예: 카이유칸 근처 맛집)"
-          className="min-w-0 flex-1 bg-transparent py-2 text-[13px] outline-none placeholder:text-slate-400"
+          className={`min-w-0 flex-1 bg-transparent py-2 outline-none placeholder:text-slate-400 ${SEARCH_INPUT_TEXT_CLASS}`}
         />
         {showLoading && <Loader2 size={14} className="shrink-0 animate-spin text-slate-500" />}
         <button
@@ -147,7 +149,7 @@ export function PlacesSearchInput({ region, onSelect, onRegionChange, surface = 
           aria-label="장소 검색"
           disabled={!canSubmit}
           onClick={() => void submit(query)}
-          className="flex h-11 min-w-11 shrink-0 items-center justify-center rounded-xl px-3 text-[12px] font-semibold text-brand-700 disabled:text-slate-300"
+          className={SEARCH_BUTTON_CLASS}
         >
           검색
         </button>
@@ -169,6 +171,7 @@ export function PlacesSearchInput({ region, onSelect, onRegionChange, surface = 
               <span className="shrink-0 text-[10.5px] text-slate-400">{sg.kind === "recent" ? "최근" : "명소"}</span>
             </button>
           ))}
+          {hint && <p className="sticky bottom-0 border-t border-slate-100 bg-white px-3 py-1.5 text-[11.5px] text-slate-600">{hint}</p>}
         </div>
       )}
 
@@ -200,9 +203,9 @@ export function PlacesSearchInput({ region, onSelect, onRegionChange, surface = 
         </div>
       )}
 
-      {open && !showLoading && canSubmit && !resultsAreCurrent && suggestions.length === 0 && (
+      {open && !showLoading && hint && suggestions.length === 0 && (
         <div className="absolute inset-x-0 top-full z-30 mt-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[12px] text-slate-500 shadow-lg">
-          검색 버튼을 눌러 찾아보세요.
+          {hint}
         </div>
       )}
 
