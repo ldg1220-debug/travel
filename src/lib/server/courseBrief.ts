@@ -3100,7 +3100,7 @@ export function isCacheableBrief(spots: CourseBriefSpot[], style: RegionStyle, d
   return spots.length >= minViableSpots(style, days) && meetsResortBeachRequirement(spots, style) && (region === undefined || meetsLandmarkRequirement(spots, region));
 }
 
-export type BriefUnsavedReason = string; // `spots(n<min)` · `beach` · `landmark` · `format` · `unknown`
+export type BriefUnsavedReason = string; // `spots(n<min)` · `beach` · `landmark` · `format` · `degraded(landmarks n<m)` · `unknown`
 
 /**
  * 작업지시서 2026-12-20 warm-unsaved-course — 쓰기 경로(isCacheableBrief)가 이 결과를 거르는 이유를 짧은 라벨로 돌려준다(측정 전용, 판정 기준은 그대로).
@@ -3112,6 +3112,9 @@ export function briefUnsavedReason(brief: CourseBrief, style: RegionStyle, days:
   if (!meetsResortBeachRequirement(brief.spots, style)) return "beach";
   if (!meetsLandmarkRequirement(brief.spots, region)) return "landmark";
   if (!isFreshBriefPayload(brief)) return "format";
+  // 작업지시서 2027-01-01 warm-unsaved-reason-degraded — 위 기준은 다 통과했는데 안 저장됐다면 degraded 가드(검색 실패 + 대표 명소 부족)가 거른 것이다. 사유 기록 전용, 저장 기준은 그대로.
+  const shortfall = landmarkShortfallReason(brief.spots, region, days);
+  if (shortfall) return shortfall;
   return "unknown";
 }
 
