@@ -375,7 +375,7 @@ export interface GenerateCourseOptions {
    * 확인됐고(스팟 후보 조회 자체는 candidateCacheKey가 애초에 scope:city:
    * slot 기준이라 dayIndex 무관하게 이미 캐시 공유 중이라 재조회가
    * 원인이 아니었다), LLM 호출 자체가 실제 병목이었다. 기본 UI(실시간
-   * 사용자 요청)는 이 옵션을 쓰지 않아 기존 품질을 그대로 유지한다.
+   * 사용자 요청)는 하루 AI 상한(courseRecommendGuard.ts)에 닿았을 때만 켠다.
    */
   skipLlm?: boolean;
   /**

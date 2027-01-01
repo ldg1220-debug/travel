@@ -18,7 +18,8 @@ export interface LlmErrorInfo {
   type: string;
   message: string;
 }
-export type LlmCallResult = { kind: "ok" } | { kind: "timeout" } | { kind: "other" } | ({ kind: "http" } & LlmErrorInfo);
+/** capped = 하루 상한(courseRecommendGuard)에 닿아 AI 를 부르지 않고 규칙 기반으로 만든 건. */
+export type LlmCallResult = { kind: "ok" } | { kind: "capped" } | { kind: "timeout" } | { kind: "other" } | ({ kind: "http" } & LlmErrorInfo);
 
 export interface LlmLastError extends LlmErrorInfo {
   at: string;
