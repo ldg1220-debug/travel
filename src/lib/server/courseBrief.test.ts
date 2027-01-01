@@ -4493,6 +4493,16 @@ describe("briefUnsavedReason · isSavedSince — 워밍 미저장 이유 라벨 
     const r = briefUnsavedReason(brief(filler(12)), "city", 3, "사전없는지역");
     expect(["format", "unknown"]).toContain(r);
   });
+  it("사전 명소 6곳 지역 3일 코스에 명소 2곳뿐 → unknown 이 아닌 degraded 라벨", () => {
+    const fresh = { spots: [spot("오호리 공원"), spot("구시다 신사"), ...filler(12)], ratingPolicy: "on-click", distanceSource: "haversine", dayTotals: [], dayImageUrls: [] } as unknown as Parameters<typeof briefUnsavedReason>[0];
+    const r = briefUnsavedReason(fresh, "city", 3, "후쿠오카");
+    expect(r).toBe("degraded(landmarks 2<3)");
+  });
+  it("명소가 충분하면 degraded 라벨은 붙지 않는다", () => {
+    const fresh = { spots: [spot("오호리 공원"), spot("구시다 신사"), spot("후쿠오카 타워"), ...filler(12)], ratingPolicy: "on-click", distanceSource: "haversine", dayTotals: [], dayImageUrls: [] } as unknown as Parameters<typeof briefUnsavedReason>[0];
+    const r = briefUnsavedReason(fresh, "city", 3, "후쿠오카");
+    expect(r).not.toMatch(/^degraded/);
+  });
   it("isSavedSince — created_at 이 실행 시작 이후여야 저장됨", () => {
     expect(isSavedSince(new Date(2000), 1000)).toBe(true);
     expect(isSavedSince(new Date(1000), 1000)).toBe(true);
